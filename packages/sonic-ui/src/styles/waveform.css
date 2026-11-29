@@ -54,6 +54,18 @@
 	initial-value: 0;
 }
 
+@property --_sonic-waveform-outline-curve {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+
+@property --_sonic-waveform-peaks-spread {
+	syntax: '<time>';
+	inherits: true;
+	initial-value: 0s;
+}
+
 @property --_sonic-waveform-tint-off {
 	syntax: '<number>';
 	inherits: true;
@@ -78,8 +90,20 @@
 	initial-value: 12;
 }
 
+@property --_sonic-waveform-tint-onset-edge {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+
+@property --_sonic-waveform-tint-hardness {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+
 @property --_sonic-waveform-tint-smoothing {
-	syntax: '<time>';
+	syntax: '<time>+';
 	inherits: true;
 	initial-value: 60ms;
 }
@@ -163,10 +187,14 @@
 		--_sonic-waveform-shade: var(--_sonic-shade);
 		--_sonic-waveform-shade-clear: color-mix(in srgb, var(--_sonic-shade) 0%, transparent);
 		--_sonic-waveform-edge-shade: var(--sonic-waveform-edge-shade, 0);
+		--_sonic-waveform-outline-curve: var(--sonic-waveform-outline-curve, 0);
 		--_sonic-waveform-peaks-depth: var(--sonic-waveform-peaks-depth, 0.6);
+		--_sonic-waveform-peaks-spread: var(--sonic-waveform-peaks-spread, 0s);
 		--_sonic-waveform-tint-steps: var(--sonic-waveform-tint-steps, 0);
 		--_sonic-waveform-tint-sensitivity: var(--sonic-waveform-tint-sensitivity, 12);
 		--_sonic-waveform-tint-smoothing: var(--sonic-waveform-tint-smoothing, 60ms);
+		--_sonic-waveform-tint-onset-edge: var(--sonic-waveform-tint-onset-edge, 0);
+		--_sonic-waveform-tint-hardness: var(--sonic-waveform-tint-hardness, 0);
 		--_sonic-waveform-grid: var(--sonic-waveform-grid, var(--_sonic-etch));
 		--_sonic-waveform-ends: var(--sonic-waveform-ends, var(--_sonic-etch));
 		--_sonic-waveform-placeholder: var(--sonic-waveform-placeholder, var(--_sonic-etch));

@@ -302,6 +302,21 @@ test('a tint set after the first paint reads the palette, and one missing its re
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
+test('a new zoom-min or zoom-max repaints, since a pair of smoothing times reads them', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('max="300" step="0" value="100"');
+	const paints = countPaints(waveform);
+
+	flushFrames();
+	waveform.zoomMin = 40;
+	flushFrames();
+	expect(paints()).toBe(2);
+
+	waveform.zoomMax = 200;
+	flushFrames();
+	expect(paints()).toBe(3);
+});
+
 test('an unchanged pending list written from outside paints nothing', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="100"');

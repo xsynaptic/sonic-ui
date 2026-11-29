@@ -1,7 +1,7 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
 import type { WaveMarker } from '#elements/wave-element.ts';
 import type { ProbedPalette } from '#elements/wave-element.ts';
-import type { SurfaceFrame } from '#lib/canvas-surface.ts';
+import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { RiderLabel } from '#lib/marker-rider.ts';
@@ -25,8 +25,13 @@ import { requireChild, template } from '#lib/render.ts';
 import { dueRegions, readRegions } from '#lib/time-regions.ts';
 import { createTrackingClock } from '#lib/tracking-clock.ts';
 import { tintTable } from '#lib/wave-tint.ts';
-import { bandTable, tintReadiness } from '#lib/waveform-bands.ts';
-import { paintWaveform, waveformColours, waveformNumbers } from '#lib/waveform-scene.ts';
+import { bandTable, onsetEdgeAt, smoothingAt, tintReadiness } from '#lib/waveform-bands.ts';
+import {
+	paintWaveform,
+	waveformColours,
+	waveformNumbers,
+	waveformTimes,
+} from '#lib/waveform-scene.ts';
 import { bindZoom, bindZoomKeys } from '#lib/zoom-gesture.ts';
 
 export type { PeaksRequest } from '#lib/peaks-request.ts';
@@ -44,6 +49,8 @@ declare global {
 type Colour = keyof typeof waveformColours;
 
 type Numeric = keyof typeof waveformNumbers;
+
+type Time = keyof typeof waveformTimes;
 
 export type LabelRender = (marker: WaveMarker, element: HTMLElement) => void;
 
@@ -90,7 +97,7 @@ function placeLine(line: HTMLElement, at: number | undefined): void {
 	}
 }
 
-export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
+export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time> {
 	static override readonly observedAttributes = [
 		...SonicWaveElement.observedAttributes,
 		'pending-delay',
@@ -274,6 +281,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 
 	protected readonly sizeProperty = '--_sonic-waveform-size';
 
+	protected readonly times = waveformTimes;
+
 	#bands: undefined | WaveformBands;
 
 	#bandTable: ReturnType<typeof bandTable>;
@@ -327,6 +336,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 	override attributeChangedCallback(name: string): void {
 		super.attributeChangedCallback(name);
 		if (name === 'zoomable') this.#zoomGesture?.sync();
+		else if (name === 'zoom-min' || name === 'zoom-max') this.surface()?.invalidate();
 	}
 
 	/** Viewport x of a time as last drawn; not clamped to the window */
@@ -422,7 +432,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 
 	protected paint(
 		context: CanvasRenderingContext2D,
-		{ frameMs, isDirty, isRebuilt, look, size }: SurfaceFrame<Colour, never, Numeric>,
+		{ frameMs, isDirty, isRebuilt, look, size }: SurfaceFrame<Colour, never, Numeric, Time>,
 	): void {
 		const held = this.#held();
 		const isPaged = look.isReducedMotion && this.reducedMotion === 'page';
@@ -463,7 +473,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 			if (isRebuilt) this.#kindColours = this.#readKindColours();
 			paintWaveform(
 				context,
-				{ ...view, colours: look.colours, numbers: look.numbers },
+				{ ...view, colours: look.colours, numbers: look.numbers, times: look.times },
 				{
 					kindColours: this.#kindColours,
 					markers: this.markerList().map((marker) => ({
@@ -472,7 +482,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 					})),
 					peaks: this.#peaks,
 					range,
-					tint: this.#tint(isRebuilt, look.numbers),
+					tint: this.#tint(isRebuilt, look),
 				},
 			);
 			this.#peaksRequest.ask(this.#requestPeaks, timeline.wanted);
@@ -595,25 +605,34 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric> {
 		return this.#readTime?.() ?? this.scrubState().played;
 	}
 
-	#tint(isRebuilt: boolean, numbers: Record<Numeric, number>): undefined | WaveformTint {
-		const cell = this.tintCell();
-		if (!cell || numbers.tintOff > 0) return undefined;
+	#tint(
+		isRebuilt: boolean,
+		{ numbers, times }: SurfaceLook<Colour, never, Numeric, Time>,
+	): undefined | WaveformTint {
+		const asked = this.tintCell();
+		if (!asked || numbers.tintOff > 0) return undefined;
 
 		const sources = { bands: this.#bandTable, peaks: this.#peaks };
-		const strip = this.readyTintCanvas(tintReadiness(cell, sources), {
+		const readiness = tintReadiness(asked, sources);
+		const strip = this.readyTintCanvas(readiness, {
 			'bands.medians': this.#bands,
 			'peaks.rmsRange': this.#peaks,
 		});
-		if (!strip) return undefined;
+		if (!strip || !readiness.isReady) return undefined;
+
+		const { cell } = readiness;
 
 		const table = this.#tintTable(strip, [cell, numbers, isRebuilt]);
 		if (!table) return undefined;
 
+		const range = { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom };
+
 		return {
 			settings: {
 				cell,
+				onsetEdge: onsetEdgeAt(numbers.tintOnsetEdge, times.tintSmoothing, range),
 				sensitivity: numbers.tintSensitivity,
-				smoothingSeconds: numbers.tintSmoothing,
+				smoothingSeconds: smoothingAt(times.tintSmoothing, range),
 				table,
 			},
 			sources,

@@ -272,6 +272,118 @@ test(
 	},
 );
 
+test('a smoothing pair takes its wide time at zoom-min and its close time at zoom-max', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+	const columns = await Promise.all([148.5, 149, 149.5, 150].map((at) => columnAt(canvas, at)));
+	const rowWith = async (smoothing: string): Promise<string> => {
+		await waveform.evaluate(async (host, value) => {
+			host.style.setProperty('--sonic-waveform-tint-smoothing', value);
+			for (let frame = 0; frame < 3; frame += 1) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+		}, smoothing);
+
+		return String(await canvasPixels(canvas, columns, bodyRow));
+	};
+
+	await tintWaveform(waveform);
+
+	const sharp = await rowWith('0s');
+	const wide = await rowWith('1s');
+
+	expect(wide).not.toBe(sharp);
+
+	await waveform.evaluate((host) => {
+		host.setAttribute('zoom-max', '70');
+	});
+	expect(await rowWith('1s 0ms')).toBe(sharp);
+
+	await waveform.evaluate((host) => {
+		host.setAttribute('zoom-min', '70');
+		host.setAttribute('zoom-max', '280');
+	});
+	expect(await rowWith('1000ms 0s')).toBe(wide);
+});
+
+test('hardness narrows the blend between band frames to a band at each edge, and at 1 leaves none', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+	const from = await columnAt(canvas, 149.3);
+	const to = await columnAt(canvas, 149.7);
+	const columns = Array.from({ length: to - from }, (_column, index) => from + index);
+	const blendedWith = async (hardness: string): Promise<number> => {
+		await waveform.evaluate(async (host, value) => {
+			host.style.setProperty('--sonic-waveform-tint-hardness', value);
+			for (let frame = 0; frame < 3; frame += 1) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+		}, hardness);
+
+		const read = await canvasPixels(canvas, columns, bodyRow);
+		const pixels = read.map(String);
+		const [first, last] = [pixels[0], pixels.at(-1)];
+
+		return pixels.filter((pixel) => pixel !== first && pixel !== last).length;
+	};
+
+	await tintWaveform(waveform);
+	await waveform.evaluate((host) => {
+		host.style.setProperty('--sonic-waveform-tint-smoothing', '0s');
+	});
+
+	const soft = await blendedWith('0');
+	const firm = await blendedWith('0.8');
+
+	expect(soft).toBeGreaterThan(firm);
+	expect(firm).toBeGreaterThan(0);
+	expect(await blendedWith('1')).toBe(0);
+});
+
+test('a curved outline passes between the buckets, so a lone peak among lower ones draws lower', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+	const column = await columnAt(canvas, 150);
+	const reachWith = async (curve: string): Promise<number> =>
+		waveform.evaluate(
+			async (host, [value, x]) => {
+				host.style.setProperty('--sonic-waveform-outline-curve', value);
+				for (let frame = 0; frame < 3; frame += 1) {
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+				}
+
+				const element = host.querySelector('canvas');
+				const data = element?.getContext('2d')?.getImageData(x, 0, 1, element.height).data;
+				const center = (element?.height ?? 0) / 2;
+				const top = Array.from(
+					{ length: center },
+					(_row, row) => data?.[row * 4 + 3] ?? 0,
+				).findIndex((alpha) => alpha > 127);
+
+				return (center - top) / (0.94 * center);
+			},
+			[curve, column] as const,
+		);
+
+	// Pairs alternate full and a fifth of full scale, and 150 seconds falls on a full one
+	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		host.peaks = {
+			pairsPerSecond: 10,
+			samples: Float32Array.from({ length: 6000 }, (_sample, index) => {
+				const level = Math.floor(index / 2) % 2 ? 0.2 : 1;
+
+				return index % 2 ? level : -level;
+			}),
+		};
+	});
+
+	expect(await reachWith('0')).toBeCloseTo(1, 1);
+	expect(await reachWith('1')).toBeCloseTo(0.25 * 0.6 + 0.5 + 0.25 * 0.6, 1);
+});
+
 test(
 	'with RMS the body paints the base colour and the zone out to the peaks the peaks colour, moved part of the way to the surface, with no rim where they meet',
 	{ tag: '@mobile' },

@@ -261,6 +261,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	protected readonly sizeProperty = '--_sonic-wavestrip-size';
 
+	protected readonly times = {};
+
 	#bands: BandLevels | undefined;
 
 	#bandTable: ReturnType<typeof levelTable>;

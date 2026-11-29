@@ -72,6 +72,7 @@ export abstract class SonicWaveElement<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
+	Time extends string = never,
 > extends SonicValueElement {
 	static override readonly observedAttributes = [
 		...SonicValueElement.observedAttributes,
@@ -146,6 +147,8 @@ export abstract class SonicWaveElement<
 
 	protected abstract readonly sizeProperty: `--_sonic-${string}`;
 
+	protected abstract readonly times: Record<Time, `--_sonic-${string}`>;
+
 	#current: undefined | WaveMarker;
 
 	#markers: Array<WaveMarker> = [];
@@ -212,6 +215,7 @@ export abstract class SonicWaveElement<
 			},
 			signal,
 			sizeProperty: this.sizeProperty,
+			times: this.times,
 		});
 		this.render();
 	}
@@ -237,7 +241,7 @@ export abstract class SonicWaveElement<
 
 	protected abstract paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric>,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time>,
 	): void;
 
 	protected override proportionsChanged(): void {

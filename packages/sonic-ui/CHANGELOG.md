@@ -1,5 +1,21 @@
 # @xsynaptic/sonic-ui
 
+## 0.33.0
+
+### Minor Changes
+
+- Waveform: new tint and outline tokens, each off by default.
+
+  - `--sonic-waveform-tint-smoothing` also takes a wide and a close time (`2s 45ms`), met on a log scale between `zoom-min` and `zoom-max`.
+  - `--sonic-waveform-tint-onset-edge` (0 to 1) stops the hue's window at a hit; with a pair of smoothing times it fades in from off at `zoom-min`.
+  - `--sonic-waveform-tint-hardness` (0 to 1) narrows the blend between tint columns; at 1 there is none.
+  - `--sonic-waveform-outline-curve: 1` curves the outline through the midpoints between buckets, so a lone peak draws lower.
+  - `--sonic-waveform-peaks-spread` (a time) folds the peaks within that time either side into each bucket, in whole buckets, so a spread shorter than a bucket does nothing when zoomed out.
+  - `tint-hue="centroid"`, on the wave strip too, weighs every band against its median, the middle ones included.
+  - A hue with `tint-dynamics="energy"` and no `rms` keeps its hue instead of drawing untinted.
+
+  Changed: with a hue, the brightness from `tint-dynamics` averages over the hue's smoothing window, so at the default 60 ms an onset spreads across its neighbouring band frames and reads dimmer.
+
 ## 0.32.1
 
 ### Patch Changes

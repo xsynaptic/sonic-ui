@@ -3,7 +3,7 @@ import type { Oklch } from '#lib/oklch.ts';
 import { clampProportion } from '#lib/math.ts';
 import { blendOklch, rgbOf } from '#lib/oklch.ts';
 
-export const tintHues = ['spectral'] as const;
+export const tintHues = ['spectral', 'centroid'] as const;
 
 export const tintDynamics = ['energy', 'onsets'] as const;
 

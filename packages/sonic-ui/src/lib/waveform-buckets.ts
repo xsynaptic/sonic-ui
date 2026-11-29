@@ -1,3 +1,5 @@
+import type { Milliseconds } from '#lib/units.ts';
+
 /** Interleaved min, max per channel per pair; `fullScale` unset follows the array: 128, 32768 or 1 */
 export interface WaveformPeaks {
 	channels?: number;
@@ -5,7 +7,7 @@ export interface WaveformPeaks {
 	pairsPerSecond: number;
 	/** One linear RMS value per pair, mono, on the same scale as `samples` */
 	rms?: Float32Array | Int8Array | Int16Array;
-	/** The track's quiet and loud RMS in the units of `rms`: the 10th and 95th percentiles of its pairs above -60 dBFS; without it, or without `rms`, an energy tint draws untinted */
+	/** The track's quiet and loud RMS in the units of `rms`: the 10th and 95th percentiles of its pairs above -60 dBFS; without it an energy tint draws untinted, and without `rms` one with a hue draws the hue alone */
 	rmsRange?: readonly [quiet: number, loud: number];
 	samples: Float32Array | Int8Array | Int16Array;
 }
@@ -79,7 +81,11 @@ export function foldRms(
 }
 
 // Keyed to absolute pairs; keyed to the window, the same samples re-bucket every frame and judder
-export function waveformBuckets(peaks: WaveformPeaks, view: BucketView): Array<WaveformBucket> {
+export function waveformBuckets(
+	peaks: WaveformPeaks,
+	view: BucketView,
+	spreadMs: Milliseconds = 0,
+): Array<WaveformBucket> {
 	const { pairsPerSecond } = peaks;
 	if (pairsPerSecond <= 0 || view.pixelsPerSecond <= 0) return [];
 
@@ -88,12 +94,14 @@ export function waveformBuckets(peaks: WaveformPeaks, view: BucketView): Array<W
 	const openingPair = view.startSeconds * pairsPerSecond;
 	const first = Math.floor(openingPair / pairs) - 1;
 	const count = Math.ceil(view.width / (pairs * pxPerPair)) + 3;
+	// Whole buckets, so a spread peak stays keyed to absolute pairs
+	const spreadPairs = Math.floor(Math.max(0, (spreadMs / 1000) * pairsPerSecond) / pairs) * pairs;
 	const buckets: Array<WaveformBucket> = [];
 
 	for (let index = 0; index < count; index += 1) {
 		const fromPair = (first + index) * pairs;
 		const toPair = fromPair + pairs;
-		const [low, high] = foldPairs(peaks, fromPair, toPair);
+		const [low, high] = foldPairs(peaks, fromPair - spreadPairs, toPair + spreadPairs);
 		const rms = foldRms(peaks, fromPair, toPair);
 		// RMS and peaks are rounded separately, so RMS can land a step past a peak
 		const body =

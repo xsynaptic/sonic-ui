@@ -166,7 +166,15 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Spectral balance**: How far a wave's highs lead its bass at a moment, each band measured against its own median over the track. It is the reading `tint-hue="spectral"` takes its hue from. _Avoid_: Balance on its own (that reads as stereo balance), tilt (that is the light's lean)
 
+**Spectral centroid**: Where a wave's level sits across its bands at a moment, from the bass end to the highs, each band weighed by how far it leads its own median over the track. It is the reading `tint-hue="centroid"` takes its hue from; unlike the spectral balance it counts the middle bands. _Avoid_: Brightness (that is a role of the tint dynamics)
+
 **Tint dynamics**: A wave tint's second reading, energy or onsets. Energy is the level the wave is drawn from, RMS on a waveform and bar heights on a wave strip. With no hue source the reading picks the position on the tint palette; with one it only brightens and dims the hue. _Avoid_: Lift (in grading that raises the shadows)
+
+**Tint onset edge**: The onset, from 0 to 1, at which a waveform's tint stops averaging its hue, so a hue never smears across a hit. With a pair of smoothing times it fades in from off at the widest zoom.
+
+**Tint hardness**: How sharply a waveform's neighbouring tint columns meet, from a blend across each whole column at 0 to none at 1. _Avoid_: Smoothing (that is the time a hue is averaged over)
+
+**Peaks spread**: The time either side of each of a waveform's buckets whose peaks fold into it, so a bass cycle longer than a bucket fills in rather than zigzags. _Avoid_: Hold (that is a ticker's wait, and a spectrum's peak hold falls back over time)
 
 **Playhead**: The line that marks the current time on a wave.
 

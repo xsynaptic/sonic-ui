@@ -6,7 +6,7 @@ export interface BandLevels {
 	/** Unset follows the array: 255, 65535 or 1 */
 	fullScale?: number;
 	levels: Float32Array | Uint8Array | Uint16Array;
-	/** Each band's median over the whole track, in the units of `levels`, which a spectral tint reads against */
+	/** Each band's median over the whole track, in the units of `levels`, which a tint's hue reads against */
 	medians?: ArrayLike<number>;
 	/** Reads a level as decibels, from this just above zero up to 0 at full scale; unset means linear */
 	minDecibels?: number;
@@ -80,4 +80,28 @@ export function highOverLow(
 		relativeDecibels(highDecibels, medians[high] ?? 0) -
 		relativeDecibels(lowDecibels, medians[0] ?? 0)
 	);
+}
+
+export function centroidOf(table: LevelTable, row: number, sensitivity: number): number {
+	if (!(sensitivity > 0)) return 0.5;
+
+	const { bandCount, decibelsOf, levels, medians = [] } = table;
+	const leadOf = (band: number): number =>
+		relativeDecibels(decibelsOf(levels[row * bandCount + band] ?? 0), medians[band] ?? 0);
+	let most = -Infinity;
+
+	for (let band = 0; band < bandCount; band += 1) most = Math.max(most, leadOf(band));
+
+	let total = 0;
+	let weighted = 0;
+
+	// Measured from the loudest lead, so a small sensitivity cannot overflow every weight
+	for (let band = 0; band < bandCount; band += 1) {
+		const weight = 10 ** ((leadOf(band) - most) / sensitivity);
+
+		total += weight;
+		weighted += weight * band;
+	}
+
+	return weighted / total / (bandCount - 1);
 }

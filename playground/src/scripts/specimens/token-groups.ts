@@ -199,9 +199,13 @@ export const tokenGroups: Array<TokenGroup> = [
 			colour('base', '--sonic-waveform-base'),
 			colour('peaks', '--sonic-waveform-peaks'),
 			range('peaks depth', '--sonic-waveform-peaks-depth', [0, 1, 0.05]),
+			range('outline curve', '--sonic-waveform-outline-curve', [0, 1, 1]),
+			range('peaks spread', '--sonic-waveform-peaks-spread', [0, 40, 1, 'ms']),
 			range('tint steps', '--sonic-waveform-tint-steps', [0, 6, 1]),
 			range('tint sensitivity', '--sonic-waveform-tint-sensitivity', [3, 24, 0.5]),
 			range('tint smoothing', '--sonic-waveform-tint-smoothing', [0, 300, 10, 'ms']),
+			range('tint onset edge', '--sonic-waveform-tint-onset-edge', [0, 1, 0.05]),
+			range('tint hardness', '--sonic-waveform-tint-hardness', [0, 1, 0.05]),
 		],
 	},
 	{

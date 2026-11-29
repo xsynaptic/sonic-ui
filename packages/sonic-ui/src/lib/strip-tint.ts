@@ -1,8 +1,8 @@
 import type { LevelTable } from '#lib/band-levels.ts';
 import type { Oklch } from '#lib/oklch.ts';
-import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
+import type { TintCell, TintHue, TintPalette } from '#lib/wave-tint.ts';
 
-import { highOverLow } from '#lib/band-levels.ts';
+import { centroidOf, highOverLow } from '#lib/band-levels.ts';
 import { balanceOf, energyReading, isLevelRange, zoneColours } from '#lib/wave-tint.ts';
 
 export interface StripTintSources {
@@ -71,12 +71,18 @@ function slicesOf(length: number, bar: number, count: number): [number, number] 
 	return [start, Math.max(start + 1, Math.floor(((bar + 1) * length) / count))];
 }
 
-function meanBalance(bands: LevelTable, [from, to]: [number, number], sensitivity: number): number {
+function meanHue(
+	hue: TintHue,
+	[bands, sensitivity]: [LevelTable, number],
+	[from, to]: [number, number],
+): number {
 	let total = 0;
 
-	for (let row = from; row < to; row += 1) total += highOverLow(bands, row);
+	for (let row = from; row < to; row += 1) {
+		total += hue === 'centroid' ? centroidOf(bands, row, sensitivity) : highOverLow(bands, row);
+	}
 
-	return balanceOf(total / (to - from), sensitivity);
+	return hue === 'centroid' ? total / (to - from) : balanceOf(total / (to - from), sensitivity);
 }
 
 function meanPeak(peaks: ArrayLike<number>, [from, to]: [number, number]): number {
@@ -98,7 +104,7 @@ export function stripTints(
 
 	const rows = bands ? Math.floor(bands.levels.length / bands.bandCount) : 0;
 	const balanceAt = (bar: number): number =>
-		bands && cell.hue ? meanBalance(bands, slicesOf(rows, bar, count), sensitivity) : 0.5;
+		bands && cell.hue ? meanHue(cell.hue, [bands, sensitivity], slicesOf(rows, bar, count)) : 0.5;
 	const dynamicsAt = (bar: number): number =>
 		peaks && peaksRange && cell.dynamics
 			? energyReading(meanPeak(peaks, slicesOf(peaks.length, bar, count)), peaksRange)

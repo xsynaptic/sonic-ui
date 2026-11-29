@@ -39,6 +39,22 @@ test('a bar takes the mean balance of the rows it spans, at any ratio of rows to
 	expect(tints(12)).toEqual([0.5, 0.5, 0.9, 0.9, 0.1, 0.1, 0.5, 0.5, 1, 1, 0.5, 0.5]);
 });
 
+test('a centroid bar takes the mean centroid of its rows, and a leading middle band moves it', () => {
+	const threeBands = levelTable({
+		bandCount: 3,
+		levels: Uint8Array.from([230, 128, 128, 230, 128, 128, 230, 230, 128, 230, 230, 128]),
+		medians: [128, 128, 128],
+		minDecibels: -48,
+	});
+	const sources = { bands: threeBands, peaks: undefined, peaksRange: undefined };
+	const tints = (count: number): Array<number> =>
+		lightnesses(stripTints({ hue: 'centroid' }, sources, [greyRamp, 19.2, count]));
+
+	// 102 bytes is 19.2 dB, so a leading band weighs ten times one at its median; a spectral balance reads 0 for all four
+	expect(tints(4)).toEqual([0.125, 0.125, 0.286, 0.286]);
+	expect(tints(1)).toEqual([0.205]);
+});
+
 test('rms reads the mean slice of a bar against the range, and onsets are dropped', () => {
 	const peaks = [0.1, 0.1, 0.2, 0.2, 0.4, 0.8];
 	const sources = { bands: undefined, peaks, peaksRange: [0.1, 0.4] as const };

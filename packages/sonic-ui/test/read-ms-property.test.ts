@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { readMsProperty } from '#lib/read-ms-property.ts';
+import { readMsList, readMsProperty } from '#lib/read-ms-property.ts';
 
 function stylesOf(value: string): CSSStyleDeclaration {
 	const element = document.createElement('div');
@@ -21,4 +21,10 @@ test.each([
 
 test('a property that holds no time falls back', () => {
 	expect(readMsProperty(stylesOf(''), '--_sonic-test-delay', 250)).toBe(250);
+});
+
+test('a list of times reads each in milliseconds, whatever unit each computed to', () => {
+	expect(readMsList(stylesOf('2s 45ms'), '--_sonic-test-delay')).toEqual([2000, 45]);
+	expect(readMsList(stylesOf(' 0.06s '), '--_sonic-test-delay')).toEqual([60]);
+	expect(readMsList(stylesOf(''), '--_sonic-test-delay')).toEqual([]);
 });

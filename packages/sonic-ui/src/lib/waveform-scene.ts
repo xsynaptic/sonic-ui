@@ -11,9 +11,12 @@ type Colour = keyof typeof waveformColours;
 
 type Numeric = keyof typeof waveformNumbers;
 
+type Time = keyof typeof waveformTimes;
+
 interface Scene extends View {
 	colours: Record<Colour, string>;
 	numbers: Record<Numeric, number>;
+	times: Record<Time, ReadonlyArray<number>>;
 }
 
 export interface WaveformTint {
@@ -48,11 +51,18 @@ export const waveformColours = {
 
 export const waveformNumbers = {
 	edgeShade: '--_sonic-waveform-edge-shade',
+	outlineCurve: '--_sonic-waveform-outline-curve',
 	peaksDepth: '--_sonic-waveform-peaks-depth',
+	tintHardness: '--_sonic-waveform-tint-hardness',
 	tintOff: '--_sonic-waveform-tint-off',
+	tintOnsetEdge: '--_sonic-waveform-tint-onset-edge',
 	tintSensitivity: '--_sonic-waveform-tint-sensitivity',
-	tintSmoothing: '--_sonic-waveform-tint-smoothing',
 	tintSteps: '--_sonic-waveform-tint-steps',
+} as const;
+
+export const waveformTimes = {
+	peaksSpread: '--_sonic-waveform-peaks-spread',
+	tintSmoothing: '--_sonic-waveform-tint-smoothing',
 } as const;
 
 const amplitudeMargin = 0.94;
@@ -115,6 +125,30 @@ function paintPlaceholders(context: CanvasRenderingContext2D, scene: Scene): voi
 	context.stroke();
 }
 
+// The engine blends only between neighbouring texels, so more copies of a colour leave less of its group blended
+export function stripRepeat(hardness: number, groupWidth: number): number {
+	if (!(hardness > 0) || hardness >= 1) return 1;
+
+	return Math.max(1, Math.min(Math.floor(groupWidth), Math.round(1 / (1 - hardness))));
+}
+
+function repeatedPixels(
+	pixels: Uint8ClampedArray<ArrayBuffer>,
+	[count, repeat]: [number, number],
+): Uint8ClampedArray<ArrayBuffer> {
+	if (repeat === 1) return pixels;
+
+	const repeated = new Uint8ClampedArray(count * repeat * 4);
+
+	for (let index = 0; index < count; index += 1) {
+		const colour = pixels.subarray(index * 4, index * 4 + 4);
+
+		for (let copy = 0; copy < repeat; copy += 1) repeated.set(colour, (index * repeat + copy) * 4);
+	}
+
+	return repeated;
+}
+
 function drawStrip(
 	context: CanvasRenderingContext2D,
 	scene: Scene,
@@ -122,10 +156,15 @@ function drawStrip(
 ): void {
 	const { canvas } = strip;
 	const { count, groupWidth, x } = placed;
+	const hardness = scene.numbers.tintHardness;
+	const repeat = stripRepeat(hardness, groupWidth);
+	const width = count * repeat;
 
-	if (canvas.width < count) canvas.width = count;
-	strip.putImageData(new ImageData(pixels, count, 1), 0, 0);
-	context.drawImage(canvas, 0, 0, count, 1, x, 0, count * groupWidth, scene.height);
+	if (canvas.width < width) canvas.width = width;
+	strip.putImageData(new ImageData(repeatedPixels(pixels, [count, repeat]), width, 1), 0, 0);
+	context.imageSmoothingEnabled = hardness < 1;
+	context.drawImage(canvas, 0, 0, width, 1, x, 0, count * groupWidth, scene.height);
+	context.imageSmoothingEnabled = true;
 }
 
 // Painting each zone over the last is cheaper on the GPU than cutting out the peaks zone with an even-odd ring
@@ -171,29 +210,54 @@ function paintEdgeShade(context: CanvasRenderingContext2D, scene: Scene): void {
 	context.fillRect(0, 0, scene.width, scene.height);
 }
 
+function trace(path: Path2D, points: ReadonlyArray<[number, number]>, isCurved: boolean): void {
+	if (!isCurved) {
+		for (const [x, y] of points) path.lineTo(x, y);
+		return;
+	}
+
+	for (const [index, [x, y]] of points.entries()) {
+		const [nextX, nextY] = points[index + 1] ?? [x, y];
+
+		path.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
+	}
+}
+
 function outline(
 	buckets: ReadonlyArray<{ high: number; low: number; x: number }>,
-	[center, amplitudePx]: [number, number],
+	[center, amplitudePx, isCurved]: [number, number, boolean],
 ): Path2D {
 	const path = new Path2D();
 	const [first] = buckets;
 	if (!first) return path;
 
 	path.moveTo(first.x, center);
-	for (const bucket of buckets) path.lineTo(bucket.x, center - bucket.high * amplitudePx);
-	for (const bucket of buckets.toReversed())
-		path.lineTo(bucket.x, center - bucket.low * amplitudePx);
+	trace(
+		path,
+		buckets.map(({ high, x }) => [x, center - high * amplitudePx]),
+		isCurved,
+	);
+	trace(
+		path,
+		buckets.toReversed().map(({ low, x }) => [x, center - low * amplitudePx]),
+		isCurved,
+	);
 	path.closePath();
 
 	return path;
 }
 
 function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
-	const buckets = drawn.peaks ? waveformBuckets(drawn.peaks, scene) : [];
+	const [spreadMs] = scene.times.peaksSpread;
+	const buckets = drawn.peaks ? waveformBuckets(drawn.peaks, scene, spreadMs) : [];
 	if (buckets.length === 0) return;
 
 	const center = scene.height / 2;
-	const scale: [number, number] = [center, center * amplitudeMargin];
+	const scale: [number, number, boolean] = [
+		center,
+		center * amplitudeMargin,
+		scene.numbers.outlineCurve > 0,
+	];
 	const wave = outline(buckets, scale);
 	// Where the body meets the wave's edge it runs past it, or the edge keeps a rim of the peaks colour
 	const body = buckets.some((bucket) => bucket.body)

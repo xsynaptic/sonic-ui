@@ -299,3 +299,30 @@ test.prop([
 		}
 	},
 );
+
+test('a spread folds the peaks of whole buckets either side into each bucket, and leaves the rms its own', () => {
+	const samples = new Int16Array(40 * 2);
+
+	samples[20 * 2 + 1] = 16_384;
+	samples[20 * 2] = -8192;
+
+	const peaks: WaveformPeaks = {
+		pairsPerSecond: 100,
+		rms: Int16Array.from({ length: 40 }, (_rms, pair) => (pair === 20 ? 4096 : 0)),
+		samples,
+	};
+	const view = { pixelsPerSecond: 50, startSeconds: 0.1, width: 10 };
+	const highs = (spreadMs: number): Array<number> =>
+		waveformBuckets(peaks, view, spreadMs)
+			.filter(({ fromPair }) => fromPair >= 14 && fromPair < 28)
+			.map(({ high }) => high);
+
+	// Two pairs a bucket, so 30 ms of spread is three pairs and reaches only one whole bucket either side
+	expect(highs(0)).toEqual([0, 0, 0, 0.5, 0, 0, 0]);
+	expect(highs(10)).toEqual([0, 0, 0, 0.5, 0, 0, 0]);
+	expect(highs(30)).toEqual([0, 0, 0.5, 0.5, 0.5, 0, 0]);
+	expect(highs(40)).toEqual([0, 0.5, 0.5, 0.5, 0.5, 0.5, 0]);
+	expect(waveformBuckets(peaks, view, 40).find(({ fromPair }) => fromPair === 18)?.body?.high).toBe(
+		0,
+	);
+});

@@ -1,6 +1,6 @@
 import { assert, expect, test, vi } from 'vitest';
 
-import type { SurfaceFrame } from '#lib/canvas-surface.ts';
+import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
 
 import { bindSurface } from '#lib/canvas-surface.ts';
 
@@ -304,28 +304,30 @@ test('resize hears each new size once, and lengths read their registered propert
 	expect(looks.at(-1)).toEqual({ pitch: 4.5, unset: 0 });
 });
 
-test('numbers read their properties as numbers, and a change to one repaints as a colour does', () => {
+test('numbers read as numbers and times as milliseconds, and a change to either repaints as a colour does', () => {
 	const { flushFrames } = installCanvasFakes();
 	const canvas = document.createElement('canvas');
-	const looks: Array<Record<'from', number>> = [];
+	const looks: Array<Pick<SurfaceLook<never, never, 'from', 'hold'>, 'numbers' | 'times'>> = [];
 
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-from', '-4.5');
+	canvas.style.setProperty('--_sonic-test-hold', '1.5s 20ms');
 	bindSurface({
 		canvas,
 		colours: { ink: '--_sonic-test-colour' },
 		numbers: { from: '--_sonic-test-from' },
-		paint: (_context, frame) => {
-			looks.push(frame.look.numbers);
+		paint: (_context, { look }) => {
+			looks.push({ numbers: look.numbers, times: look.times });
 		},
 		signal: new AbortController().signal,
+		times: { hold: '--_sonic-test-hold' },
 	});
 	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
 	flushFrames();
 
-	expect(looks.at(-1)).toEqual({ from: -4.5 });
+	expect(looks.at(-1)).toEqual({ numbers: { from: -4.5 }, times: { hold: [1500, 20] } });
 	expect(canvas.style.getPropertyValue('transition-property')).toBe(
-		'color, --_sonic-test-colour, --_sonic-test-from',
+		'color, --_sonic-test-colour, --_sonic-test-from, --_sonic-test-hold',
 	);
 });
 

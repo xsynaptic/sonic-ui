@@ -1,3 +1,6 @@
+import type { Milliseconds } from '#lib/units.ts';
+
+import { readMsList } from '#lib/read-ms-property.ts';
 import { readPxProperty } from '#lib/read-px-property.ts';
 
 type PrivateProperty = `--_sonic-${string}`;
@@ -12,22 +15,25 @@ export interface SurfaceLook<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
+	Time extends string = never,
 > {
 	colours: Record<Colour, string>;
 	isReducedMotion: boolean;
 	lengths: Record<Length, number>;
 	numbers: Record<Numeric, number>;
+	times: Record<Time, ReadonlyArray<Milliseconds>>;
 }
 
 export interface SurfaceFrame<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
+	Time extends string = never,
 > {
 	frameMs: number;
 	isDirty: boolean;
 	isRebuilt: boolean;
-	look: SurfaceLook<Colour, Length, Numeric>;
+	look: SurfaceLook<Colour, Length, Numeric, Time>;
 	size: SurfaceSize;
 }
 
@@ -40,22 +46,32 @@ export interface Surface {
 	readonly size: SurfaceSize;
 }
 
-interface SurfaceOptions<Colour extends string, Length extends string, Numeric extends string> {
+interface SurfaceOptions<
+	Colour extends string,
+	Length extends string,
+	Numeric extends string,
+	Time extends string,
+> {
 	canvas: HTMLCanvasElement;
 	colours: Record<Colour, PrivateProperty>;
 	fill?: { control: HTMLElement; sizeProperty: PrivateProperty };
 	lengths?: Record<Length, PrivateProperty>;
 	numbers?: Record<Numeric, PrivateProperty>;
-	paint: (context: CanvasRenderingContext2D, frame: SurfaceFrame<Colour, Length, Numeric>) => void;
+	paint: (
+		context: CanvasRenderingContext2D,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time>,
+	) => void;
 	resize?: (size: SurfaceSize) => void;
 	signal: AbortSignal;
+	times?: Record<Time, PrivateProperty>;
 }
 
 interface ControlSurfaceOptions<
 	Colour extends string,
 	Length extends string,
 	Numeric extends string,
-> extends Omit<SurfaceOptions<Colour, Length, Numeric>, 'fill'> {
+	Time extends string,
+> extends Omit<SurfaceOptions<Colour, Length, Numeric, Time>, 'fill'> {
 	control: HTMLElement;
 	fill: boolean;
 	sizeProperty: PrivateProperty;
@@ -111,6 +127,7 @@ class CanvasSurface<
 	Colour extends string,
 	Length extends string,
 	Numeric extends string,
+	Time extends string,
 > implements Surface {
 	get isVisible(): boolean {
 		return this.#isVisible;
@@ -135,15 +152,15 @@ class CanvasSurface<
 
 	#isVisible = true;
 
-	#look: SurfaceLook<Colour, Length, Numeric> | undefined;
+	#look: SurfaceLook<Colour, Length, Numeric, Time> | undefined;
 
-	readonly #options: SurfaceOptions<Colour, Length, Numeric>;
+	readonly #options: SurfaceOptions<Colour, Length, Numeric, Time>;
 
 	readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 	#size: SurfaceSize = { dpr: deviceRatio(), height: 0, width: 0 };
 
-	constructor(options: SurfaceOptions<Colour, Length, Numeric>) {
+	constructor(options: SurfaceOptions<Colour, Length, Numeric, Time>) {
 		const { canvas, signal } = options;
 
 		this.#options = options;
@@ -222,10 +239,15 @@ class CanvasSurface<
 	}
 
 	#armTransitions(): void {
-		const { canvas, colours, numbers = {} } = this.#options;
+		const { canvas, colours, numbers = {}, times = {} } = this.#options;
 		const { style } = canvas;
 		// A colour mixed from `currentcolor` computes to the same text whatever `color` is
-		const watched = ['color', ...Object.values(colours), ...Object.values(numbers)];
+		const watched = [
+			'color',
+			...Object.values(colours),
+			...Object.values(numbers),
+			...Object.values(times),
+		];
 
 		style.setProperty('transition-property', watched.join(', '));
 		style.setProperty('transition-duration', '0.001ms');
@@ -233,7 +255,7 @@ class CanvasSurface<
 		style.setProperty('transition-behavior', 'allow-discrete');
 	}
 
-	#current(): { isRebuilt: boolean; look: SurfaceLook<Colour, Length, Numeric> } {
+	#current(): { isRebuilt: boolean; look: SurfaceLook<Colour, Length, Numeric, Time> } {
 		if (this.#look && !this.#isRebuildWanted) return { isRebuilt: false, look: this.#look };
 
 		return { isRebuilt: true, look: this.#read() };
@@ -325,8 +347,8 @@ class CanvasSurface<
 		);
 	}
 
-	#read(): SurfaceLook<Colour, Length, Numeric> {
-		const { canvas, colours, lengths = {}, numbers = {} } = this.#options;
+	#read(): SurfaceLook<Colour, Length, Numeric, Time> {
+		const { canvas, colours, lengths = {}, numbers = {}, times = {} } = this.#options;
 		const styles = getComputedStyle(canvas);
 
 		return {
@@ -342,6 +364,9 @@ class CanvasSurface<
 			lengths: readEach<Length, number>(lengths, (property) => readPxProperty(styles, property, 0)),
 			numbers: readEach<Numeric, number>(numbers, (property) =>
 				readPxProperty(styles, property, 0),
+			),
+			times: readEach<Time, ReadonlyArray<Milliseconds>>(times, (property) =>
+				readMsList(styles, property),
 			),
 		};
 	}
@@ -416,7 +441,8 @@ export function bindSurface<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
->(options: SurfaceOptions<Colour, Length, Numeric>): Surface {
+	Time extends string = never,
+>(options: SurfaceOptions<Colour, Length, Numeric, Time>): Surface {
 	return new CanvasSurface(options);
 }
 
@@ -424,7 +450,8 @@ export function bindControlSurface<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
->(options: ControlSurfaceOptions<Colour, Length, Numeric>): Surface {
+	Time extends string = never,
+>(options: ControlSurfaceOptions<Colour, Length, Numeric, Time>): Surface {
 	const { control, fill, sizeProperty, ...surfaceOptions } = options;
 	const surface = bindSurface({ ...surfaceOptions, fill: { control, sizeProperty } });
 
