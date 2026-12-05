@@ -3,9 +3,9 @@ import type { Oklch } from '#lib/oklch.ts';
 import { clampProportion } from '#lib/math.ts';
 import { blendOklch, rgbOf } from '#lib/oklch.ts';
 
-export const tintHues = ['spectral', 'centroid'] as const;
+const tintHues = ['spectral', 'centroid'] as const;
 
-export const tintDynamics = ['energy', 'onsets'] as const;
+const tintDynamics = ['energy', 'onsets'] as const;
 
 export type TintHue = (typeof tintHues)[number];
 
@@ -44,11 +44,11 @@ const onsetFloor = 0.68;
 const onsetCeiling = 1.08;
 
 // Without a limit, a silent band would pull a column to one end of the palette
-export const relativeLimit = 24;
+const relativeLimit = 24;
 
 const fullOnsetDecibels = 12;
 
-export const onsetLookback = 4;
+const onsetLookback = 4;
 
 export function tintCellOf(
 	hue: TintHue | undefined,

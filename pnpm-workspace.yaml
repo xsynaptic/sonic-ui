@@ -14,25 +14,14 @@ strictDepBuilds: true
 minimumReleaseAgeExclude:
   - '@xsynaptic/*'
 
-# TypeScript 7 native binaries for fallow's type-aware mode, which this project does not use
-overrides:
-  fallow-type-aware: '-'
-
-packageExtensions:
-  # Its 1.x emnapi core crashes on the 2.x beta runtime pnpm otherwise hands it
-  '@astrojs/astro2tsx':
-    dependencies:
-      '@emnapi/runtime': 1.11.3
-
 peerDependencyRules:
   allowedVersions:
     # eslint-plugin-jsx-a11y caps its eslint peer at ^9 but uses no APIs removed in ESLint 10
     'eslint-plugin-jsx-a11y>eslint': '10'
 
 allowBuilds:
-  esbuild: true
   lefthook: true
 
-permissions:
-  fallow:
-    skills: false
+# Turns off pnpm's offer to link agent skills that dependencies ship
+skills:
+  dirs: []

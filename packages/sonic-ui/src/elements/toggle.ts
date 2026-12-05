@@ -17,7 +17,6 @@ declare global {
 	}
 }
 
-// fallow-ignore-next-line code-duplication -- each control draws its own parts
 const renderToggle = template(
 	/* HTML */ `
 		<div class="sonic-toggle">
