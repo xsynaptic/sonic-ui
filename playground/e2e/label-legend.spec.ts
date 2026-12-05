@@ -93,6 +93,37 @@ test(
 	},
 );
 
+test(
+	'an overlay centers on the icon at its own font ratio and leaves the button as wide as the icon makes it',
+	{ tag: '@mobile' },
+	async ({ page }) => {
+		const host = page.locator('#next');
+		const overlay = host.locator('.sonic-button-cap > [data-sonic-overlay]');
+
+		await setIcon(host, '0 0 10 10', {
+			'--sonic-button-overlay-font-ratio': '0.3',
+			'--sonic-button-size': '40px',
+		});
+		await host.evaluate((element) => {
+			const count = document.createElement('span');
+
+			count.dataset.sonicOverlay = '';
+			count.textContent = '30';
+			element.append(count);
+		});
+		await expect(overlay).toHaveText('30');
+		await expect(overlay).toHaveCSS('padding-left', '0px');
+
+		const icon = await boxOf(host.locator('.sonic-button-cap > svg'));
+		const number = await boxOf(overlay);
+
+		expect(number.height).toBe(12);
+		expect(number.x + number.width / 2).toBeCloseTo(icon.x + icon.width / 2, 0);
+		expect(number.y + number.height / 2).toBeCloseTo(icon.y + icon.height / 2, 0);
+		expect(await boxOf(host.locator('.sonic-button'))).toMatchObject({ height: 40, width: 40 });
+	},
+);
+
 async function addToColumn(page: Page): Promise<Locator> {
 	await page.evaluate(() => {
 		const column = document.createElement('div');

@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.34.0
+
+### Minor Changes
+
+- Button: a child marked `data-sonic-overlay` is drawn centered over the icon, sized by `--sonic-button-overlay-font-ratio` (0.15), and takes no padding or width of its own, so a seek icon can carry its seconds.
+
 ## 0.33.0
 
 ### Minor Changes

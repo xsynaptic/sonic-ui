@@ -125,7 +125,7 @@ export class SonicButton extends SonicFormElement {
 	protected override readonly boxProbe: BoxProbe = {
 		property: 'padding-inline-start',
 		ratio: '--_sonic-button-padding-ratio',
-		selector: '.sonic-button-cap > :not(svg, .sonic-led)',
+		selector: '.sonic-button-cap > :not(svg, .sonic-led, [data-sonic-overlay])',
 	};
 
 	protected override readonly control = renderButton();

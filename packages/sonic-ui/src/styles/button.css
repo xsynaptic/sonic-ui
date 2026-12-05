@@ -37,7 +37,7 @@
 		white-space: nowrap;
 	}
 
-	sonic-button:not(:defined, [hidden]):has(> :not(svg, .sonic-led)) {
+	sonic-button:not(:defined, [hidden]):has(> :not(svg, .sonic-led, [data-sonic-overlay])) {
 		padding-inline: calc(var(--_sonic-button-size) * var(--sonic-button-padding-ratio, 0.25));
 	}
 
@@ -46,6 +46,10 @@
 		inline-size: auto;
 		block-size: calc(var(--_sonic-button-size) * var(--sonic-button-icon-ratio, 0.5));
 		aspect-ratio: auto 1;
+	}
+
+	:where(sonic-button:not(:defined)) > [data-sonic-overlay] {
+		display: none;
 	}
 
 	.sonic-button {
@@ -61,6 +65,7 @@
 		--_sonic-button-led-icon-ratio: var(--sonic-button-led-icon-ratio, 0.35);
 		--_sonic-button-font-ratio: var(--sonic-button-font-ratio, 0.34);
 		--_sonic-button-font-own: calc(var(--_sonic-button-size) * var(--sonic-button-font-ratio));
+		--_sonic-button-overlay-font-ratio: var(--sonic-button-overlay-font-ratio, 0.15);
 		--_sonic-button-padding-ratio: var(--sonic-button-padding-ratio, 0.25);
 		--_sonic-button-depth-ratio: var(--sonic-button-depth-ratio, calc(0.03 * var(--_sonic-relief)));
 		--_sonic-button-press-scale: var(--sonic-button-press-scale, 0.985);
@@ -266,7 +271,7 @@
 			filter: var(--_sonic-engraving) var(--_sonic-button-legend-glow,);
 		}
 
-		& > :not(svg, .sonic-led) {
+		& > :not(svg, .sonic-led, [data-sonic-overlay]) {
 			padding-inline: calc(var(--_sonic-button-size) * var(--_sonic-button-padding-ratio));
 			font-size: var(
 				--_sonic-button-font-own,
@@ -275,6 +280,17 @@
 					calc(var(--_sonic-button-size) * var(--_sonic-button-font-ratio))
 				)
 			);
+			line-height: 1;
+			white-space: nowrap;
+		}
+
+		& > [data-sonic-overlay] {
+			position: absolute;
+			inset: 0;
+			inline-size: max-content;
+			block-size: max-content;
+			margin: auto;
+			font-size: calc(var(--_sonic-button-size) * var(--_sonic-button-overlay-font-ratio));
 			line-height: 1;
 			white-space: nowrap;
 		}

@@ -62,6 +62,8 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Legend**: What is printed on the cap of a button or a toggle: an icon or text, always an element. A cap with no legend is blank; an LED is not a legend. _Avoid_: Label (that is printed beside a part)
 
+**Overlay** (legend): A legend stacked centered over a button's icon, such as the seconds on a seek icon. It takes no room, so the icon still sets the cap's size.
+
 **Label** (printed): Text printed beside a part rather than on its cap, such as a switch position's label, a marker's label or a scale's numbers.
 
 **Rule** (of a panel): A line printed across a panel to divide it, apart from the lines either side of its title.
