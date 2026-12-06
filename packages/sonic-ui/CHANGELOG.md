@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.34.1
+
+### Patch Changes
+
+- `<sonic-waveform>` and `<sonic-wavestrip>` read new `--sonic-*-tint-1` to `-5` stops after `repaint()` even when the bands or peaks are still loading at the time; before, the old stops held until something else rebuilt the surface, such as a resize.
+
 ## 0.34.0
 
 ### Minor Changes

@@ -470,7 +470,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		});
 		if (isDirty || timeline.paintKey !== this.#paintedKey) {
 			this.#paintedKey = timeline.paintKey;
-			if (isRebuilt) this.#kindColours = this.#readKindColours();
+			if (isRebuilt) {
+				this.#kindColours = this.#readKindColours();
+				this.#palette = undefined;
+			}
 			paintWaveform(
 				context,
 				{ ...view, colours: look.colours, numbers: look.numbers, times: look.times },
@@ -482,7 +485,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 					})),
 					peaks: this.#peaks,
 					range,
-					tint: this.#tint(isRebuilt, look),
+					tint: this.#tint(look),
 				},
 			);
 			this.#peaksRequest.ask(this.#requestPeaks, timeline.wanted);
@@ -605,10 +608,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		return this.#readTime?.() ?? this.scrubState().played;
 	}
 
-	#tint(
-		isRebuilt: boolean,
-		{ numbers, times }: SurfaceLook<Colour, never, Numeric, Time>,
-	): undefined | WaveformTint {
+	#tint({ numbers, times }: SurfaceLook<Colour, never, Numeric, Time>): undefined | WaveformTint {
 		const asked = this.tintCell();
 		if (!asked || numbers.tintOff > 0) return undefined;
 
@@ -622,7 +622,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 
 		const { cell } = readiness;
 
-		const table = this.#tintTable(strip, [cell, numbers, isRebuilt]);
+		const table = this.#tintTable(strip, [cell, numbers]);
 		if (!table) return undefined;
 
 		const range = { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom };
@@ -642,9 +642,9 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 
 	#tintTable(
 		strip: CanvasRenderingContext2D,
-		[cell, numbers, isRebuilt]: [TintCell, Record<Numeric, number>, boolean],
+		[cell, numbers]: [TintCell, Record<Numeric, number>],
 	): TintTable | undefined {
-		if (isRebuilt || !this.#palette) this.#palette = this.readTintPalette(strip, 'waveform');
+		if (!this.#palette) this.#palette = this.readTintPalette(strip, 'waveform');
 		if (this.#palette.stops.length === 0) return undefined;
 
 		const key = JSON.stringify([cell, numbers.tintSteps, numbers.peaksDepth, this.#palette]);

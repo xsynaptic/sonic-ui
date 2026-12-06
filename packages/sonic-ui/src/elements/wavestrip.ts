@@ -407,6 +407,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		const strip = this.#stripRegions(size.width);
 		const bars = this.#barsFor(frame);
 
+		this.#forgetTintReads(frame);
+
 		this.#paintedKey = strip.key;
 		context.clearRect(0, 0, size.width, size.height);
 		if (!bars) return;
@@ -479,6 +481,13 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		this.#bars = path;
 
 		return path;
+	}
+
+	#forgetTintReads({ isRebuilt }: SurfaceFrame<Colour, Length, Numeric>): void {
+		if (!isRebuilt) return;
+
+		this.#stateColours.clear();
+		this.#tintStops = undefined;
 	}
 
 	#grab(event: PointerEvent): undefined | ValueAxis {
@@ -566,7 +575,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		look,
 		size,
 	}: SurfaceFrame<Colour, Length, Numeric>): StripTint | undefined {
-		const ready = this.#tintReady(look.numbers, isRebuilt);
+		const ready = this.#tintReady(look.numbers);
 		if (!ready) return undefined;
 
 		const { numbers: read } = look;
@@ -598,10 +607,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		return this.#tint;
 	}
 
-	#tintReady(
-		read: Record<Numeric, number>,
-		isRebuilt: boolean,
-	):
+	#tintReady(read: Record<Numeric, number>):
 		| undefined
 		| {
 				cell: TintCell;
@@ -619,10 +625,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		});
 		if (!strip || !readiness.isReady) return undefined;
 
-		if (isRebuilt || !this.#tintStops) {
-			this.#stateColours.clear();
-			this.#tintStops = this.readTintPalette(strip, 'wavestrip').stops;
-		}
+		if (!this.#tintStops) this.#tintStops = this.readTintPalette(strip, 'wavestrip').stops;
 
 		return { cell: readiness.cell, sources, stops: this.#tintStops, strip };
 	}

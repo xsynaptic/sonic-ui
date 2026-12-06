@@ -302,6 +302,35 @@ test('a tint set after the first paint reads the palette, and one missing its re
 	expect(warn).toHaveBeenCalledTimes(1);
 });
 
+test('a repaint while the bands are loading reads the tint stops once they arrive', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('max="300" step="0" tint-hue="spectral" value="100"');
+	const bands = {
+		bandCount: 2,
+		framesPerSecond: 10,
+		levels: new Uint8Array(6000),
+		medians: [9, 9],
+	};
+
+	waveform.bands = bands;
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+	waveform.bands = undefined;
+	waveform.repaint();
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+
+	const read = vi.spyOn(globalThis, 'getComputedStyle');
+
+	waveform.bands = { ...bands };
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+	expect(
+		read.mock.calls.some(
+			([element]) =>
+				element instanceof HTMLElement &&
+				element.style.getPropertyValue('color') === 'var(--sonic-waveform-tint-1, transparent)',
+		),
+	).toBe(true);
+});
+
 test('a new zoom-min or zoom-max repaints, since a pair of smoothing times reads them', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="100"');
