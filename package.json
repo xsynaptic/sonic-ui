@@ -41,7 +41,7 @@
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@xsynaptic/eslint-config": "^6.10.1",
-		"@xsynaptic/stylelint-config": "^1.1.8",
+		"@xsynaptic/stylelint-config": "^2.0.0",
 		"autoprefixer": "^10.7.1",
 		"eslint": "^10.16.0",
 		"eslint-plugin-jsx-a11y": "^6.10.2",
@@ -58,7 +58,7 @@
 		"prettier-plugin-tailwindcss": "^0.8.1",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
-		"stylelint": "^17.16.0",
+		"stylelint": "^18.2.0",
 		"stylelint-plugin-use-baseline": "^1.5.0",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
