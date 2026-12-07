@@ -77,6 +77,24 @@ test('a slider is at its origin, and its child LED lights only there', async ({
 	});
 	expect(await readState(host, 'at-origin')).toBe(true);
 	expect(await readLens(led)).toBe(unlit);
+
+	await host.evaluate((element) => {
+		element.removeAttribute('disabled');
+		element.append(element.querySelector(':scope > .sonic-led') ?? '');
+	});
+	expect(await readLens(led)).toBe(lit);
+});
+
+test('a toggle lights the LED on its cap only while on', async ({ page }) => {
+	const host = page.locator('#record');
+	const led = host.locator('.sonic-toggle-cap > .sonic-led');
+	const on = await readLens(led);
+
+	await host.evaluate((element) => {
+		element.setAttribute('value', 'safe');
+	});
+	await expect.poll(() => readLens(led)).not.toBe(on);
+	expect(await readLens(led)).toBe(await readLens(page.locator('#led')));
 });
 
 test('an LED in a disabled latched button dims and does not go out', async ({ page }) => {

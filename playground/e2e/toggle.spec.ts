@@ -222,6 +222,20 @@ const litLegends = [
 	},
 ];
 
+test('a lit legend glows while its position is checked', async ({ page }) => {
+	const route = page.locator('#route');
+	const readFilter = (): Promise<string> =>
+		route
+			.locator('[aria-checked="true"] > .sonic-toggle-legend > *')
+			.evaluate((legend) => getComputedStyle(legend).filter);
+	const unlit = await readFilter();
+
+	await route.evaluate((element) => {
+		element.setAttribute('value', 'wet');
+	});
+	await expect.poll(readFilter).not.toBe(unlit);
+});
+
 test(
 	'a lit legend takes the lit colour where the ink is light, and the ink where the ink is dark',
 	{ tag: '@mobile' },
@@ -317,6 +331,29 @@ test('with no skin an LED on a lit cap has a ring that is not the lens colour, a
 
 	expect(bare.ringAlpha).toBe(255);
 	expect(farthestChannel(bare.ring, bare.lens)).toBeGreaterThan(100);
+});
+
+test('a momentary position takes no pan, and in a two-position toggle neither does its partner', async ({
+	page,
+}) => {
+	const positions = page.locator('#spring .sonic-toggle-position');
+
+	await page.locator('main').evaluate((main) => {
+		main.insertAdjacentHTML(
+			'beforeend',
+			'<sonic-toggle aria-label="Spring" id="spring" value="off"><span data-sonic-value="off">Off</span><span data-sonic-momentary data-sonic-value="on">On</span></sonic-toggle>',
+		);
+	});
+	await expect(positions.nth(0)).toHaveCSS('touch-action', 'none');
+	await expect(positions.nth(1)).toHaveCSS('touch-action', 'none');
+	await expect(page.locator('#cue .sonic-toggle-position').nth(0)).toHaveCSS(
+		'touch-action',
+		'none',
+	);
+	await expect(page.locator('#cue .sonic-toggle-position').nth(1)).toHaveCSS(
+		'touch-action',
+		'auto',
+	);
 });
 
 test('a trusted press holds a momentary position, and the release springs the cap back', async ({

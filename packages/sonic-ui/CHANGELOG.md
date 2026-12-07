@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.36.1
+
+### Patch Changes
+
+- Rules that matched through a `:has()` outside their subject no longer make Chrome restyle the whole page on every text change. Under forced colours a lit toggle legend now drops its glow, as an unlit one does.
+
 ## 0.36.0
 
 ### Minor Changes

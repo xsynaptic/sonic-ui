@@ -100,7 +100,7 @@
 		--_sonic-dial-notch-band: calc(var(--_sonic-dial-size) * var(--_sonic-dial-notch-ratio));
 	}
 
-	:has(> [data-sonic-value]) > .sonic-dial {
+	.sonic-dial:is([data-sonic-value] ~ *, :has(~ [data-sonic-value])) {
 		--_sonic-dial-scale-band: calc(var(--_sonic-dial-size) * var(--_sonic-dial-scale-ratio));
 	}
 

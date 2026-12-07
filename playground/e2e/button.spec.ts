@@ -72,6 +72,36 @@ test(
 			await page.emulateMedia({ reducedMotion: 'reduce' });
 			await expect(legend).toHaveCSS('animation-name', 'none');
 			await expect(legend).toHaveCSS('opacity', '1');
+			await page.emulateMedia({ reducedMotion: 'no-preference' });
+		});
+
+		await test.step('a busy button with an LED pulses the LED and keeps its legend, whichever comes first', async () => {
+			const host = page.locator('#loading-led');
+			const ledPulse = (): Promise<string> =>
+				host
+					.locator('.sonic-button-cap > .sonic-led')
+					.evaluate((led) => getComputedStyle(led, '::after').animationName);
+
+			await page.locator('main').evaluate((main) => {
+				main.insertAdjacentHTML(
+					'beforeend',
+					'<sonic-button aria-label="Record" busy id="loading-led"><span class="sonic-led"></span><span>Rec</span></sonic-button>',
+				);
+			});
+			await expect.poll(ledPulse).toBe('sonic-button-busy');
+			await expect(host.locator('.sonic-button-cap > span:not(.sonic-led)')).toHaveCSS(
+				'animation-name',
+				'none',
+			);
+
+			await host.evaluate((element) => {
+				element.append(element.querySelector(':scope > .sonic-led') ?? '');
+			});
+			await expect.poll(ledPulse).toBe('sonic-button-busy');
+			await expect(host.locator('.sonic-button-cap > span:not(.sonic-led)')).toHaveCSS(
+				'animation-name',
+				'none',
+			);
 		});
 	},
 );

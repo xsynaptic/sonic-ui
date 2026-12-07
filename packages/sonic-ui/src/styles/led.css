@@ -79,15 +79,19 @@
 		:where(
 				.sonic-button:is([aria-pressed='true'], [aria-expanded='true']),
 				[momentary] > .sonic-button[data-sonic-pressed],
-				.sonic-segmented-option[aria-checked='true'],
-				.sonic-toggle:has(
-					> [role='switch'][aria-checked='true'],
-					> [aria-checked='true'] [data-sonic-lit]
-				)
+				.sonic-segmented-option[aria-checked='true']
 			)
 			*,
-		:where(:not(:disabled):has(> [data-sonic-at-origin]) > .sonic-led)
-	) {
+		:where(:not(:disabled) > :is([data-sonic-at-origin] ~ *, :has(~ [data-sonic-at-origin])))
+	),
+	:where(
+			.sonic-toggle:has(
+				> [role='switch'][aria-checked='true'],
+				> [aria-checked='true'] [data-sonic-lit]
+			)
+		)
+		> .sonic-toggle-cap
+		> .sonic-led {
 		background:
 			radial-gradient(
 				closest-side,

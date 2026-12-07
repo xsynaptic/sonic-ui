@@ -222,7 +222,7 @@
 		--_sonic-slider-cursor: default;
 	}
 
-	:has(> [data-sonic-value]) > .sonic-slider {
+	.sonic-slider:is([data-sonic-value] ~ *, :has(~ [data-sonic-value])) {
 		--_sonic-slider-scale-band: calc(var(--_sonic-slider-size) * var(--_sonic-slider-scale-ratio));
 	}
 

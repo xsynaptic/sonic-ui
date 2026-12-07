@@ -54,6 +54,33 @@ test(
 	},
 );
 
+test('a dial and a slider make room for a scale whether its points come before the control or after', async ({
+	page,
+}) => {
+	await page.goto('/fixtures/');
+
+	for (const [id, part] of [
+		['scaled-dial', 'dial'],
+		['scaled', 'slider'],
+	] as const) {
+		const host = page.locator(`#${id}`);
+		const readBand = (): Promise<string> =>
+			host
+				.locator(`.sonic-${part}`)
+				.evaluate(
+					(control, name) => getComputedStyle(control).getPropertyValue(name),
+					`--_sonic-${part}-scale-band`,
+				);
+		const before = await readBand();
+
+		expect(before).not.toBe('0px');
+		await host.evaluate((element) => {
+			element.append(...element.querySelectorAll(':scope > [data-sonic-value]'));
+		});
+		expect(await readBand()).toBe(before);
+	}
+});
+
 // axe exempts custom-element hosts from `aria-prohibited-attr` and never checks that a name reaches the inner control
 test('each control takes its name from the host', async ({ page }) => {
 	await page.goto('/fixtures/');
