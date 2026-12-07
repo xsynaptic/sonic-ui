@@ -2,7 +2,6 @@ import type { LayoutPass } from '#lib/layout-batch.ts';
 
 import { writeKind } from '#lib/marker-band.ts';
 import { clamp } from '#lib/math.ts';
-import { readPxProperty } from '#lib/read-px-property.ts';
 import { requireChild } from '#lib/render.ts';
 
 interface RiderWindow {
@@ -189,21 +188,14 @@ export function createLabelRider(
 	options: {
 		className: string;
 		colourProperty: `--_sonic-${string}`;
-		fadeProperties: [start: `--_sonic-${string}`, end: `--_sonic-${string}`];
-		insetProperty: `--_sonic-${string}`;
-		parkProperty: `--_sonic-${string}`;
 	},
 ): {
 	measure: (labels: ReadonlyArray<Omit<RiderLabel, 'widthPx'>>) => LayoutPass;
-	place: (window: RiderWindow) => void;
+	place: (view: RiderView) => void;
 } {
-	const { className, colourProperty, fadeProperties, insetProperty, parkProperty } = options;
+	const { className, colourProperty } = options;
 	const parked = labelSlot(requireChild(control, `.${className}`, HTMLElement));
 	const arriving = labelSlot(requireChild(control, `.${className} + .${className}`, HTMLElement));
-	let fadeStart = 0;
-	let fadeEnd = 1;
-	let insetPx = 0;
-	let parkPx = 0;
 	let measured: Array<RiderLabel> = [];
 
 	return {
@@ -213,12 +205,7 @@ export function createLabelRider(
 			return {
 				measure: () => {
 					const widths = probes.map((probe) => probe.getBoundingClientRect().width);
-					const styles = getComputedStyle(control);
 
-					fadeStart = readPxProperty(styles, fadeProperties[0], 0);
-					fadeEnd = readPxProperty(styles, fadeProperties[1], 1);
-					insetPx = readPxProperty(styles, insetProperty, 0);
-					parkPx = readPxProperty(styles, parkProperty, 0);
 					measured = labels
 						.map((label, index) => ({ ...label, widthPx: widths[index] ?? 0 }))
 						.toSorted((first, second) => first.start - second.start);
@@ -233,8 +220,8 @@ export function createLabelRider(
 				},
 			};
 		},
-		place: (window) => {
-			const layout = layoutRider(measured, { ...window, fadeEnd, fadeStart, insetPx, parkPx });
+		place: (view) => {
+			const layout = layoutRider(measured, view);
 
 			writeLabel(parked, [measured, colourProperty], layout.parked);
 			writeLabel(arriving, [measured, colourProperty], layout.arriving);

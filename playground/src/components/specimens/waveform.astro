@@ -28,6 +28,16 @@ interface Wave {
 	zoom?: number;
 }
 
+function tintedStyle({ dynamics, hue, style }: Wave): string | undefined {
+	const declarations = [
+		style,
+		hue && `--sonic-waveform-tint-hue: ${hue}`,
+		dynamics && `--sonic-waveform-tint-dynamics: ${dynamics}`,
+	].filter(Boolean);
+
+	return declarations.length > 0 ? declarations.join('; ') : undefined;
+}
+
 function palette(...stops: Array<string>): string {
 	return stops
 		.map((stop, index) => `--sonic-waveform-tint-${String(index + 1)}: ${stop}`)
@@ -196,9 +206,7 @@ const groups: Array<{ hasZoom?: boolean; title: string; waves: Array<Wave> }> = 
 							playing={wave.isPlaying}
 							readout={true}
 							step="0"
-							style={wave.style}
-							tint-dynamics={wave.dynamics}
-							tint-hue={wave.hue}
+							style={tintedStyle(wave)}
 							value="150"
 							zoom={wave.zoom}
 						></sonic-waveform>

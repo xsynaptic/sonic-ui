@@ -1228,28 +1228,3 @@ test('the spoken formatter runs once per spoken value, and never for a region la
 	wavestrip.formatSpokenValue = (seconds) => `${String(seconds)} s`;
 	expect(canvas.getAttribute('aria-valuetext')).toBe('25 s');
 });
-
-test('a repaint while the bands are loading reads the tint stops once they arrive', () => {
-	const { flushFrames } = installCanvasFakes();
-	const { wavestrip } = mountWavestrip('max="300" tint-hue="spectral"');
-	const bands = { bandCount: 2, levels: new Uint8Array(600), medians: [9, 9] };
-
-	wavestrip.peaks = new Float32Array(300).fill(0.5);
-	wavestrip.bands = bands;
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	wavestrip.bands = undefined;
-	wavestrip.repaint();
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-
-	const read = vi.spyOn(globalThis, 'getComputedStyle');
-
-	wavestrip.bands = { ...bands };
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(
-		read.mock.calls.some(
-			([element]) =>
-				element instanceof HTMLElement &&
-				element.style.getPropertyValue('color') === 'var(--sonic-wavestrip-tint-1, transparent)',
-		),
-	).toBe(true);
-});

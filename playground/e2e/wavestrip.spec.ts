@@ -14,6 +14,7 @@ import { clear, systemColour } from './colour.ts';
 import { boxOf, noForcedColours } from './pointer.ts';
 import { readState } from './state.ts';
 import { strippedProject, test } from './stripped.ts';
+import { setRootTheme } from './theme.ts';
 
 // At DPR 2 the default 3px pitch and 0.33 gap make 6 device px a bar: 4 drawn, then 2 of gap
 const pitch = 6;
@@ -217,7 +218,7 @@ test(
 				host.bands = { bandCount: 2, levels, medians: [150, 150], minDecibels: -48 };
 				host.value = host.max * 0.25;
 				host.buffered = [[0, host.max * 0.6]];
-				host.tintHue = 'spectral';
+				host.style.setProperty('--sonic-wavestrip-tint-hue', 'spectral');
 			},
 			[tint, unplayed, buffered, lit] as const,
 		);
@@ -303,6 +304,89 @@ test(
 		await expect(pointMarkers.first()).toHaveCSS('inline-size', '4px');
 	},
 );
+
+test('a theme on the root sets the tint, the surface a state mixes over, the bar pitch and the marker lanes, and each change repaints alone', async ({
+	page,
+}) => {
+	const { canvas, wavestrip } = await openWavestrip(page);
+
+	await page.addStyleTag({
+		content: `
+			:root[data-test-theme] #wavestrip-box {
+				--sonic-wavestrip-tint-hue: spectral;
+				--sonic-wavestrip-tint-1: oklch(0.7 0.12 150);
+				--sonic-unlit: oklch(0.3 0 0);
+			}
+			:root:not([data-test-theme='dark']) #wavestrip-box {
+				--sonic-unlit: oklch(0.95 0 0);
+			}
+			:root:is([data-test-theme='warm'], [data-test-theme='fine']) #wavestrip-box {
+				--sonic-wavestrip-tint-1: oklch(0.6 0.15 30);
+			}
+			:root[data-test-theme='fine'] #wavestrip-box {
+				--sonic-wavestrip-bar-pitch: 6px;
+				--sonic-wavestrip-marker-size: 1px;
+				--sonic-wavestrip-marker-edge-width: 0px;
+			}
+		`,
+	});
+	await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+		const levels = new Uint8Array(400 * 2);
+
+		for (let row = 0; row < 400; row += 1) levels.set([200, 100], row * 2);
+		host.style.setProperty('--sonic-unplayed', 'rgb(90 90 90 / 50%)');
+		host.style.setProperty('--sonic-buffered', 'rgb(150 150 150)');
+		host.style.setProperty('--sonic-wavestrip-tint-amount', '0.5');
+		host.peaks = Array.from({ length: 400 }, () => 1);
+		host.bands = { bandCount: 2, levels, medians: [150, 150], minDecibels: -48 };
+		host.buffered = [];
+		host.value = 0;
+	});
+
+	const { device } = await readWidth(canvas);
+	const column = Math.floor(device / 2 / pitch) * pitch + 1;
+	type Read = Awaited<ReturnType<typeof pixelAt>>;
+	const changesFrom = async (before: Read): Promise<Read> => {
+		let after: Read;
+
+		await expect(async () => {
+			after = await pixelAt(canvas, column);
+			expect(after).not.toEqual(before);
+		}).toPass();
+
+		return after;
+	};
+	const runs = async (): Promise<number> => {
+		const columns = Array.from({ length: device }, (_column, index) => index);
+		const pixels = await canvasPixels(canvas, columns);
+		const isPainted = pixels.map((pixel) => pixel[3] > 0);
+
+		return isPainted.filter((painted, index) => painted && isPainted[index - 1] !== true).length;
+	};
+	const secondLane = (): Promise<string> =>
+		wavestrip
+			.locator('.sonic-wavestrip-marker')
+			.nth(1)
+			.evaluate((part) => part.style.getPropertyValue('--_sonic-marker-lane'));
+
+	await expect.poll(() => pixelAt(canvas, column)).toBeDefined();
+
+	let pixel = await pixelAt(canvas, column);
+
+	await setRootTheme(page, 'dark');
+	pixel = await changesFrom(pixel);
+	await setRootTheme(page, 'light');
+	pixel = await changesFrom(pixel);
+	await setRootTheme(page, 'warm');
+	await changesFrom(pixel);
+
+	const barsBefore = await runs();
+
+	expect(await secondLane()).toBe('1');
+	await setRootTheme(page, 'fine');
+	await expect.poll(runs).toBeLessThan(barsBefore * 0.6);
+	await expect.poll(secondLane).toBe('0');
+});
 
 test('the hover readout opens over the pointer, Escape dismisses it, and a long one stays inside the strip on glass of its own colour', async ({
 	isMobile,

@@ -150,6 +150,102 @@
 	initial-value: 1px;
 }
 
+@property --_sonic-waveform-tint-1 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-tint-2 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-tint-3 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-tint-4 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-tint-5 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-unlit-solid {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: oklch(27.4% 0.005 286deg);
+}
+
+@property --_sonic-waveform-tint-hue {
+	syntax: 'none | spectral | centroid';
+	inherits: true;
+	initial-value: none;
+}
+
+@property --_sonic-waveform-tint-dynamics {
+	syntax: 'none | energy | onsets';
+	inherits: true;
+	initial-value: none;
+}
+
+@property --_sonic-waveform-kind-1 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-2 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-3 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-4 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-5 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-6 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-7 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-waveform-kind-8 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
 @layer sonic.control {
 	:is(sonic-waveform, .sonic-waveform) {
 		--_sonic-waveform-size: var(--sonic-waveform-size, 6rem);
@@ -195,6 +291,14 @@
 		--_sonic-waveform-tint-smoothing: var(--sonic-waveform-tint-smoothing, 60ms);
 		--_sonic-waveform-tint-onset-edge: var(--sonic-waveform-tint-onset-edge, 0);
 		--_sonic-waveform-tint-hardness: var(--sonic-waveform-tint-hardness, 0);
+		--_sonic-waveform-tint-1: var(--sonic-waveform-tint-1, transparent);
+		--_sonic-waveform-tint-2: var(--sonic-waveform-tint-2, transparent);
+		--_sonic-waveform-tint-3: var(--sonic-waveform-tint-3, transparent);
+		--_sonic-waveform-tint-4: var(--sonic-waveform-tint-4, transparent);
+		--_sonic-waveform-tint-5: var(--sonic-waveform-tint-5, transparent);
+		--_sonic-waveform-tint-hue: var(--sonic-waveform-tint-hue, none);
+		--_sonic-waveform-tint-dynamics: var(--sonic-waveform-tint-dynamics, none);
+		--_sonic-waveform-unlit-solid: var(--_sonic-unlit-solid);
 		--_sonic-waveform-grid: var(--sonic-waveform-grid, var(--_sonic-etch));
 		--_sonic-waveform-ends: var(--sonic-waveform-ends, var(--_sonic-etch));
 		--_sonic-waveform-placeholder: var(--sonic-waveform-placeholder, var(--_sonic-etch));
@@ -321,6 +425,7 @@
 			--_sonic-waveform-ends: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-placeholder: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-marker: rgb(from CanvasText r g b / 100%);
+			--_sonic-waveform-kind-override: var(--_sonic-waveform-marker);
 		}
 
 		:disabled > .sonic-waveform {

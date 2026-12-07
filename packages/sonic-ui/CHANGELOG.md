@@ -1,5 +1,13 @@
 # @xsynaptic/sonic-ui
 
+## 0.35.0
+
+### Minor Changes
+
+- Waveform and wave strip: any stylesheet change now repaints the canvas, such as a theme switched by an attribute on an ancestor, with no call to `repaint()`.
+
+  **Breaking:** the `tint-hue` and `tint-dynamics` attributes and their properties are replaced by `--sonic-waveform-tint-hue`, `--sonic-waveform-tint-dynamics`, `--sonic-wavestrip-tint-hue` and `--sonic-wavestrip-tint-dynamics`, which take the same values.
+
 ## 0.34.1
 
 ### Patch Changes

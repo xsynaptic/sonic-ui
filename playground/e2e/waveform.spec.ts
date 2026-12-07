@@ -13,6 +13,7 @@ import {
 
 type Pixel = [number, number, number, number];
 import { drag, mouseOnly } from './pointer.ts';
+import { setRootTheme } from './theme.ts';
 
 test.use({ deviceScaleFactor: 2 });
 
@@ -66,26 +67,32 @@ function towardSurface(colour: string, [depth, surface]: [number, number]): stri
 }
 
 // The bass leads until 148.5 seconds, both bands are silent until 149.5, and the highs lead after that
-async function tintWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
+async function bandWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
 	await fillWaveform(waveform, rmsSeconds);
+	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		const levels = new Uint8Array(3000 * 2);
+
+		for (let bandFrame = 0; bandFrame < 3000; bandFrame += 1) {
+			if (bandFrame < 1485) levels[bandFrame * 2] = 250;
+			if (bandFrame >= 1495) levels[bandFrame * 2 + 1] = 250;
+		}
+		host.bands = {
+			bandCount: 2,
+			framesPerSecond: 10,
+			levels,
+			medians: [120, 120],
+			minDecibels: -48,
+		};
+	});
+}
+
+async function tintWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
+	await bandWaveform(waveform, rmsSeconds);
 	await waveform.evaluate(
 		(host: HTMLElementTagNameMap['sonic-waveform'], [bass, highs]) => {
-			const levels = new Uint8Array(3000 * 2);
-
-			for (let bandFrame = 0; bandFrame < 3000; bandFrame += 1) {
-				if (bandFrame < 1485) levels[bandFrame * 2] = 250;
-				if (bandFrame >= 1495) levels[bandFrame * 2 + 1] = 250;
-			}
 			host.style.setProperty('--sonic-waveform-tint-1', bass);
 			host.style.setProperty('--sonic-waveform-tint-2', highs);
-			host.bands = {
-				bandCount: 2,
-				framesPerSecond: 10,
-				levels,
-				medians: [120, 120],
-				minDecibels: -48,
-			};
-			host.tintHue = 'spectral';
+			host.style.setProperty('--sonic-waveform-tint-hue', 'spectral');
 		},
 		[bassStop, highsStop] as const,
 	);
@@ -271,6 +278,137 @@ test(
 		});
 	},
 );
+
+test('a theme on the root sets the tint, the surface it shades toward and a marker kind, and each change repaints alone', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+
+	await page.addStyleTag({
+		content: `
+			:root[data-test-theme] #waveform-box {
+				--sonic-waveform-tint-hue: spectral;
+				--sonic-waveform-tint-1: ${bassStop};
+				--sonic-waveform-tint-2: ${highsStop};
+				--sonic-unlit: oklch(0.3 0 0);
+			}
+			:root:not([data-test-theme='dark']) #waveform-box {
+				--sonic-unlit: oklch(0.97 0 0);
+			}
+			:root:is([data-test-theme='swapped'], [data-test-theme='cue']) #waveform-box {
+				--sonic-waveform-tint-1: ${highsStop};
+				--sonic-waveform-tint-2: ${bassStop};
+			}
+			:root[data-test-theme='cue'] #waveform-box {
+				--sonic-marker-cue: rgb(255 0 0);
+			}
+		`,
+	});
+	await bandWaveform(waveform, 300);
+	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		host.style.setProperty('--sonic-waveform-base', 'rgb(128 128 128)');
+		host.style.setProperty('--sonic-waveform-peaks', 'rgb(128 128 128)');
+		host.markers = [{ kind: 'cue', start: 151 }];
+	});
+
+	const [column, cue] = await Promise.all([columnAt(canvas, 148.2), columnAt(canvas, 151)]);
+	const zones = (): Promise<Array<Pixel>> =>
+		Promise.all(
+			[bodyRow, peaksRow].map(async (row) => {
+				const [pixel] = await canvasPixels(canvas, [column], row);
+
+				return pixel ?? [0, 0, 0, 0];
+			}),
+		);
+
+	await setRootTheme(page, 'dark');
+	await expect(async () => {
+		const [body, around] = await zones();
+
+		expectPixel(body, await layered(canvas, [[bassStop, 1]]));
+		expectPixel(around, await layered(canvas, [[towardSurface(bassStop, [0.6, 0.3]), 1]]));
+	}).toPass();
+
+	const red = await paintedColour(canvas, 'rgb(255 0 0)');
+
+	expect(await pixelAt(canvas, cue)).not.toEqual(red);
+
+	await setRootTheme(page, 'light');
+	await expect(async () => {
+		const [, around] = await zones();
+
+		expectPixel(around, await layered(canvas, [[towardSurface(bassStop, [0.6, 0.97]), 1]]));
+	}).toPass();
+
+	await setRootTheme(page, 'swapped');
+	await expect(async () => {
+		const [body, around] = await zones();
+
+		expectPixel(body, await layered(canvas, [[highsStop, 1]]));
+		expectPixel(around, await layered(canvas, [[towardSurface(highsStop, [0.6, 0.97]), 1]]));
+	}).toPass();
+
+	await setRootTheme(page, 'cue');
+	await expect(async () => {
+		expectPixel(await pixelAt(canvas, cue), red);
+	}).toPass();
+});
+
+test('a theme flip that changes every tint input reads the styles once and adds no element', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+
+	await page.addStyleTag({
+		content: `
+			:root[data-test-theme] #waveform-box {
+				--sonic-waveform-tint-hue: spectral;
+				--sonic-waveform-tint-1: ${bassStop};
+				--sonic-waveform-tint-2: ${highsStop};
+				--sonic-unlit: oklch(0.3 0 0);
+			}
+		`,
+	});
+	await bandWaveform(waveform, 300);
+	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		host.markers = [
+			{ kind: 'cue', start: 148 },
+			{ kind: 'drop', start: 151 },
+		];
+	});
+
+	const column = await columnAt(canvas, 148.2);
+	const untinted = await pixelAt(canvas, column);
+
+	const counts = await waveform.evaluate(async (host) => {
+		const read = getComputedStyle;
+		const counted = { added: 0, reads: 0 };
+		const observer = new MutationObserver((records) => {
+			for (const record of records) counted.added += record.addedNodes.length;
+		});
+
+		Object.defineProperty(globalThis, 'getComputedStyle', {
+			configurable: true,
+			value: (element: Element, pseudo?: null | string) => {
+				if (host.contains(element)) counted.reads += 1;
+
+				return read(element, pseudo);
+			},
+		});
+		observer.observe(host, { childList: true, subtree: true });
+		document.documentElement.dataset.testTheme = 'dark';
+		for (let frame = 0; frame < 4; frame += 1) {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		}
+		observer.disconnect();
+		Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, value: read });
+
+		return counted;
+	});
+
+	expect(await pixelAt(canvas, column)).not.toEqual(untinted);
+	expect(counts).toEqual({ added: 0, reads: 1 });
+});
 
 test('a smoothing pair takes its wide time at zoom-min and its close time at zoom-max', async ({
 	page,

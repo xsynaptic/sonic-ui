@@ -117,6 +117,8 @@ test('a label parks at its own inset, and rides its line at the gap either side 
 	expect(layoutRider(markers, safe).arriving?.x).toBe(308);
 });
 
+const placed: RiderView = { ...early, insetPx: 0, parkPx: 0 };
+
 function mountRider(): {
 	arriving: HTMLElement;
 	control: HTMLElement;
@@ -126,7 +128,6 @@ function mountRider(): {
 	const control = document.createElement('div');
 
 	control.innerHTML = '<div class="sonic-test-label"></div><div class="sonic-test-label"></div>';
-	control.style.setProperty('--_sonic-test-fade-end', '0');
 	document.body.replaceChildren(control);
 	vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
 		new DOMRect(0, 0, 100, 10),
@@ -135,9 +136,6 @@ function mountRider(): {
 	const rider = createLabelRider(control, {
 		className: 'sonic-test-label',
 		colourProperty: '--_sonic-test-marker',
-		fadeProperties: ['--_sonic-test-fade-start', '--_sonic-test-fade-end'],
-		insetProperty: '--_sonic-test-inset',
-		parkProperty: '--_sonic-test-park',
 	});
 
 	runLayoutPass(
@@ -160,7 +158,7 @@ function shown(label: HTMLElement): Array<boolean | string> {
 test('a placed label carries its text, its place and its cut, and hides when nothing parks', () => {
 	const { arriving, control, parked, rider } = mountRider();
 
-	rider.place(early);
+	rider.place(placed);
 
 	expect(shown(parked)).toEqual([false, 'Intro', '10.00px']);
 	expect(parked.style.getPropertyValue('clip-path')).toContain('99.00px');
@@ -169,7 +167,7 @@ test('a placed label carries its text, its place and its cut, and hides when not
 	expect('sonicDimmed' in arriving.dataset).toBe(true);
 	expect(control.querySelectorAll('.sonic-test-label')).toHaveLength(2);
 
-	rider.place({ ...early, playheadSeconds: 0.5 });
+	rider.place({ ...placed, playheadSeconds: 0.5 });
 
 	expect(parked.hidden).toBe(true);
 });
@@ -181,14 +179,14 @@ test('placing the same window twice writes nothing the second time', () => {
 		records.push(...batch);
 	});
 
-	rider.place(early);
+	rider.place(placed);
 	observer.observe(control, {
 		attributes: true,
 		characterData: true,
 		childList: true,
 		subtree: true,
 	});
-	rider.place(early);
+	rider.place(placed);
 	records.push(...observer.takeRecords());
 
 	expect(control.firstElementChild?.getAttribute('style')).toContain('clip-path');
@@ -215,37 +213,36 @@ test('labels measured out of order park and arrive in order of time', () => {
 			{ isDimmed: false, start: 1, text: 'Intro' },
 		]),
 	);
-	rider.place(early);
+	rider.place(placed);
 
 	expect([parked.textContent, arriving.textContent]).toEqual(['Intro', 'Drop']);
 	expect(control.querySelectorAll('.sonic-test-label')).toHaveLength(2);
 });
 
 test('a parked label fades by the written opacity, and clears it once whole again', () => {
-	const { control, parked, rider } = mountRider();
-
-	control.style.setProperty('--_sonic-test-fade-end', '1');
+	const { parked, rider } = mountRider();
+	const faded = { ...placed, fadeEnd: 1 };
 	runLayoutPass(
 		rider.measure([
 			{ isDimmed: false, start: -2, text: 'Intro' },
 			{ isDimmed: false, start: 3, text: 'Drop' },
 		]),
 	);
-	rider.place(early);
+	rider.place(faded);
 	expect(parked.style.opacity).toBe('0.600');
 
-	rider.place({ ...early, playheadSeconds: 10 });
+	rider.place({ ...faded, playheadSeconds: 10 });
 	expect(parked.style.opacity).toBe('0.300');
 
 	runLayoutPass(rider.measure([{ isDimmed: false, start: -2, text: 'Intro' }]));
-	rider.place(early);
+	rider.place(faded);
 	expect(parked.style.opacity).toBe('');
 });
 
 test('a label with no room left in the window is hidden, not drawn at no width', () => {
 	const { arriving, parked, rider } = mountRider();
 
-	rider.place({ ...early, startSeconds: -50 });
+	rider.place({ ...placed, startSeconds: -50 });
 
 	expect(parked.hidden).toBe(true);
 	expect(arriving.hidden).toBe(true);
@@ -255,11 +252,11 @@ test('a label slot taken over by a marker with no kind drops the kind', () => {
 	const { parked, rider } = mountRider();
 
 	runLayoutPass(rider.measure([{ isDimmed: false, kind: 'loop', start: 1, text: 'Loop' }]));
-	rider.place(early);
+	rider.place(placed);
 	expect(parked.style.getPropertyValue('--_sonic-marker')).toContain('--sonic-marker-loop');
 
 	runLayoutPass(rider.measure([{ isDimmed: false, start: 1, text: 'Intro' }]));
-	rider.place(early);
+	rider.place(placed);
 	expect(parked.style.getPropertyValue('--_sonic-marker')).toBe('');
 });
 
@@ -282,13 +279,13 @@ test('a label with a write function is measured and drawn by it, and the next pl
 		return new DOMRect(0, 0, 100, 10);
 	});
 	runLayoutPass(rider.measure([{ isDimmed: false, start: 1, text: 'Spoken', write: writeTitle }]));
-	rider.place(early);
+	rider.place(placed);
 
 	expect(measured).toEqual(['Intro<b>Opening</b>']);
 	expect(parked.getHTML()).toBe('Intro<b>Opening</b>');
 
 	runLayoutPass(rider.measure([{ isDimmed: false, start: 1, text: 'Intro' }]));
-	rider.place(early);
+	rider.place(placed);
 
 	expect(parked.getHTML()).toBe('Intro');
 	expect(control.querySelectorAll('.sonic-test-label')).toHaveLength(2);

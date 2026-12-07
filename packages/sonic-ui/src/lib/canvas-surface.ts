@@ -16,9 +16,11 @@ export interface SurfaceLook<
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
+	Keyword extends string = never,
 > {
 	colours: Record<Colour, string>;
 	isReducedMotion: boolean;
+	keywords: Record<Keyword, string>;
 	lengths: Record<Length, number>;
 	numbers: Record<Numeric, number>;
 	times: Record<Time, ReadonlyArray<Milliseconds>>;
@@ -29,11 +31,12 @@ export interface SurfaceFrame<
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
+	Keyword extends string = never,
 > {
 	frameMs: number;
 	isDirty: boolean;
 	isRebuilt: boolean;
-	look: SurfaceLook<Colour, Length, Numeric, Time>;
+	look: SurfaceLook<Colour, Length, Numeric, Time, Keyword>;
 	size: SurfaceSize;
 }
 
@@ -51,15 +54,17 @@ interface SurfaceOptions<
 	Length extends string,
 	Numeric extends string,
 	Time extends string,
+	Keyword extends string,
 > {
 	canvas: HTMLCanvasElement;
 	colours: Record<Colour, PrivateProperty>;
 	fill?: { control: HTMLElement; sizeProperty: PrivateProperty };
+	keywords?: Record<Keyword, PrivateProperty>;
 	lengths?: Record<Length, PrivateProperty>;
 	numbers?: Record<Numeric, PrivateProperty>;
 	paint: (
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, Time>,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time, Keyword>,
 	) => void;
 	resize?: (size: SurfaceSize) => void;
 	signal: AbortSignal;
@@ -71,7 +76,8 @@ interface ControlSurfaceOptions<
 	Length extends string,
 	Numeric extends string,
 	Time extends string,
-> extends Omit<SurfaceOptions<Colour, Length, Numeric, Time>, 'fill'> {
+	Keyword extends string,
+> extends Omit<SurfaceOptions<Colour, Length, Numeric, Time, Keyword>, 'fill'> {
 	control: HTMLElement;
 	fill: boolean;
 	sizeProperty: PrivateProperty;
@@ -128,6 +134,7 @@ class CanvasSurface<
 	Length extends string,
 	Numeric extends string,
 	Time extends string,
+	Keyword extends string,
 > implements Surface {
 	get isVisible(): boolean {
 		return this.#isVisible;
@@ -152,15 +159,15 @@ class CanvasSurface<
 
 	#isVisible = true;
 
-	#look: SurfaceLook<Colour, Length, Numeric, Time> | undefined;
+	#look: SurfaceLook<Colour, Length, Numeric, Time, Keyword> | undefined;
 
-	readonly #options: SurfaceOptions<Colour, Length, Numeric, Time>;
+	readonly #options: SurfaceOptions<Colour, Length, Numeric, Time, Keyword>;
 
 	readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 	#size: SurfaceSize = { dpr: deviceRatio(), height: 0, width: 0 };
 
-	constructor(options: SurfaceOptions<Colour, Length, Numeric, Time>) {
+	constructor(options: SurfaceOptions<Colour, Length, Numeric, Time, Keyword>) {
 		const { canvas, signal } = options;
 
 		this.#options = options;
@@ -239,12 +246,21 @@ class CanvasSurface<
 	}
 
 	#armTransitions(): void {
-		const { canvas, colours, numbers = {}, times = {} } = this.#options;
+		const {
+			canvas,
+			colours,
+			keywords = {},
+			lengths = {},
+			numbers = {},
+			times = {},
+		} = this.#options;
 		const { style } = canvas;
 		// A colour mixed from `currentcolor` computes to the same text whatever `color` is
 		const watched = [
 			'color',
 			...Object.values(colours),
+			...Object.values(keywords),
+			...Object.values(lengths),
 			...Object.values(numbers),
 			...Object.values(times),
 		];
@@ -255,7 +271,7 @@ class CanvasSurface<
 		style.setProperty('transition-behavior', 'allow-discrete');
 	}
 
-	#current(): { isRebuilt: boolean; look: SurfaceLook<Colour, Length, Numeric, Time> } {
+	#current(): { isRebuilt: boolean; look: SurfaceLook<Colour, Length, Numeric, Time, Keyword> } {
 		if (this.#look && !this.#isRebuildWanted) return { isRebuilt: false, look: this.#look };
 
 		return { isRebuilt: true, look: this.#read() };
@@ -347,8 +363,15 @@ class CanvasSurface<
 		);
 	}
 
-	#read(): SurfaceLook<Colour, Length, Numeric, Time> {
-		const { canvas, colours, lengths = {}, numbers = {}, times = {} } = this.#options;
+	#read(): SurfaceLook<Colour, Length, Numeric, Time, Keyword> {
+		const {
+			canvas,
+			colours,
+			keywords = {},
+			lengths = {},
+			numbers = {},
+			times = {},
+		} = this.#options;
 		const styles = getComputedStyle(canvas);
 
 		return {
@@ -361,6 +384,9 @@ class CanvasSurface<
 				),
 			),
 			isReducedMotion: this.#reducedMotion.matches,
+			keywords: readEach<Keyword, string>(keywords, (property) =>
+				styles.getPropertyValue(property).trim(),
+			),
 			lengths: readEach<Length, number>(lengths, (property) => readPxProperty(styles, property, 0)),
 			numbers: readEach<Numeric, number>(numbers, (property) =>
 				readPxProperty(styles, property, 0),
@@ -442,7 +468,8 @@ export function bindSurface<
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
->(options: SurfaceOptions<Colour, Length, Numeric, Time>): Surface {
+	Keyword extends string = never,
+>(options: SurfaceOptions<Colour, Length, Numeric, Time, Keyword>): Surface {
 	return new CanvasSurface(options);
 }
 
@@ -451,7 +478,8 @@ export function bindControlSurface<
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
->(options: ControlSurfaceOptions<Colour, Length, Numeric, Time>): Surface {
+	Keyword extends string = never,
+>(options: ControlSurfaceOptions<Colour, Length, Numeric, Time, Keyword>): Surface {
 	const { control, fill, sizeProperty, ...surfaceOptions } = options;
 	const surface = bindSurface({ ...surfaceOptions, fill: { control, sizeProperty } });
 

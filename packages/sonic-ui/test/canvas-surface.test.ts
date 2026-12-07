@@ -331,6 +331,35 @@ test('numbers read as numbers and times as milliseconds, and a change to either 
 	);
 });
 
+test('keywords read as trimmed strings, and every kind of property is watched', () => {
+	const { flushFrames } = installCanvasFakes();
+	const canvas = document.createElement('canvas');
+	const looks: Array<Record<'hue', string>> = [];
+
+	document.body.replaceChildren(canvas);
+	canvas.style.setProperty('--_sonic-test-hue', ' spectral ');
+	bindSurface({
+		canvas,
+		colours: { ink: '--_sonic-test-colour' },
+		keywords: { hue: '--_sonic-test-hue' },
+		lengths: { pitch: '--_sonic-test-pitch' },
+		paint: (_context, { look }) => {
+			looks.push(look.keywords);
+		},
+		signal: new AbortController().signal,
+	});
+	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
+	flushFrames();
+	canvas.style.setProperty('--_sonic-test-hue', 'centroid');
+	canvas.dispatchEvent(new Event('transitionrun'));
+	flushFrames();
+
+	expect(looks).toEqual([{ hue: 'spectral' }, { hue: 'centroid' }]);
+	expect(canvas.style.getPropertyValue('transition-property')).toBe(
+		'color, --_sonic-test-colour, --_sonic-test-hue, --_sonic-test-pitch',
+	);
+});
+
 test('a ratio change the device box does not show still reaches the frame', () => {
 	const { flushFrames, queries } = installCanvasFakes();
 	const { canvas, frames, resize } = mountSurface();

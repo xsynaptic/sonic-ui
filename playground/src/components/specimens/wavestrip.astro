@@ -25,6 +25,16 @@ interface Strip {
 	tokens?: string;
 }
 
+function tintedStyle({ dynamics, hue, style }: Strip): string | undefined {
+	const declarations = [
+		style,
+		hue && `--sonic-wavestrip-tint-hue: ${hue}`,
+		dynamics && `--sonic-wavestrip-tint-dynamics: ${dynamics}`,
+	].filter(Boolean);
+
+	return declarations.length > 0 ? declarations.join('; ') : undefined;
+}
+
 function palette(...stops: Array<string>): string {
 	return stops
 		.map((stop, index) => `--sonic-wavestrip-tint-${String(index + 1)}: ${stop}`)
@@ -146,9 +156,7 @@ const regionCells: Array<RegionCell> = [
 							key-step="5"
 							max="300"
 							readout={true}
-							style={strip.style}
-							tint-dynamics={strip.dynamics}
-							tint-hue={strip.hue}
+							style={tintedStyle(strip)}
 							value="120"
 						></sonic-wavestrip>
 					</div>
@@ -266,8 +274,7 @@ const regionCells: Array<RegionCell> = [
 					key-step="5"
 					max="300"
 					readout={true}
-					style={strip.style}
-					tint-hue={strip.hue}
+					style={tintedStyle(strip)}
 					value="120"
 				></sonic-wavestrip>
 			</Cell>

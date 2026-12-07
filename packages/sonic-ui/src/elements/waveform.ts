@@ -1,6 +1,5 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { WaveMarker } from '#elements/wave-element.ts';
-import type { ProbedPalette } from '#elements/wave-element.ts';
+import type { ReadPalette, TintKeyword, WaveMarker } from '#elements/wave-element.ts';
 import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
@@ -46,9 +45,11 @@ declare global {
 	}
 }
 
-type Colour = keyof typeof waveformColours;
+type Colour = keyof typeof colours;
 
-type Numeric = keyof typeof waveformNumbers;
+type Length = keyof typeof lengths;
+
+type Numeric = keyof typeof numbers;
 
 type Time = keyof typeof waveformTimes;
 
@@ -58,6 +59,51 @@ const defaultZoom = 70;
 const defaultZoomMin = 20;
 const defaultZoomMax = 280;
 const lineReachPx = 4;
+
+const colours = {
+	...waveformColours,
+	kind1: '--_sonic-waveform-kind-1',
+	kind2: '--_sonic-waveform-kind-2',
+	kind3: '--_sonic-waveform-kind-3',
+	kind4: '--_sonic-waveform-kind-4',
+	kind5: '--_sonic-waveform-kind-5',
+	kind6: '--_sonic-waveform-kind-6',
+	kind7: '--_sonic-waveform-kind-7',
+	kind8: '--_sonic-waveform-kind-8',
+	tint1: '--_sonic-waveform-tint-1',
+	tint2: '--_sonic-waveform-tint-2',
+	tint3: '--_sonic-waveform-tint-3',
+	tint4: '--_sonic-waveform-tint-4',
+	tint5: '--_sonic-waveform-tint-5',
+	unlitSolid: '--_sonic-waveform-unlit-solid',
+} as const;
+
+const kindSlots = [
+	'kind1',
+	'kind2',
+	'kind3',
+	'kind4',
+	'kind5',
+	'kind6',
+	'kind7',
+	'kind8',
+] as const satisfies ReadonlyArray<Colour>;
+
+const keywords = {
+	tintDynamics: '--_sonic-waveform-tint-dynamics',
+	tintHue: '--_sonic-waveform-tint-hue',
+} as const;
+
+const lengths = {
+	labelInset: '--_sonic-waveform-label-inset',
+	labelPark: '--_sonic-waveform-label-park',
+} as const;
+
+const numbers = {
+	...waveformNumbers,
+	labelFadeEnd: '--_sonic-waveform-label-fade-end',
+	labelFadeStart: '--_sonic-waveform-label-fade-start',
+} as const;
 
 const renderWaveform = template(
 	/* HTML */ `
@@ -97,7 +143,7 @@ function placeLine(line: HTMLElement, at: number | undefined): void {
 	}
 }
 
-export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time> {
+export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Time> {
 	static override readonly observedAttributes = [
 		...SonicWaveElement.observedAttributes,
 		'pending-delay',
@@ -271,11 +317,13 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		HTMLCanvasElement,
 	);
 
-	protected readonly colours = waveformColours;
+	protected readonly colours = colours;
 
-	protected readonly lengths = {};
+	protected readonly keywords = keywords;
 
-	protected readonly numbers = waveformNumbers;
+	protected readonly lengths = lengths;
+
+	protected readonly numbers = numbers;
 
 	protected override readonly sheet = 'waveform.css';
 
@@ -299,8 +347,6 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 
 	#paintedKey = '';
 
-	#palette: ProbedPalette | undefined;
-
 	#peaks: undefined | WaveformPeaks;
 
 	readonly #peaksRequest = createPeaksRequest(() => {
@@ -322,9 +368,6 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 	readonly #rider = createLabelRider(this.control, {
 		className: 'sonic-waveform-label',
 		colourProperty: '--_sonic-waveform-marker',
-		fadeProperties: ['--_sonic-waveform-label-fade-start', '--_sonic-waveform-label-fade-end'],
-		insetProperty: '--_sonic-waveform-label-inset',
-		parkProperty: '--_sonic-waveform-label-park',
 	});
 
 	#table: TintTable | undefined;
@@ -432,7 +475,13 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 
 	protected paint(
 		context: CanvasRenderingContext2D,
-		{ frameMs, isDirty, isRebuilt, look, size }: SurfaceFrame<Colour, never, Numeric, Time>,
+		{
+			frameMs,
+			isDirty,
+			isRebuilt,
+			look,
+			size,
+		}: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
 	): void {
 		const held = this.#held();
 		const isPaged = look.isReducedMotion && this.reducedMotion === 'page';
@@ -462,7 +511,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		this.showCurrentMarker(seconds);
 		this.toggleState('pending', view.pending.length > 0);
 		this.#rider.place({
+			fadeEnd: look.numbers.labelFadeEnd,
+			fadeStart: look.numbers.labelFadeStart,
+			insetPx: look.lengths.labelInset,
 			isPaged,
+			parkPx: look.lengths.labelPark,
 			playheadSeconds: seconds,
 			startSeconds: view.startSeconds,
 			widthPx: view.width / view.dpr,
@@ -470,10 +523,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		});
 		if (isDirty || timeline.paintKey !== this.#paintedKey) {
 			this.#paintedKey = timeline.paintKey;
-			if (isRebuilt) {
-				this.#kindColours = this.#readKindColours();
-				this.#palette = undefined;
-			}
+			if (isRebuilt) this.#kindColours = this.#readKindColours(look.colours);
 			paintWaveform(
 				context,
 				{ ...view, colours: look.colours, numbers: look.numbers, times: look.times },
@@ -494,6 +544,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 	}
 
 	protected override renderMarkers(): void {
+		this.#writeKindSlots();
 		queueLayout(this, () => this.#rider.measure(this.#riderLabels()));
 		this.surface()?.rebuild();
 	}
@@ -559,12 +610,17 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		return { grabbed, seconds: this.value === from ? grabbed.seconds : this.value };
 	}
 
+	#kinds(): Array<string> {
+		return [...new Set(this.markerList().flatMap(({ kind }) => (isKind(kind) ? [kind] : [])))];
+	}
+
 	#lastDrawn(): Drawn {
 		return this.#drawn ?? { seconds: this.value, startSeconds: this.value };
 	}
 
-	#readKindColours(): Map<string, string> {
-		const kinds = [...new Set(this.markers.map(({ kind }) => kind).filter((kind) => isKind(kind)))];
+	#probeKinds(kinds: ReadonlyArray<string>): Array<string> {
+		if (kinds.length === 0) return [];
+
 		const probes = kinds.map((kind) => {
 			const probe = document.createElement('div');
 
@@ -574,9 +630,26 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 			return probe;
 		});
 
-		const read = this.readProbes(probes);
+		this.control.append(...probes);
 
-		return new Map(kinds.map((kind, index) => [kind, read[index] ?? '']));
+		const read = probes.map((probe) => getComputedStyle(probe).color);
+
+		for (const probe of probes) probe.remove();
+
+		return read;
+	}
+
+	#readKindColours(read: Record<Colour, string>): Map<string, string> {
+		const kinds = this.#kinds();
+		const probed = this.#probeKinds(kinds.slice(kindSlots.length));
+
+		return new Map(
+			kinds.map((kind, index) => {
+				const slot = kindSlots[index];
+
+				return [kind, slot ? read[slot] : (probed[index - kindSlots.length] ?? '')];
+			}),
+		);
 	}
 
 	#riderLabels(): Array<Omit<RiderLabel, 'widthPx'>> {
@@ -608,8 +681,9 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 		return this.#readTime?.() ?? this.scrubState().played;
 	}
 
-	#tint({ numbers, times }: SurfaceLook<Colour, never, Numeric, Time>): undefined | WaveformTint {
-		const asked = this.tintCell();
+	#tint(look: SurfaceLook<Colour, Length, Numeric, Time, TintKeyword>): undefined | WaveformTint {
+		const { colours: read, numbers, times } = look;
+		const asked = this.tintCell(look);
 		if (!asked || numbers.tintOff > 0) return undefined;
 
 		const sources = { bands: this.#bandTable, peaks: this.#peaks };
@@ -622,7 +696,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 
 		const { cell } = readiness;
 
-		const table = this.#tintTable(strip, [cell, numbers]);
+		const palette = this.tintPalette(strip, [
+			[read.tint1, read.tint2, read.tint3, read.tint4, read.tint5],
+			read.unlitSolid,
+		]);
+		const table = this.#tintTable(cell, [numbers, palette]);
 		if (!table) return undefined;
 
 		const range = { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom };
@@ -641,24 +719,41 @@ export class SonicWaveform extends SonicWaveElement<Colour, never, Numeric, Time
 	}
 
 	#tintTable(
-		strip: CanvasRenderingContext2D,
-		[cell, numbers]: [TintCell, Record<Numeric, number>],
+		cell: TintCell,
+		[numbers, palette]: [Record<Numeric, number>, ReadPalette],
 	): TintTable | undefined {
-		if (!this.#palette) this.#palette = this.readTintPalette(strip, 'waveform');
-		if (this.#palette.stops.length === 0) return undefined;
+		if (palette.stops.length === 0) return undefined;
 
-		const key = JSON.stringify([cell, numbers.tintSteps, numbers.peaksDepth, this.#palette]);
+		const key = JSON.stringify([cell, numbers.tintSteps, numbers.peaksDepth, palette]);
 
 		if (!this.#table || key !== this.#tableKey) {
 			this.#tableKey = key;
 			this.#table = tintTable(cell, {
-				...this.#palette,
+				...palette,
 				peaksDepth: numbers.peaksDepth,
 				steps: numbers.tintSteps,
 			});
 		}
 
 		return this.#table;
+	}
+
+	#writeKindSlots(): void {
+		const kinds = this.#kinds();
+		const { style } = this.canvas;
+
+		for (const [index, slot] of kindSlots.entries()) {
+			const kind = kinds[index];
+
+			if (kind === undefined) {
+				style.removeProperty(colours[slot]);
+				continue;
+			}
+			style.setProperty(
+				colours[slot],
+				`var(--_sonic-waveform-kind-override, var(--sonic-marker-${kind}, var(--_sonic-waveform-marker)))`,
+			);
+		}
 	}
 
 	#zoomTo(target: number): void {

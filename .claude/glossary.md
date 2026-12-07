@@ -162,13 +162,13 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Band**: One of the frequency ranges levels are split into: a wave's, with a level per band per frame, or a spectrum's, drawn as a bar each. _Avoid_: Bin (that is one frequency of a spectrum), zone (that is a stretch of a level display)
 
-**Wave tint**: The colour a waveform or wave strip takes from its tint palette, by the readings that `tint-hue` and `tint-dynamics` choose. Without one a wave is two-tone.
+**Wave tint**: The colour a waveform or wave strip takes from its tint palette, by the readings that its tint hue and tint dynamics tokens choose. Without one a wave is two-tone.
 
 **Tint palette**: The colour stops a wave tint is drawn from, bass end first, blended in OKLCH.
 
-**Spectral balance**: How far a wave's highs lead its bass at a moment, each band measured against its own median over the track. It is the reading `tint-hue="spectral"` takes its hue from. _Avoid_: Balance on its own (that reads as stereo balance), tilt (that is the light's lean)
+**Spectral balance**: How far a wave's highs lead its bass at a moment, each band measured against its own median over the track. It is the reading a tint hue of `spectral` takes its hue from. _Avoid_: Balance on its own (that reads as stereo balance), tilt (that is the light's lean)
 
-**Spectral centroid**: Where a wave's level sits across its bands at a moment, from the bass end to the highs, each band weighed by how far it leads its own median over the track. It is the reading `tint-hue="centroid"` takes its hue from; unlike the spectral balance it counts the middle bands. _Avoid_: Brightness (that is a role of the tint dynamics)
+**Spectral centroid**: Where a wave's level sits across its bands at a moment, from the bass end to the highs, each band weighed by how far it leads its own median over the track. It is the reading a tint hue of `centroid` takes its hue from; unlike the spectral balance it counts the middle bands. _Avoid_: Brightness (that is a role of the tint dynamics)
 
 **Tint dynamics**: A wave tint's second reading, energy or onsets. Energy is the level the wave is drawn from, RMS on a waveform and bar heights on a wave strip. With no hue source the reading picks the position on the tint palette; with one it only brightens and dims the hue. _Avoid_: Lift (in grading that raises the shadows)
 

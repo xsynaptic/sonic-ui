@@ -1,7 +1,7 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { WaveMarker } from '#elements/wave-element.ts';
+import type { TintKeyword, WaveMarker } from '#elements/wave-element.ts';
 import type { BandLevels } from '#lib/band-levels.ts';
-import type { SurfaceFrame } from '#lib/canvas-surface.ts';
+import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { Oklch } from '#lib/oklch.ts';
 import type { StripRegions } from '#lib/strip-scene.ts';
@@ -52,7 +52,18 @@ const colours = {
 	buffered: '--_sonic-wavestrip-buffered',
 	played: '--_sonic-wavestrip-played',
 	scrub: '--_sonic-wavestrip-scrub',
+	tint1: '--_sonic-wavestrip-tint-1',
+	tint2: '--_sonic-wavestrip-tint-2',
+	tint3: '--_sonic-wavestrip-tint-3',
+	tint4: '--_sonic-wavestrip-tint-4',
+	tint5: '--_sonic-wavestrip-tint-5',
+	unlitSolid: '--_sonic-wavestrip-unlit-solid',
 	wave: '--_sonic-wavestrip-wave',
+} as const;
+
+const keywords = {
+	tintDynamics: '--_sonic-wavestrip-tint-dynamics',
+	tintHue: '--_sonic-wavestrip-tint-hue',
 } as const;
 
 const numbers = {
@@ -78,6 +89,7 @@ const lengths = {
 	gapRatio: '--_sonic-wavestrip-bar-gap-ratio',
 	grooveRatio: '--_sonic-wavestrip-groove-ratio',
 	grooveSize: '--_sonic-wavestrip-groove-size',
+	markerStep: '--_sonic-marker-step',
 	pitch: '--_sonic-wavestrip-bar-pitch',
 	radiusRatio: '--_sonic-wavestrip-bar-radius-ratio',
 } as const;
@@ -116,14 +128,6 @@ function fillRegion(
 	context.fillStyle = style;
 	context.fill(path);
 	context.restore();
-}
-
-function unlitProbe(): HTMLDivElement {
-	const probe = document.createElement('div');
-
-	probe.style.setProperty('color', 'var(--_sonic-unlit-solid)');
-
-	return probe;
 }
 
 function stateImage(
@@ -253,6 +257,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	protected readonly colours = colours;
 
+	protected readonly keywords = keywords;
+
 	protected readonly lengths = lengths;
 
 	protected readonly numbers = numbers;
@@ -275,6 +281,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	#formatSpokenRegion: ((start: Seconds, end: Seconds) => string) | undefined;
 
+	#laidMarkerStep: number | undefined;
+
 	readonly #markerBand = createMarkerBand<WaveMarker>(
 		requireChild(this.control, '.sonic-wavestrip-markers', HTMLDivElement),
 	);
@@ -291,13 +299,11 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	#renderMarker: MarkerRender | undefined;
 
-	#stateColours = new Map<string, Oklch | undefined>();
+	readonly #stateColours = new Map<StateKind, { key: string; read: Oklch | undefined }>();
 
 	#tint: StripTint | undefined;
 
 	#tintKey = '';
-
-	#tintStops: Array<Oklch> | undefined;
 
 	/** Viewport x of a time, clamped to the strip */
 	clientXOf(value: Seconds): number {
@@ -401,14 +407,13 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	protected paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric>,
+		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword>,
 	): void {
 		const { look, size } = frame;
 		const strip = this.#stripRegions(size.width);
 		const bars = this.#barsFor(frame);
 
-		this.#forgetTintReads(frame);
-
+		this.#followMarkerStep(look.lengths.markerStep);
 		this.#paintedKey = strip.key;
 		context.clearRect(0, 0, size.width, size.height);
 		if (!bars) return;
@@ -483,11 +488,11 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		return path;
 	}
 
-	#forgetTintReads({ isRebuilt }: SurfaceFrame<Colour, Length, Numeric>): void {
-		if (!isRebuilt) return;
+	#followMarkerStep(step: number): void {
+		const laid = this.#laidMarkerStep;
 
-		this.#stateColours.clear();
-		this.#tintStops = undefined;
+		this.#laidMarkerStep = step;
+		if (laid !== undefined && laid !== step) this.renderMarkers();
 	}
 
 	#grab(event: PointerEvent): undefined | ValueAxis {
@@ -539,14 +544,18 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 	}
 
 	// Without a skin a state colour is translucent, so it is read as painted over the solid unlit surface
-	#stateColour(strip: CanvasRenderingContext2D, colour: string): Oklch | undefined {
-		if (this.#stateColours.has(colour)) return this.#stateColours.get(colour);
+	#stateColour(
+		strip: CanvasRenderingContext2D,
+		[kind, colours]: [StateKind, Record<Colour, string>],
+	): Oklch | undefined {
+		const key = `${colours.unlitSolid}|${colours[kind]}`;
+		const cached = this.#stateColours.get(kind);
+		if (cached?.key === key) return cached.read;
 
-		const [surface = 'transparent'] = this.readProbes([unlitProbe()]);
-		const channels = paintedChannels(strip, surface, colour);
+		const channels = paintedChannels(strip, colours.unlitSolid, colours[kind]);
 		const read = channels && oklchOf(channels);
 
-		this.#stateColours.set(colour, read);
+		this.#stateColours.set(kind, { key, read });
 
 		return read;
 	}
@@ -574,8 +583,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		isRebuilt,
 		look,
 		size,
-	}: SurfaceFrame<Colour, Length, Numeric>): StripTint | undefined {
-		const ready = this.#tintReady(look.numbers);
+	}: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword>): StripTint | undefined {
+		const ready = this.#tintReady(look);
 		if (!ready) return undefined;
 
 		const { numbers: read } = look;
@@ -596,7 +605,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		const images: StripTint['images'] = {};
 
 		for (const kind of stateKinds) {
-			const state = this.#stateColour(ready.strip, look.colours[kind]);
+			const state = this.#stateColour(ready.strip, [kind, look.colours]);
 			const image = stateImage(state, tints, read[amountOf[kind]]);
 
 			if (image) images[kind] = image;
@@ -607,26 +616,30 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		return this.#tint;
 	}
 
-	#tintReady(read: Record<Numeric, number>):
+	#tintReady(look: SurfaceLook<Colour, Length, Numeric, never, TintKeyword>):
 		| undefined
 		| {
 				cell: TintCell;
 				sources: StripTintSources;
-				stops: Array<Oklch>;
+				stops: ReadonlyArray<Oklch>;
 				strip: CanvasRenderingContext2D;
 		  } {
-		if (read.tintOff > 0) return undefined;
+		if (look.numbers.tintOff > 0) return undefined;
 
 		const sources = { bands: this.#bandTable, peaks: this.#peaks, peaksRange: this.#peaksRange };
-		const readiness = stripTintReadiness(this.tintCell(), sources);
+		const readiness = stripTintReadiness(this.tintCell(look), sources);
 		const strip = this.readyTintCanvas(readiness, {
 			'bands.medians': this.#bands,
 			peaksRange: this.#peaks,
 		});
 		if (!strip || !readiness.isReady) return undefined;
 
-		if (!this.#tintStops) this.#tintStops = this.readTintPalette(strip, 'wavestrip').stops;
+		const { colours: read } = look;
+		const { stops } = this.tintPalette(strip, [
+			[read.tint1, read.tint2, read.tint3, read.tint4, read.tint5],
+			read.unlitSolid,
+		]);
 
-		return { cell: readiness.cell, sources, stops: this.#tintStops, strip };
+		return { cell: readiness.cell, sources, stops, strip };
 	}
 }

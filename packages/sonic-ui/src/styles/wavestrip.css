@@ -108,6 +108,54 @@
 	initial-value: rgb(250 210 140);
 }
 
+@property --_sonic-wavestrip-tint-1 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-wavestrip-tint-2 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-wavestrip-tint-3 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-wavestrip-tint-4 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-wavestrip-tint-5 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --_sonic-wavestrip-unlit-solid {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: oklch(27.4% 0.005 286deg);
+}
+
+@property --_sonic-wavestrip-tint-hue {
+	syntax: 'none | spectral | centroid';
+	inherits: true;
+	initial-value: none;
+}
+
+@property --_sonic-wavestrip-tint-dynamics {
+	syntax: 'none | energy | onsets';
+	inherits: true;
+	initial-value: none;
+}
+
 @property --_sonic-marker-size {
 	syntax: '<length>';
 	inherits: true;
@@ -186,6 +234,14 @@
 		--_sonic-wavestrip-buffered-tint-amount: var(--sonic-wavestrip-buffered-tint-amount, 1);
 		--_sonic-wavestrip-played-tint-amount: var(--sonic-wavestrip-played-tint-amount, 0);
 		--_sonic-wavestrip-scrub-tint-amount: var(--sonic-wavestrip-scrub-tint-amount, 0);
+		--_sonic-wavestrip-tint-1: var(--sonic-wavestrip-tint-1, transparent);
+		--_sonic-wavestrip-tint-2: var(--sonic-wavestrip-tint-2, transparent);
+		--_sonic-wavestrip-tint-3: var(--sonic-wavestrip-tint-3, transparent);
+		--_sonic-wavestrip-tint-4: var(--sonic-wavestrip-tint-4, transparent);
+		--_sonic-wavestrip-tint-5: var(--sonic-wavestrip-tint-5, transparent);
+		--_sonic-wavestrip-tint-hue: var(--sonic-wavestrip-tint-hue, none);
+		--_sonic-wavestrip-tint-dynamics: var(--sonic-wavestrip-tint-dynamics, none);
+		--_sonic-wavestrip-unlit-solid: var(--_sonic-unlit-solid);
 
 		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
 		position: relative;

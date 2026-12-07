@@ -2,9 +2,9 @@ import type { ValueNotation } from '#elements/value-element.ts';
 import type { Surface, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { Point } from '#lib/marker-band.ts';
-import type { Oklch, Rgb } from '#lib/oklch.ts';
+import type { Rgb } from '#lib/oklch.ts';
 import type { Seconds } from '#lib/units.ts';
-import type { TintCell, TintDynamics, TintHue } from '#lib/wave-tint.ts';
+import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
 
 import { SonicValueElement } from '#elements/value-element.ts';
 import { bindControlSurface } from '#lib/canvas-surface.ts';
@@ -33,20 +33,9 @@ export interface WaveMarker {
 	start: Seconds;
 }
 
-export interface ProbedPalette {
-	stops: Array<Oklch>;
-	surfaceLightness: number;
-}
+export type TintKeyword = 'tintDynamics' | 'tintHue';
 
-const maxTintStops = 5;
-
-function probeOf(colour: string): HTMLDivElement {
-	const probe = document.createElement('div');
-
-	probe.style.setProperty('color', colour);
-
-	return probe;
-}
+export type ReadPalette = Pick<TintPalette, 'stops' | 'surfaceLightness'>;
 
 // Painting a pixel is the only reliable way to turn any CSS colour syntax into channels
 export function paintedChannels(
@@ -74,12 +63,7 @@ export abstract class SonicWaveElement<
 	Numeric extends string = never,
 	Time extends string = never,
 > extends SonicValueElement {
-	static override readonly observedAttributes = [
-		...SonicValueElement.observedAttributes,
-		'fill',
-		'tint-dynamics',
-		'tint-hue',
-	];
+	static override readonly observedAttributes = [...SonicValueElement.observedAttributes, 'fill'];
 
 	get currentMarker(): undefined | WaveMarker {
 		return this.#current ? { ...this.#current } : undefined;
@@ -108,22 +92,6 @@ export abstract class SonicWaveElement<
 		this.render();
 	}
 
-	get tintDynamics(): TintDynamics | undefined {
-		return parseTintDynamics(this.getAttribute('tint-dynamics'));
-	}
-
-	set tintDynamics(dynamics: TintDynamics | undefined) {
-		this.reflect('tint-dynamics', dynamics);
-	}
-
-	get tintHue(): TintHue | undefined {
-		return parseTintHue(this.getAttribute('tint-hue'));
-	}
-
-	set tintHue(hue: TintHue | undefined) {
-		this.reflect('tint-hue', hue);
-	}
-
 	protected override readonly boxProbe: BoxProbe = {
 		property: 'margin-bottom',
 		selector: '[popover]',
@@ -132,6 +100,8 @@ export abstract class SonicWaveElement<
 	protected abstract readonly canvas: HTMLCanvasElement;
 
 	protected abstract readonly colours: Record<Colour, `--_sonic-${string}`>;
+
+	protected abstract readonly keywords: Record<TintKeyword, `--_sonic-${string}`>;
 
 	protected abstract readonly lengths: Record<Length, `--_sonic-${string}`>;
 
@@ -153,6 +123,8 @@ export abstract class SonicWaveElement<
 
 	#markers: Array<WaveMarker> = [];
 
+	#palette: undefined | { key: string; palette: ReadPalette };
+
 	#surface: Surface | undefined;
 
 	#tintCanvas: CanvasRenderingContext2D | undefined;
@@ -162,13 +134,12 @@ export abstract class SonicWaveElement<
 	override attributeChangedCallback(name: string): void {
 		super.attributeChangedCallback(name);
 		if (name === 'fill') this.#surface?.setFill(this.fill);
-		else if (name === 'tint-hue' || name === 'tint-dynamics') this.#surface?.rebuild();
 	}
 
 	abstract clientXOf(value: Seconds): number;
 
 	override connectedCallback(): void {
-		this.upgradeProperties('fill', 'markers', 'tintDynamics', 'tintHue');
+		this.upgradeProperties('fill', 'markers');
 		super.connectedCallback();
 	}
 
@@ -189,6 +160,7 @@ export abstract class SonicWaveElement<
 	}
 
 	repaint(): void {
+		this.renderMarkers();
 		this.#surface?.rebuild();
 	}
 
@@ -205,6 +177,7 @@ export abstract class SonicWaveElement<
 			colours: this.colours,
 			control,
 			fill: this.fill,
+			keywords: this.keywords,
 			lengths: this.lengths,
 			numbers: this.numbers,
 			paint: (context, frame) => {
@@ -241,39 +214,11 @@ export abstract class SonicWaveElement<
 
 	protected abstract paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, Time>,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
 	): void;
 
 	protected override proportionsChanged(): void {
 		this.renderMarkers();
-	}
-
-	protected readProbes(probes: Array<HTMLElement>): Array<string> {
-		this.control.append(...probes);
-
-		const read = probes.map((probe) => getComputedStyle(probe).color);
-
-		for (const probe of probes) probe.remove();
-
-		return read;
-	}
-
-	protected readTintPalette(strip: CanvasRenderingContext2D, control: string): ProbedPalette {
-		strip.canvas.height = 1;
-
-		const probes = [
-			...Array.from({ length: maxTintStops }, (_stop, index) =>
-				probeOf(`var(--sonic-${control}-tint-${String(index + 1)}, transparent)`),
-			),
-			probeOf('var(--_sonic-unlit-solid)'),
-		];
-		const read = this.readProbes(probes).map((colour) => paintedChannels(strip, colour));
-		const surface = read.pop();
-
-		return {
-			stops: read.flatMap((channels) => (channels ? [oklchOf(channels)] : [])),
-			surfaceLightness: surface ? oklchOf(surface).lightness : 0,
-		};
 	}
 
 	/** Returns no canvas until the tint has its data, and warns once for each data object whose reference is missing */
@@ -319,8 +264,36 @@ export abstract class SonicWaveElement<
 		return this.#tintCanvas;
 	}
 
-	protected tintCell(): TintCell | undefined {
-		return tintCellOf(this.tintHue, this.tintDynamics);
+	protected tintCell({
+		keywords,
+	}: {
+		keywords: Record<TintKeyword, string>;
+	}): TintCell | undefined {
+		return tintCellOf(parseTintHue(keywords.tintHue), parseTintDynamics(keywords.tintDynamics));
+	}
+
+	protected tintPalette(
+		strip: CanvasRenderingContext2D,
+		[stops, unlitSolid]: [ReadonlyArray<string>, string],
+	): ReadPalette {
+		const key = [...stops, unlitSolid].join('|');
+		if (this.#palette?.key === key) return this.#palette.palette;
+
+		strip.canvas.height = 1;
+
+		const surface = paintedChannels(strip, unlitSolid);
+		const palette = {
+			stops: stops.flatMap((colour) => {
+				const channels = paintedChannels(strip, colour);
+
+				return channels ? [oklchOf(channels)] : [];
+			}),
+			surfaceLightness: surface ? oklchOf(surface).lightness : 0,
+		};
+
+		this.#palette = { key, palette };
+
+		return palette;
 	}
 
 	#warnTint(missing: string, source: object | undefined): void {
