@@ -459,7 +459,7 @@ test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, a
 
 	await wavestrip.scrollIntoViewIfNeeded();
 	await page.locator('#wavestrip').evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
-		host.style.setProperty('--sonic-wavestrip-tint-1', 'rgb(255 0 0)');
+		host.style.setProperty('--sonic-wavestrip-tint-palette', 'rgb(255 0 0)');
 		host.style.setProperty('--sonic-wavestrip-played-tint-amount', '1');
 		host.peaksRange = [0.01, 1];
 		host.style.setProperty('--sonic-wavestrip-tint-dynamics', 'energy');
@@ -473,7 +473,7 @@ test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, a
 
 	await waveform.scrollIntoViewIfNeeded();
 	await page.locator('#waveform').evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-		host.style.setProperty('--sonic-waveform-tint-1', 'rgb(255 0 0)');
+		host.style.setProperty('--sonic-waveform-tint-palette', 'rgb(255 0 0)');
 		host.style.setProperty('--sonic-waveform-tint-dynamics', 'onsets');
 		host.style.setProperty('--sonic-waveform-edge-shade', '0.8');
 		host.peaks = {

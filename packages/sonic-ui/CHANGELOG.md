@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.36.0
+
+### Minor Changes
+
+- **Breaking:** the numbered tint stops `--sonic-waveform-tint-1` to `-5` and `--sonic-wavestrip-tint-1` to `-5` are replaced by `--sonic-waveform-tint-palette` and `--sonic-wavestrip-tint-palette`, which take a comma-separated list of any number of colours, bass end first.
+
 ## 0.35.0
 
 ### Minor Changes

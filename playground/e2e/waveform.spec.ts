@@ -90,8 +90,7 @@ async function tintWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
 	await bandWaveform(waveform, rmsSeconds);
 	await waveform.evaluate(
 		(host: HTMLElementTagNameMap['sonic-waveform'], [bass, highs]) => {
-			host.style.setProperty('--sonic-waveform-tint-1', bass);
-			host.style.setProperty('--sonic-waveform-tint-2', highs);
+			host.style.setProperty('--sonic-waveform-tint-palette', `${bass}, ${highs}`);
 			host.style.setProperty('--sonic-waveform-tint-hue', 'spectral');
 		},
 		[bassStop, highsStop] as const,
@@ -288,16 +287,14 @@ test('a theme on the root sets the tint, the surface it shades toward and a mark
 		content: `
 			:root[data-test-theme] #waveform-box {
 				--sonic-waveform-tint-hue: spectral;
-				--sonic-waveform-tint-1: ${bassStop};
-				--sonic-waveform-tint-2: ${highsStop};
+				--sonic-waveform-tint-palette: ${bassStop}, ${highsStop};
 				--sonic-unlit: oklch(0.3 0 0);
 			}
 			:root:not([data-test-theme='dark']) #waveform-box {
 				--sonic-unlit: oklch(0.97 0 0);
 			}
 			:root:is([data-test-theme='swapped'], [data-test-theme='cue']) #waveform-box {
-				--sonic-waveform-tint-1: ${highsStop};
-				--sonic-waveform-tint-2: ${bassStop};
+				--sonic-waveform-tint-palette: ${highsStop}, ${bassStop};
 			}
 			:root[data-test-theme='cue'] #waveform-box {
 				--sonic-marker-cue: rgb(255 0 0);
@@ -354,6 +351,39 @@ test('a theme on the root sets the tint, the surface it shades toward and a mark
 	}).toPass();
 });
 
+test('a theme on the root that grows the palette to seven stops repaints alone, and the last stop paints where the highs lead', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+	const lastStop = 'oklch(0.62 0.08 160)';
+	const between = Array.from({ length: 5 }, () => 'oklch(0.6 0.08 90)').join(', ');
+
+	await page.addStyleTag({
+		content: `
+			:root[data-test-theme] #waveform-box {
+				--sonic-waveform-tint-hue: spectral;
+				--sonic-waveform-tint-palette: ${bassStop}, ${highsStop};
+			}
+			:root[data-test-theme='wide'] #waveform-box {
+				--sonic-waveform-tint-palette: ${bassStop}, ${between}, ${lastStop};
+			}
+		`,
+	});
+	await bandWaveform(waveform);
+
+	const column = await columnAt(canvas, 150);
+
+	await setRootTheme(page, 'narrow');
+	await expect(async () => {
+		expectPixel(await pixelAt(canvas, column), await layered(canvas, [[highsStop, 1]]));
+	}).toPass();
+
+	await setRootTheme(page, 'wide');
+	await expect(async () => {
+		expectPixel(await pixelAt(canvas, column), await layered(canvas, [[lastStop, 1]]));
+	}).toPass();
+});
+
 test('a theme flip that changes every tint input reads the styles once and adds no element', async ({
 	page,
 }) => {
@@ -363,18 +393,20 @@ test('a theme flip that changes every tint input reads the styles once and adds 
 		content: `
 			:root[data-test-theme] #waveform-box {
 				--sonic-waveform-tint-hue: spectral;
-				--sonic-waveform-tint-1: ${bassStop};
-				--sonic-waveform-tint-2: ${highsStop};
+				--sonic-waveform-tint-palette: ${bassStop}, ${highsStop};
 				--sonic-unlit: oklch(0.3 0 0);
 			}
 		`,
 	});
 	await bandWaveform(waveform, 300);
-	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+	await waveform.evaluate(async (host: HTMLElementTagNameMap['sonic-waveform']) => {
 		host.markers = [
 			{ kind: 'cue', start: 148 },
 			{ kind: 'drop', start: 151 },
 		];
+		await new Promise((resolve) => {
+			requestAnimationFrame(() => requestAnimationFrame(resolve));
+		});
 	});
 
 	const column = await columnAt(canvas, 148.2);

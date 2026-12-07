@@ -1,5 +1,6 @@
 import type { Milliseconds } from '#lib/units.ts';
 
+import { splitCommaList } from '#lib/comma-list.ts';
 import { readMsList } from '#lib/read-ms-property.ts';
 import { readPxProperty } from '#lib/read-px-property.ts';
 
@@ -11,13 +12,14 @@ export interface SurfaceSize {
 	width: number;
 }
 
-export interface SurfaceLook<
+export interface SurfaceComputed<
 	Colour extends string,
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
 	Keyword extends string = never,
 > {
+	colourList: ReadonlyArray<string>;
 	colours: Record<Colour, string>;
 	isReducedMotion: boolean;
 	keywords: Record<Keyword, string>;
@@ -33,10 +35,10 @@ export interface SurfaceFrame<
 	Time extends string = never,
 	Keyword extends string = never,
 > {
+	computed: SurfaceComputed<Colour, Length, Numeric, Time, Keyword>;
 	frameMs: number;
 	isDirty: boolean;
 	isRebuilt: boolean;
-	look: SurfaceLook<Colour, Length, Numeric, Time, Keyword>;
 	size: SurfaceSize;
 }
 
@@ -57,6 +59,7 @@ interface SurfaceOptions<
 	Keyword extends string,
 > {
 	canvas: HTMLCanvasElement;
+	colourList?: PrivateProperty;
 	colours: Record<Colour, PrivateProperty>;
 	fill?: { control: HTMLElement; sizeProperty: PrivateProperty };
 	keywords?: Record<Keyword, PrivateProperty>;
@@ -144,6 +147,8 @@ class CanvasSurface<
 		return this.#size;
 	}
 
+	#computed: SurfaceComputed<Colour, Length, Numeric, Time, Keyword> | undefined;
+
 	// happy-dom has no canvas context
 	readonly #context: CanvasRenderingContext2D | undefined;
 
@@ -158,8 +163,6 @@ class CanvasSurface<
 	#isRebuildWanted = true;
 
 	#isVisible = true;
-
-	#look: SurfaceLook<Colour, Length, Numeric, Time, Keyword> | undefined;
 
 	readonly #options: SurfaceOptions<Colour, Length, Numeric, Time, Keyword>;
 
@@ -248,6 +251,7 @@ class CanvasSurface<
 	#armTransitions(): void {
 		const {
 			canvas,
+			colourList,
 			colours,
 			keywords = {},
 			lengths = {},
@@ -258,6 +262,7 @@ class CanvasSurface<
 		// A colour mixed from `currentcolor` computes to the same text whatever `color` is
 		const watched = [
 			'color',
+			...(colourList === undefined ? [] : [colourList]),
 			...Object.values(colours),
 			...Object.values(keywords),
 			...Object.values(lengths),
@@ -271,10 +276,14 @@ class CanvasSurface<
 		style.setProperty('transition-behavior', 'allow-discrete');
 	}
 
-	#current(): { isRebuilt: boolean; look: SurfaceLook<Colour, Length, Numeric, Time, Keyword> } {
-		if (this.#look && !this.#isRebuildWanted) return { isRebuilt: false, look: this.#look };
+	#current(): {
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, Keyword>;
+		isRebuilt: boolean;
+	} {
+		if (this.#computed && !this.#isRebuildWanted)
+			return { computed: this.#computed, isRebuilt: false };
 
-		return { isRebuilt: true, look: this.#read() };
+		return { computed: this.#read(), isRebuilt: true };
 	}
 
 	#draw(frameMs: number): void {
@@ -284,16 +293,16 @@ class CanvasSurface<
 		if (size.width === 0 || size.height === 0) return;
 
 		const { canvas, paint } = this.#options;
-		const { isRebuilt, look } = this.#current();
+		const { computed, isRebuilt } = this.#current();
 		const isDirty = this.#isDirty;
 
-		this.#look = look;
+		this.#computed = computed;
 		this.#isDirty = false;
 		this.#isRebuildWanted = false;
 		// Assigning either clears the canvas and its state
 		if (canvas.width !== size.width) canvas.width = size.width;
 		if (canvas.height !== size.height) canvas.height = size.height;
-		if (this.#context) paint(this.#context, { frameMs, isDirty, isRebuilt, look, size });
+		if (this.#context) paint(this.#context, { computed, frameMs, isDirty, isRebuilt, size });
 	}
 
 	#measure(entry: ResizeObserverEntry): void {
@@ -363,9 +372,10 @@ class CanvasSurface<
 		);
 	}
 
-	#read(): SurfaceLook<Colour, Length, Numeric, Time, Keyword> {
+	#read(): SurfaceComputed<Colour, Length, Numeric, Time, Keyword> {
 		const {
 			canvas,
+			colourList,
 			colours,
 			keywords = {},
 			lengths = {},
@@ -373,16 +383,18 @@ class CanvasSurface<
 			times = {},
 		} = this.#options;
 		const styles = getComputedStyle(canvas);
+		const colourText = (property: PrivateProperty): string =>
+			styles
+				.getPropertyValue(property)
+				.trim()
+				.replaceAll('currentcolor', () => styles.color);
 
 		return {
-			colours: readEach(colours, (property) =>
-				this.#resolve(
-					styles
-						.getPropertyValue(property)
-						.trim()
-						.replaceAll('currentcolor', () => styles.color),
-				),
-			),
+			colourList:
+				colourList === undefined
+					? []
+					: splitCommaList(colourText(colourList)).map((colour) => this.#resolve(colour)),
+			colours: readEach(colours, (property) => this.#resolve(colourText(property))),
 			isReducedMotion: this.#reducedMotion.matches,
 			keywords: readEach<Keyword, string>(keywords, (property) =>
 				styles.getPropertyValue(property).trim(),

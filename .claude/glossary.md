@@ -164,7 +164,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Wave tint**: The colour a waveform or wave strip takes from its tint palette, by the readings that its tint hue and tint dynamics tokens choose. Without one a wave is two-tone.
 
-**Tint palette**: The colour stops a wave tint is drawn from, bass end first, blended in OKLCH.
+**Tint palette**: The colour stops a wave tint is drawn from, set as one comma-separated list of any length, bass end first, blended in OKLCH.
 
 **Spectral balance**: How far a wave's highs lead its bass at a moment, each band measured against its own median over the track. It is the reading a tint hue of `spectral` takes its hue from. _Avoid_: Balance on its own (that reads as stereo balance), tilt (that is the light's lean)
 

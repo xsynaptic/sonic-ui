@@ -39,9 +39,7 @@ function tintedStyle({ dynamics, hue, style }: Wave): string | undefined {
 }
 
 function palette(...stops: Array<string>): string {
-	return stops
-		.map((stop, index) => `--sonic-waveform-tint-${String(index + 1)}: ${stop}`)
-		.join('; ');
+	return `--sonic-waveform-tint-palette: ${stops.join(', ')}`;
 }
 
 const spectrum = palette('oklch(0.66 0.2 28)', 'oklch(0.8 0.17 85)', 'oklch(0.74 0.13 210)');

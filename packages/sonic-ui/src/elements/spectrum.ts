@@ -1,4 +1,4 @@
-import type { SurfaceFrame, SurfaceLook, SurfaceSize } from '#lib/canvas-surface.ts';
+import type { SurfaceComputed, SurfaceFrame, SurfaceSize } from '#lib/canvas-surface.ts';
 import type { FrequencyAxis } from '#lib/spectrum-columns.ts';
 
 import { SonicAnalyserElement } from '#elements/analyser-element.ts';
@@ -24,7 +24,7 @@ type Colour = keyof typeof colours;
 
 type Numeric = keyof typeof numbers;
 
-type Look = SurfaceLook<Colour, never, Numeric>;
+type Computed = SurfaceComputed<Colour, never, Numeric>;
 
 interface SpectrumPeak {
 	decibels: number;
@@ -32,7 +32,7 @@ interface SpectrumPeak {
 }
 
 interface Scene extends SurfaceSize {
-	look: Look;
+	computed: Computed;
 	range: { max: number; min: number };
 	rowOf: (level: number) => number;
 }
@@ -71,7 +71,7 @@ const renderSpectrum = template(
 // One path, since a crossing filled twice would show brighter than its lines
 function paintGrid(
 	context: CanvasRenderingContext2D,
-	{ dpr, height, look, range, rowOf, width }: Scene,
+	{ computed, dpr, height, range, rowOf, width }: Scene,
 	[frequencyMin, frequencyMax]: [number, number],
 ): void {
 	const line = Math.max(1, Math.round(dpr));
@@ -81,21 +81,21 @@ function paintGrid(
 	context.beginPath();
 	for (const column of columns) context.rect(column, 0, line, height);
 	for (const row of rows) context.rect(0, row, width, line);
-	context.fillStyle = look.colours.grid;
+	context.fillStyle = computed.colours.grid;
 	context.fill();
 }
 
 function zoneFill(
 	context: CanvasRenderingContext2D,
-	{ height, look, rowOf }: Scene,
+	{ computed, height, rowOf }: Scene,
 ): CanvasGradient {
 	const gradient = context.createLinearGradient(0, 0, 0, height);
-	const { clip, hot } = zoneRows(look.numbers, rowOf);
+	const { clip, hot } = zoneRows(computed.numbers, rowOf);
 
-	gradient.addColorStop(clip / height, look.colours.clip);
-	gradient.addColorStop(clip / height, look.colours.hot);
-	gradient.addColorStop(hot / height, look.colours.hot);
-	gradient.addColorStop(hot / height, look.colours.lit);
+	gradient.addColorStop(clip / height, computed.colours.clip);
+	gradient.addColorStop(clip / height, computed.colours.hot);
+	gradient.addColorStop(hot / height, computed.colours.hot);
+	gradient.addColorStop(hot / height, computed.colours.lit);
 
 	return gradient;
 }
@@ -126,7 +126,7 @@ function paintBars(context: CanvasRenderingContext2D, scene: Scene, bars: Float6
 
 function paintHolds(
 	context: CanvasRenderingContext2D,
-	{ look, rowOf }: Scene,
+	{ computed, rowOf }: Scene,
 	{ bars, holds }: { bars: Float64Array; holds: Float64Array },
 ): void {
 	context.beginPath();
@@ -135,7 +135,7 @@ function paintHolds(
 
 		if (row < (bars[column] ?? 0)) context.rect(column, row, 1, 1);
 	}
-	context.fillStyle = look.colours.lit;
+	context.fillStyle = computed.colours.lit;
 	context.fill();
 }
 
@@ -234,17 +234,17 @@ export class SonicSpectrum extends SonicAnalyserElement<Colour, Numeric> {
 
 	protected paint(
 		context: CanvasRenderingContext2D,
-		{ frameMs, isDirty, look, size }: SurfaceFrame<Colour, never, Numeric>,
+		{ computed, frameMs, isDirty, size }: SurfaceFrame<Colour, never, Numeric>,
 	): void {
 		if (this.isDisabled()) {
-			if (isDirty) this.#draw(context, look, size);
+			if (isDirty) this.#draw(context, computed, size);
 			return;
 		}
 
 		const wasSettled = this.#isSettled;
 
-		this.#step(frameMs, look.isReducedMotion);
-		if (isDirty || !wasSettled || !this.#isSettled) this.#draw(context, look, size);
+		this.#step(frameMs, computed.isReducedMotion);
+		if (isDirty || !wasSettled || !this.#isSettled) this.#draw(context, computed, size);
 		if (!this.#isSettled) this.surface()?.requestFrame();
 	}
 
@@ -292,10 +292,10 @@ export class SonicSpectrum extends SonicAnalyserElement<Colour, Numeric> {
 		return this.#columns;
 	}
 
-	#draw(context: CanvasRenderingContext2D, look: Look, size: SurfaceSize): void {
+	#draw(context: CanvasRenderingContext2D, computed: Computed, size: SurfaceSize): void {
 		const scene = {
 			...size,
-			look,
+			computed,
 			range: { max: this.max, min: this.min },
 			rowOf: levelRows({ max: this.max, min: this.min }, size.height),
 		};

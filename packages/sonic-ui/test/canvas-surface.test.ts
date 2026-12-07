@@ -1,6 +1,6 @@
 import { assert, expect, test, vi } from 'vitest';
 
-import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
+import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 
 import { bindSurface } from '#lib/canvas-surface.ts';
 
@@ -143,7 +143,7 @@ test('a reduced-motion change reads the styles again and paints the new flag', (
 	flushFrames();
 
 	expect(reads).toHaveBeenCalledTimes(1);
-	expect(frames.at(-1)?.look.isReducedMotion).toBe(true);
+	expect(frames.at(-1)?.computed.isReducedMotion).toBe(true);
 });
 
 test('five colour transitions before a frame read the styles once', () => {
@@ -272,7 +272,7 @@ test('resize hears each new size once, and lengths read their registered propert
 	const { flushFrames } = installCanvasFakes();
 	const canvas = document.createElement('canvas');
 	const sizes: Array<[number, number, number]> = [];
-	const looks: Array<Record<'pitch' | 'unset', number>> = [];
+	const reads: Array<Record<'pitch' | 'unset', number>> = [];
 
 	vi.stubGlobal('devicePixelRatio', 2);
 	document.body.replaceChildren(canvas);
@@ -282,7 +282,7 @@ test('resize hears each new size once, and lengths read their registered propert
 		colours: {},
 		lengths: { pitch: '--_sonic-test-pitch', unset: '--_sonic-test-unset' },
 		paint: (_context, frame) => {
-			looks.push(frame.look.lengths);
+			reads.push(frame.computed.lengths);
 		},
 		resize: (size) => {
 			sizes.push([size.width, size.height, size.dpr]);
@@ -301,13 +301,13 @@ test('resize hears each new size once, and lengths read their registered propert
 		[200, 40, 2],
 		[240, 40, 2],
 	]);
-	expect(looks.at(-1)).toEqual({ pitch: 4.5, unset: 0 });
+	expect(reads.at(-1)).toEqual({ pitch: 4.5, unset: 0 });
 });
 
 test('numbers read as numbers and times as milliseconds, and a change to either repaints as a colour does', () => {
 	const { flushFrames } = installCanvasFakes();
 	const canvas = document.createElement('canvas');
-	const looks: Array<Pick<SurfaceLook<never, never, 'from', 'hold'>, 'numbers' | 'times'>> = [];
+	const reads: Array<Pick<SurfaceComputed<never, never, 'from', 'hold'>, 'numbers' | 'times'>> = [];
 
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-from', '-4.5');
@@ -316,8 +316,8 @@ test('numbers read as numbers and times as milliseconds, and a change to either 
 		canvas,
 		colours: { ink: '--_sonic-test-colour' },
 		numbers: { from: '--_sonic-test-from' },
-		paint: (_context, { look }) => {
-			looks.push({ numbers: look.numbers, times: look.times });
+		paint: (_context, { computed }) => {
+			reads.push({ numbers: computed.numbers, times: computed.times });
 		},
 		signal: new AbortController().signal,
 		times: { hold: '--_sonic-test-hold' },
@@ -325,7 +325,7 @@ test('numbers read as numbers and times as milliseconds, and a change to either 
 	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
 	flushFrames();
 
-	expect(looks.at(-1)).toEqual({ numbers: { from: -4.5 }, times: { hold: [1500, 20] } });
+	expect(reads.at(-1)).toEqual({ numbers: { from: -4.5 }, times: { hold: [1500, 20] } });
 	expect(canvas.style.getPropertyValue('transition-property')).toBe(
 		'color, --_sonic-test-colour, --_sonic-test-from, --_sonic-test-hold',
 	);
@@ -334,7 +334,7 @@ test('numbers read as numbers and times as milliseconds, and a change to either 
 test('keywords read as trimmed strings, and every kind of property is watched', () => {
 	const { flushFrames } = installCanvasFakes();
 	const canvas = document.createElement('canvas');
-	const looks: Array<Record<'hue', string>> = [];
+	const reads: Array<Record<'hue', string>> = [];
 
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-hue', ' spectral ');
@@ -343,8 +343,8 @@ test('keywords read as trimmed strings, and every kind of property is watched', 
 		colours: { ink: '--_sonic-test-colour' },
 		keywords: { hue: '--_sonic-test-hue' },
 		lengths: { pitch: '--_sonic-test-pitch' },
-		paint: (_context, { look }) => {
-			looks.push(look.keywords);
+		paint: (_context, { computed }) => {
+			reads.push(computed.keywords);
 		},
 		signal: new AbortController().signal,
 	});
@@ -354,9 +354,42 @@ test('keywords read as trimmed strings, and every kind of property is watched', 
 	canvas.dispatchEvent(new Event('transitionrun'));
 	flushFrames();
 
-	expect(looks).toEqual([{ hue: 'spectral' }, { hue: 'centroid' }]);
+	expect(reads).toEqual([{ hue: 'spectral' }, { hue: 'centroid' }]);
 	expect(canvas.style.getPropertyValue('transition-property')).toBe(
 		'color, --_sonic-test-colour, --_sonic-test-hue, --_sonic-test-pitch',
+	);
+});
+
+test('a colour list splits on its top-level commas, swaps in the text colour and is watched', () => {
+	const { flushFrames } = installCanvasFakes();
+	const canvas = document.createElement('canvas');
+	const lists: Array<ReadonlyArray<string>> = [];
+
+	document.body.replaceChildren(canvas);
+	canvas.style.setProperty('color', 'rgb(9, 8, 7)');
+	canvas.style.setProperty(
+		'--_sonic-test-list',
+		'rgb(1, 2, 3), color-mix(in srgb, currentcolor 50%, red), blue',
+	);
+	bindSurface({
+		canvas,
+		colourList: '--_sonic-test-list',
+		colours: { ink: '--_sonic-test-colour' },
+		paint: (_context, { computed }) => {
+			lists.push(computed.colourList);
+		},
+		signal: new AbortController().signal,
+	});
+	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
+	flushFrames();
+
+	expect(lists.at(-1)).toEqual([
+		'rgb(1, 2, 3)',
+		'color-mix(in srgb, rgb(9, 8, 7) 50%, red)',
+		'blue',
+	]);
+	expect(canvas.style.getPropertyValue('transition-property')).toBe(
+		'color, --_sonic-test-list, --_sonic-test-colour',
 	);
 });
 

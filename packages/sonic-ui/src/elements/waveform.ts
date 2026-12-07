@@ -1,6 +1,6 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
 import type { ReadPalette, TintKeyword, WaveMarker } from '#elements/wave-element.ts';
-import type { SurfaceFrame, SurfaceLook } from '#lib/canvas-surface.ts';
+import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { RiderLabel } from '#lib/marker-rider.ts';
@@ -70,11 +70,6 @@ const colours = {
 	kind6: '--_sonic-waveform-kind-6',
 	kind7: '--_sonic-waveform-kind-7',
 	kind8: '--_sonic-waveform-kind-8',
-	tint1: '--_sonic-waveform-tint-1',
-	tint2: '--_sonic-waveform-tint-2',
-	tint3: '--_sonic-waveform-tint-3',
-	tint4: '--_sonic-waveform-tint-4',
-	tint5: '--_sonic-waveform-tint-5',
 	unlitSolid: '--_sonic-waveform-unlit-solid',
 } as const;
 
@@ -325,6 +320,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	protected readonly numbers = numbers;
 
+	protected readonly paletteProperty = '--_sonic-waveform-tint-palette';
+
 	protected override readonly sheet = 'waveform.css';
 
 	protected readonly sizeProperty = '--_sonic-waveform-size';
@@ -476,15 +473,15 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	protected paint(
 		context: CanvasRenderingContext2D,
 		{
+			computed,
 			frameMs,
 			isDirty,
 			isRebuilt,
-			look,
 			size,
 		}: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
 	): void {
 		const held = this.#held();
-		const isPaged = look.isReducedMotion && this.reducedMotion === 'page';
+		const isPaged = computed.isReducedMotion && this.reducedMotion === 'page';
 		const pending = this.#duePending();
 		const range: [number, number] = [this.min, Math.max(this.min, this.max)];
 		const timeline = frameTimeline({
@@ -497,7 +494,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			...(held ? { held } : {}),
 			isPaged,
 			isPlaying: this.playing,
-			isStill: look.isReducedMotion,
+			isStill: computed.isReducedMotion,
 			pending,
 			range,
 			size,
@@ -511,11 +508,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		this.showCurrentMarker(seconds);
 		this.toggleState('pending', view.pending.length > 0);
 		this.#rider.place({
-			fadeEnd: look.numbers.labelFadeEnd,
-			fadeStart: look.numbers.labelFadeStart,
-			insetPx: look.lengths.labelInset,
+			fadeEnd: computed.numbers.labelFadeEnd,
+			fadeStart: computed.numbers.labelFadeStart,
+			insetPx: computed.lengths.labelInset,
 			isPaged,
-			parkPx: look.lengths.labelPark,
+			parkPx: computed.lengths.labelPark,
 			playheadSeconds: seconds,
 			startSeconds: view.startSeconds,
 			widthPx: view.width / view.dpr,
@@ -523,10 +520,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		});
 		if (isDirty || timeline.paintKey !== this.#paintedKey) {
 			this.#paintedKey = timeline.paintKey;
-			if (isRebuilt) this.#kindColours = this.#readKindColours(look.colours);
+			if (isRebuilt) this.#kindColours = this.#readKindColours(computed.colours);
 			paintWaveform(
 				context,
-				{ ...view, colours: look.colours, numbers: look.numbers, times: look.times },
+				{ ...view, colours: computed.colours, numbers: computed.numbers, times: computed.times },
 				{
 					kindColours: this.#kindColours,
 					markers: this.markerList().map((marker) => ({
@@ -535,7 +532,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 					})),
 					peaks: this.#peaks,
 					range,
-					tint: this.#tint(look),
+					tint: this.#tint(computed),
 				},
 			);
 			this.#peaksRequest.ask(this.#requestPeaks, timeline.wanted);
@@ -681,9 +678,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return this.#readTime?.() ?? this.scrubState().played;
 	}
 
-	#tint(look: SurfaceLook<Colour, Length, Numeric, Time, TintKeyword>): undefined | WaveformTint {
-		const { colours: read, numbers, times } = look;
-		const asked = this.tintCell(look);
+	#tint(
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword>,
+	): undefined | WaveformTint {
+		const { colours: read, numbers, times } = computed;
+		const asked = this.tintCell(computed);
 		if (!asked || numbers.tintOff > 0) return undefined;
 
 		const sources = { bands: this.#bandTable, peaks: this.#peaks };
@@ -696,10 +695,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 		const { cell } = readiness;
 
-		const palette = this.tintPalette(strip, [
-			[read.tint1, read.tint2, read.tint3, read.tint4, read.tint5],
-			read.unlitSolid,
-		]);
+		const palette = this.tintPalette(strip, [computed.colourList, read.unlitSolid]);
 		const table = this.#tintTable(cell, [numbers, palette]);
 		if (!table) return undefined;
 

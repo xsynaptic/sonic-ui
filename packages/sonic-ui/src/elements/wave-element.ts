@@ -113,6 +113,8 @@ export abstract class SonicWaveElement<
 
 	protected abstract readonly numbers: Record<Numeric, `--_sonic-${string}`>;
 
+	protected abstract readonly paletteProperty: `--_sonic-${string}`;
+
 	protected abstract override readonly sheet: string;
 
 	protected abstract readonly sizeProperty: `--_sonic-${string}`;
@@ -174,6 +176,7 @@ export abstract class SonicWaveElement<
 		this.renderEmpty();
 		this.#surface = bindControlSurface({
 			canvas: this.canvas,
+			colourList: this.paletteProperty,
 			colours: this.colours,
 			control,
 			fill: this.fill,

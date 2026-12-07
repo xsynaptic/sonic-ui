@@ -150,32 +150,8 @@
 	initial-value: 1px;
 }
 
-@property --_sonic-waveform-tint-1 {
-	syntax: '<color>';
-	inherits: true;
-	initial-value: transparent;
-}
-
-@property --_sonic-waveform-tint-2 {
-	syntax: '<color>';
-	inherits: true;
-	initial-value: transparent;
-}
-
-@property --_sonic-waveform-tint-3 {
-	syntax: '<color>';
-	inherits: true;
-	initial-value: transparent;
-}
-
-@property --_sonic-waveform-tint-4 {
-	syntax: '<color>';
-	inherits: true;
-	initial-value: transparent;
-}
-
-@property --_sonic-waveform-tint-5 {
-	syntax: '<color>';
+@property --_sonic-waveform-tint-palette {
+	syntax: '<color>#';
 	inherits: true;
 	initial-value: transparent;
 }
@@ -291,11 +267,7 @@
 		--_sonic-waveform-tint-smoothing: var(--sonic-waveform-tint-smoothing, 60ms);
 		--_sonic-waveform-tint-onset-edge: var(--sonic-waveform-tint-onset-edge, 0);
 		--_sonic-waveform-tint-hardness: var(--sonic-waveform-tint-hardness, 0);
-		--_sonic-waveform-tint-1: var(--sonic-waveform-tint-1, transparent);
-		--_sonic-waveform-tint-2: var(--sonic-waveform-tint-2, transparent);
-		--_sonic-waveform-tint-3: var(--sonic-waveform-tint-3, transparent);
-		--_sonic-waveform-tint-4: var(--sonic-waveform-tint-4, transparent);
-		--_sonic-waveform-tint-5: var(--sonic-waveform-tint-5, transparent);
+		--_sonic-waveform-tint-palette: var(--sonic-waveform-tint-palette, transparent);
 		--_sonic-waveform-tint-hue: var(--sonic-waveform-tint-hue, none);
 		--_sonic-waveform-tint-dynamics: var(--sonic-waveform-tint-dynamics, none);
 		--_sonic-waveform-unlit-solid: var(--_sonic-unlit-solid);

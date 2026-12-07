@@ -210,7 +210,7 @@ test(
 				const levels = new Uint8Array(400 * 2);
 
 				for (let row = 0; row < 400; row += 1) levels.set([200, 100], row * 2);
-				host.style.setProperty('--sonic-wavestrip-tint-1', stop);
+				host.style.setProperty('--sonic-wavestrip-tint-palette', stop);
 				host.style.setProperty('--sonic-unplayed', wave);
 				host.style.setProperty('--sonic-buffered', loaded);
 				host.style.setProperty('--sonic-lit', played);
@@ -314,14 +314,14 @@ test('a theme on the root sets the tint, the surface a state mixes over, the bar
 		content: `
 			:root[data-test-theme] #wavestrip-box {
 				--sonic-wavestrip-tint-hue: spectral;
-				--sonic-wavestrip-tint-1: oklch(0.7 0.12 150);
+				--sonic-wavestrip-tint-palette: oklch(0.7 0.12 150);
 				--sonic-unlit: oklch(0.3 0 0);
 			}
 			:root:not([data-test-theme='dark']) #wavestrip-box {
 				--sonic-unlit: oklch(0.95 0 0);
 			}
 			:root:is([data-test-theme='warm'], [data-test-theme='fine']) #wavestrip-box {
-				--sonic-wavestrip-tint-1: oklch(0.6 0.15 30);
+				--sonic-wavestrip-tint-palette: oklch(0.6 0.15 30);
 			}
 			:root[data-test-theme='fine'] #wavestrip-box {
 				--sonic-wavestrip-bar-pitch: 6px;

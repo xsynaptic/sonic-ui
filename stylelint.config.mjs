@@ -26,7 +26,7 @@ const aboveFloor = {
 		'/^position-(area|try-fallbacks)$/': anyValue,
 		// Nothing is lost; the number box only undoes the value sheet's guarded `content`
 		'field-sizing': ['fixed'],
-		// Set on each canvas by script; without it, changing only the tint hue or dynamics shows at the next repaint
+		// Set on each canvas by script; without it, changing only the tint hue, the tint dynamics or the palette's stop count shows at the next repaint
 		'transition-behavior': ['allow-discrete'],
 	},
 	ignoreSelectors: [
