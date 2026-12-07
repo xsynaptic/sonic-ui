@@ -37,6 +37,8 @@ const holdMs = 2000;
 
 const ratePxPerSecond = 40;
 
+const startOver: TickerDeparture = { from: 0, heading: 1 };
+
 interface Running {
 	animation: Animation;
 	fades: Array<Animation>;
@@ -126,7 +128,7 @@ export class SonicTicker extends SonicElement {
 	attributeChangedCallback(name: string): void {
 		if (name === 'disabled' && this.isBound()) {
 			this.#drag?.end();
-			this.#run(this.#tape, { from: 0, heading: 1 });
+			this.#run(this.#tape, startOver);
 		}
 
 		this.render();
@@ -135,10 +137,12 @@ export class SonicTicker extends SonicElement {
 	protected connect(signal: AbortSignal): void {
 		const control = this.control;
 		const tape = this.#tape;
-		const measure = (): void => {
-			this.#measure(tape);
-		};
-		const observer = new ResizeObserver(measure);
+		// Content placed before the first report waits for it, so connecting forces no layout
+		let isLaidOut = false;
+		const observer = new ResizeObserver(() => {
+			this.#measure(tape, isLaidOut ? undefined : startOver);
+			isLaidOut = true;
+		});
 		const drag = this.#bindDrag(tape, signal);
 
 		this.#drag = drag;
@@ -153,7 +157,7 @@ export class SonicTicker extends SonicElement {
 				place: (copies) => {
 					placeChildren(tape, copies);
 					drag.end();
-					this.#measure(tape, { from: 0, heading: 1 });
+					if (isLaidOut) this.#measure(tape, startOver);
 				},
 			},
 			signal,
@@ -162,7 +166,15 @@ export class SonicTicker extends SonicElement {
 
 		observer.observe(control);
 		observer.observe(tape);
-		if ('fonts' in document) document.fonts.addEventListener('loadingdone', measure, { signal });
+		if ('fonts' in document) {
+			document.fonts.addEventListener(
+				'loadingdone',
+				() => {
+					if (isLaidOut) this.#measure(tape);
+				},
+				{ signal },
+			);
+		}
 		this.#bindFocus(tape, signal);
 		this.#bindPauses(signal);
 		this.#reducedMotion.addEventListener(

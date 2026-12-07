@@ -1006,6 +1006,31 @@ test('clientXOf places a value along the canvas, clamped to the bounds', () => {
 	expect(wavestrip.clientXOf(500)).toBeCloseTo(240, 9);
 });
 
+test('a touch drag measures the canvas once, at the press, however often a listener places by clientXOf, and again once it ends', () => {
+	installCanvasFakes();
+
+	const { canvas, control, wavestrip } = mountWavestrip('min="30" max="330" step="0" value="30"');
+	const box = vi.spyOn(canvas, 'getBoundingClientRect');
+	const placed: Array<number> = [];
+
+	document.body.addEventListener('input', () => {
+		placed.push(wavestrip.clientXOf(wavestrip.value));
+	});
+	box.mockClear();
+	midPointerAt(control, 'pointerdown', { clientX: 100, pointerType: 'touch' });
+	for (const clientX of [120, 150]) {
+		midPointerAt(control, 'pointermove', { clientX, pointerType: 'touch' });
+	}
+	midPointerAt(control, 'pointerup', { clientX: 150, pointerType: 'touch' });
+
+	expect(placed).toEqual([100, 120, 150]);
+	expect(box).toHaveBeenCalledOnce();
+
+	box.mockReturnValue(new DOMRect(40, 0, 200, 48));
+
+	expect(wavestrip.clientXOf(180)).toBeCloseTo(140, 9);
+});
+
 test('valueFromPoint undoes clientXOf without snapping to the step, and clamps a point past the box', () => {
 	installCanvasFakes();
 

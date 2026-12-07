@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.36.2
+
+### Patch Changes
+
+- `<sonic-wavestrip>` no longer forces a restyle on every scrub move, and `<sonic-ticker>` no longer forces layout as it connects.
+
 ## 0.36.1
 
 ### Patch Changes

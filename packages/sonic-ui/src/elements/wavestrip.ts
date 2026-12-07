@@ -39,6 +39,11 @@ type Numeric = keyof typeof numbers;
 
 type StateKind = (typeof stateKinds)[number];
 
+interface StripAxis extends ValueAxis {
+	startPx: number;
+	topPx: number;
+}
+
 interface StripTint {
 	count: number;
 	images: Partial<Record<StateKind, ImageData>>;
@@ -278,6 +283,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	#formatSpokenRegion: ((start: Seconds, end: Seconds) => string) | undefined;
 
+	#heldAxis: StripAxis | undefined;
+
 	#laidMarkerStep: number | undefined;
 
 	readonly #markerBand = createMarkerBand<WaveMarker>(
@@ -453,15 +460,12 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		return child instanceof Element && child.localName === 'sonic-region';
 	}
 
-	#axis(): ValueAxis & { startPx: number; topPx: number } {
-		const box = this.canvas.getBoundingClientRect();
+	// Measured at the press and kept through the drag, since the strip writes before `input` and a read there forces a restyle
+	// The pointer is captured for the drag, so the canvas cannot move under it
+	#axis(): StripAxis {
+		if (this.#heldAxis && this.hasState('dragging')) return this.#heldAxis;
 
-		return {
-			position: (event: PointerEvent) => event.clientX,
-			startPx: box.left,
-			topPx: box.top,
-			travelPx: Math.max(1, box.width),
-		};
+		return this.#measureAxis();
 	}
 
 	#barsFor({ computed, isDirty, size }: SurfaceFrame<Colour, Length>): Path2D | undefined {
@@ -493,9 +497,11 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 	}
 
 	#grab(event: PointerEvent): undefined | ValueAxis {
-		const axis = this.#axis();
+		const axis = this.#measureAxis();
 		const marker = this.#markerStartAt(event, axis);
 		const regions = this.#regions;
+
+		this.#heldAxis = axis;
 
 		if (regions?.isHeld() === true) {
 			regions.abandon();
@@ -526,6 +532,17 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		);
 
 		return index === undefined ? undefined : this.markerList()[index]?.start;
+	}
+
+	#measureAxis(): StripAxis {
+		const box = this.canvas.getBoundingClientRect();
+
+		return {
+			position: (event: PointerEvent) => event.clientX,
+			startPx: box.left,
+			topPx: box.top,
+			travelPx: Math.max(1, box.width),
+		};
 	}
 
 	#outside(): ((event: PointerEvent) => boolean) | undefined {

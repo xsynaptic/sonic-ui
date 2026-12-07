@@ -4,12 +4,17 @@ import type { SonicTicker } from '#elements/ticker.ts';
 
 import '#define/ticker.ts';
 
+import { FakeResizeObserver } from './canvas-fakes.ts';
 import { nextTask, pointerAt } from './helpers.ts';
 
 const widths = { box: 0, tape: 0 };
 
+let readWidth = vi.fn();
+
 beforeEach(() => {
-	vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+	FakeResizeObserver.instances.length = 0;
+	vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+	readWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
 		this: HTMLElement,
 	) {
 		return this.classList.contains('sonic-ticker-tape') ? widths.tape : 0;
@@ -26,6 +31,11 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
+// A browser reports each observed box once it is first laid out
+function layOut(): void {
+	FakeResizeObserver.instances.at(-1)?.report([widths.box, 20]);
+}
+
 async function mountTicker(
 	children: string,
 	box: number,
@@ -34,6 +44,7 @@ async function mountTicker(
 	Object.assign(widths, { box, tape });
 	document.body.innerHTML = `<sonic-ticker>${children}</sonic-ticker>`;
 	await nextTask();
+	layOut();
 
 	const ticker = document.querySelector('sonic-ticker');
 	const control = ticker?.querySelector<HTMLElement>('.sonic-ticker');
@@ -171,6 +182,26 @@ test('new content of the same width starts over, and content that now fits ends 
 	expect(control.matches('[data-sonic-overflowing]')).toBe(false);
 	expect(control.dataset.sonicClipped).toBeUndefined();
 	expect(legs).toHaveLength(before + 1);
+});
+
+test('text written straight after connecting reads no layout until the first report, which starts one leg', async () => {
+	const { legs } = fakeLegs();
+
+	Object.assign(widths, { box: 300, tape: 355 });
+	document.body.innerHTML = '<sonic-ticker></sonic-ticker>';
+
+	const ticker = document.querySelector('sonic-ticker');
+	assert(ticker, 'The ticker did not render');
+
+	ticker.text = 'A long title';
+	await nextTask();
+
+	expect(readWidth).not.toHaveBeenCalled();
+	expect(legs).toEqual([]);
+
+	layOut();
+
+	expect(legs).toEqual([{ delay: 2000, duration: 1375, translate: ['0px', '-55px'] }]);
 });
 
 test('the same text written again leaves the tape where it is', async () => {
@@ -366,6 +397,7 @@ test('a ticker disabled from the start runs no leg', async () => {
 	Object.assign(widths, { box: 300, tape: 355 });
 	document.body.innerHTML = '<sonic-ticker disabled>A long title</sonic-ticker>';
 	await nextTask();
+	layOut();
 
 	expect(document.querySelector('.sonic-ticker')?.matches('[data-sonic-overflowing]')).toBe(true);
 	expect(legs).toEqual([]);
@@ -450,6 +482,7 @@ test('putting the ticker straight back mid-drag lets go into a leg, and a later 
 
 	document.body.append(ticker);
 	await Promise.resolve();
+	layOut();
 	pointerAt(control, 'pointermove', { clientX: 150 });
 
 	expect(control.matches('[data-sonic-dragging]')).toBe(false);
