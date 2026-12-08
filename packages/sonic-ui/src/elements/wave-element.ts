@@ -86,6 +86,7 @@ export abstract class SonicWaveElement<
 			.filter((marker) => Number.isFinite(marker.start))
 			.map((marker) => ({ ...marker }))
 			.toSorted((first, second) => first.start - second.start);
+		this.#inRange = undefined;
 		if (!this.isBound()) return;
 
 		this.renderMarkers();
@@ -123,6 +124,8 @@ export abstract class SonicWaveElement<
 
 	#current: undefined | WaveMarker;
 
+	#inRange: undefined | { high: number; list: Array<WaveMarker>; low: number };
+
 	#markers: Array<WaveMarker> = [];
 
 	#palette: undefined | { key: string; palette: ReadPalette };
@@ -154,7 +157,7 @@ export abstract class SonicWaveElement<
 
 		return this.markersInReach({ x: clientX - box.left, y: clientY - box.top }, box.width).flatMap(
 			(index) => {
-				const marker = this.#markers[index];
+				const marker = this.markerList()[index];
 
 				return marker ? [{ ...marker }] : [];
 			},
@@ -199,13 +202,25 @@ export abstract class SonicWaveElement<
 	protected abstract isEmpty(): boolean;
 
 	protected markerList(): ReadonlyArray<WaveMarker> {
-		return this.#markers;
+		const [low, high] = this.mapping().bounds;
+		if (this.#inRange?.low !== low || this.#inRange.high !== high) {
+			const kept = this.#markers.filter(({ start }) => start >= low && start <= high);
+
+			// The wavestrip keeps its marker parts while the array is the same
+			this.#inRange = {
+				high,
+				list: kept.length === this.#markers.length ? this.#markers : kept,
+				low,
+			};
+		}
+
+		return this.#inRange.list;
 	}
 
 	protected markerProportions(): Array<[number, number]> {
 		const mapping = this.mapping();
 
-		return this.#markers.map(({ end, start }) => {
+		return this.markerList().map(({ end, start }) => {
 			const at = mapping.proportionOf(start);
 			const to = end === undefined ? at : mapping.proportionOf(end);
 
@@ -246,7 +261,7 @@ export abstract class SonicWaveElement<
 	}
 
 	protected showCurrentMarker(seconds: number): void {
-		const current = this.#markers.findLast((marker) => marker.start <= seconds);
+		const current = this.markerList().findLast((marker) => marker.start <= seconds);
 		if (markerKey(current) === markerKey(this.#current)) return;
 
 		this.#current = current;

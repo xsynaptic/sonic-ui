@@ -8,6 +8,7 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 import { tonalTint } from '#scripts/specimens/tonal-tint.ts';
 
 interface Wave {
+	adjacent?: string;
 	bands?: number;
 	className?: string;
 	dynamics?: 'energy' | 'onsets';
@@ -20,11 +21,13 @@ interface Wave {
 	isPlaying?: boolean;
 	label: string;
 	markers?: string;
+	max?: number;
 	pending?: string;
 	rms?: boolean;
 	seed: number;
 	sizeClass?: string;
 	style?: string;
+	value?: number;
 	zoom?: number;
 }
 
@@ -53,6 +56,16 @@ const groups: Array<{ hasZoom?: boolean; title: string; waves: Array<Wave> }> = 
 		title: 'Playback',
 		waves: [
 			{ id: 'waveform-playing', isPlaying: true, label: 'Track', seed: 7 },
+			{
+				adjacent: '11 13',
+				id: 'waveform-adjacent',
+				isPlaying: true,
+				label: 'Playlist',
+				markers: '0=This_track',
+				max: 12,
+				seed: 12,
+				value: 9,
+			},
 			{
 				className: '[--sonic-waveform-label-fade-start:0.5]',
 				id: 'waveform-mix',
@@ -190,6 +203,7 @@ const groups: Array<{ hasZoom?: boolean; title: string; waves: Array<Wave> }> = 
 						<sonic-waveform
 							aria-labelledby={wave.id}
 							class:list={[wave.sizeClass ?? '[--sonic-waveform-length:20rem]', wave.className]}
+							data-adjacent={wave.adjacent}
 							data-bands={wave.bands}
 							data-format="clock-tenths"
 							data-markers={wave.markers ?? '146=Intro 151.5=Second_track 158=Outro~'}
@@ -200,12 +214,12 @@ const groups: Array<{ hasZoom?: boolean; title: string; waves: Array<Wave> }> = 
 							disabled={wave.isDisabled}
 							inert={wave.isInert}
 							key-step="1"
-							max="300"
+							max={wave.max ?? 300}
 							playing={wave.isPlaying}
 							readout={true}
 							step="0"
 							style={tintedStyle(wave)}
-							value="150"
+							value={wave.value ?? 150}
 							zoom={wave.zoom}
 						></sonic-waveform>
 					</div>

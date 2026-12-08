@@ -3,6 +3,7 @@ import type { SurfaceSize } from '#lib/canvas-surface.ts';
 import { trimFloat } from '#lib/math.ts';
 
 export interface View {
+	adjacentPending: Array<[number, number]>;
 	dpr: number;
 	height: number;
 	pending: Array<[number, number]>;
@@ -18,6 +19,7 @@ export interface Drawn {
 }
 
 interface TimelineInput {
+	adjacentPending: ReadonlyArray<[number, number]>;
 	clockSeconds: number;
 	frameMs: number;
 	held?: { grabbed: Drawn; seconds: number };
@@ -35,6 +37,7 @@ interface Timeline {
 	isMoving: boolean;
 	paintKey: string;
 	playheadAt: number;
+	reach: [number, number];
 	seconds: number;
 	view: View;
 	wanted?: [number, number];
@@ -52,7 +55,7 @@ function windowStart(input: TimelineInput, seconds: number, windowSeconds: numbe
 	return Math.floor(trimFloat(seconds / windowSeconds)) * windowSeconds;
 }
 
-function overlap(
+export function overlap(
 	[from, to]: readonly [number, number],
 	[low, high]: readonly [number, number],
 ): [number, number] | undefined {
@@ -87,25 +90,38 @@ export function frameTimeline(input: TimelineInput): Timeline {
 	const pixelsPerSecond = input.zoom * size.dpr;
 	const windowSeconds = size.width / pixelsPerSecond;
 	const startSeconds = windowStart(input, seconds, windowSeconds);
-	const pending = pendingIn(input, [startSeconds, startSeconds + windowSeconds]);
-	const placeholder = placeholderPhase(input, pending);
+	const shown: [number, number] = [startSeconds, startSeconds + windowSeconds];
+	const pending = pendingIn(input, shown);
+	const adjacentPending = input.adjacentPending.flatMap((region) => {
+		const inView = overlap(region, shown);
+
+		return inView ? [inView] : [];
+	});
+	const placeholder = placeholderPhase(input, [...pending, ...adjacentPending]);
 	const phase = placeholder ?? 0;
-	const wanted = overlap(
-		[
-			startSeconds - windowSeconds,
-			startSeconds + windowSeconds + Math.max(windowSeconds, lookAheadSeconds),
-		],
-		range,
-	);
+	const reach: [number, number] = [
+		startSeconds - windowSeconds,
+		startSeconds + windowSeconds + Math.max(windowSeconds, lookAheadSeconds),
+	];
+	const wanted = overlap(reach, range);
 	const at = (time: number): number => (time - startSeconds) / windowSeconds;
 
 	return {
 		...(held ? { ghostAt: at(clockSeconds) } : {}),
 		isMoving: held !== undefined || placeholder !== undefined || input.isPlaying,
-		paintKey: [startSeconds, windowSeconds, ...range, phase, pending.join(',')].join(':'),
+		paintKey: [
+			startSeconds,
+			windowSeconds,
+			...range,
+			phase,
+			pending.join(','),
+			adjacentPending.join(','),
+		].join(':'),
 		playheadAt: at(seconds),
+		reach,
 		seconds,
 		view: {
+			adjacentPending,
 			dpr: size.dpr,
 			height: size.height,
 			pending,

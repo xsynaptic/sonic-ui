@@ -1,5 +1,13 @@
 # @xsynaptic/sonic-ui
 
+## 0.37.0
+
+### Minor Changes
+
+- `<sonic-waveform>` draws `previousWave` and `nextWave` either side of its range, inert, styled by `--sonic-waveform-adjacent-base`, `-peaks` and `-opacity`, typed by the exported `AdjacentWave`.
+
+  **Breaking:** a marker outside `min` to `max` is dropped rather than drawn at the bound, in the waveform and the wavestrip.
+
 ## 0.36.2
 
 ### Patch Changes

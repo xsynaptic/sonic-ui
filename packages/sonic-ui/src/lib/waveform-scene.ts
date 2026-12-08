@@ -30,15 +30,27 @@ interface Envelope {
 	wave: Path2D;
 }
 
+type MarkerLine = Readonly<{ dimmed?: boolean; kind?: string; start: number }>;
+
+export interface AdjacentDrawn {
+	markers: ReadonlyArray<MarkerLine>;
+	offset: number;
+	peaks: undefined | WaveformPeaks;
+	span: [number, number];
+}
+
 interface Drawn {
+	adjacent: ReadonlyArray<AdjacentDrawn>;
 	kindColours: ReadonlyMap<string, string>;
-	markers: ReadonlyArray<{ dimmed?: boolean; kind?: string; start: number }>;
+	markers: ReadonlyArray<MarkerLine>;
 	peaks: undefined | WaveformPeaks;
 	range: [number, number];
 	tint: undefined | WaveformTint;
 }
 
 export const waveformColours = {
+	adjacentBase: '--_sonic-waveform-adjacent-base',
+	adjacentPeaks: '--_sonic-waveform-adjacent-peaks',
 	base: '--_sonic-waveform-base',
 	ends: '--_sonic-waveform-ends',
 	grid: '--_sonic-waveform-grid',
@@ -50,6 +62,7 @@ export const waveformColours = {
 } as const;
 
 export const waveformNumbers = {
+	adjacentOpacity: '--_sonic-waveform-adjacent-opacity',
 	edgeShade: '--_sonic-waveform-edge-shade',
 	outlineCurve: '--_sonic-waveform-outline-curve',
 	peaksDepth: '--_sonic-waveform-peaks-depth',
@@ -98,8 +111,12 @@ function paintHatch(
 	context.restore();
 }
 
-function paintPlaceholders(context: CanvasRenderingContext2D, scene: Scene): void {
-	if (scene.pending.length === 0) return;
+function paintPlaceholders(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	pending: ReadonlyArray<[number, number]>,
+): void {
+	if (pending.length === 0) return;
 
 	const { dpr, height, pixelsPerSecond, startSeconds } = scene;
 	const wavelength = placeholderWavelengthPx * dpr;
@@ -112,7 +129,7 @@ function paintPlaceholders(context: CanvasRenderingContext2D, scene: Scene): voi
 			placeholderAmplitude;
 
 	context.beginPath();
-	for (const [from, to] of scene.pending) {
+	for (const [from, to] of pending) {
 		const opening = (from - startSeconds) * pixelsPerSecond;
 		const closing = (to - startSeconds) * pixelsPerSecond;
 
@@ -247,10 +264,10 @@ function outline(
 	return path;
 }
 
-function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
+function envelope(peaks: undefined | WaveformPeaks, scene: Scene): Envelope | undefined {
 	const [spreadMs] = scene.times.peaksSpread;
-	const buckets = drawn.peaks ? waveformBuckets(drawn.peaks, scene, spreadMs) : [];
-	if (buckets.length === 0) return;
+	const buckets = peaks ? waveformBuckets(peaks, scene, spreadMs) : [];
+	if (buckets.length === 0) return undefined;
 
 	const center = scene.height / 2;
 	const scale: [number, number, boolean] = [
@@ -271,45 +288,121 @@ function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn
 			)
 		: undefined;
 
-	paintZones(context, scene, [drawn.tint, { body, wave }]);
+	return { body, wave };
+}
+
+function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
+	const shape = envelope(drawn.peaks, scene);
+	if (!shape) return;
+
+	paintZones(context, scene, [drawn.tint, shape]);
 	if (scene.numbers.edgeShade > 0) paintEdgeShade(context, scene);
 	context.globalAlpha = 1;
 }
 
-function paintMarkers(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
+function clipTo(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	[from, to]: [number, number],
+): void {
+	context.beginPath();
+	context.rect(from, 0, to - from, scene.height);
+	context.clip();
+}
+
+// Painted opaque then faded once, so the opacity never stacks where body meets peaks
+function paintAdjacent(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	[adjacent, inView]: [AdjacentDrawn, (seconds: number) => number],
+): void {
+	const [from, to] = [inView(adjacent.span[0]), inView(adjacent.span[1])];
+	if (to <= from) return;
+
+	const shape = envelope(adjacent.peaks, {
+		...scene,
+		startSeconds: scene.startSeconds - adjacent.offset,
+	});
+	if (!shape) return;
+
+	const { adjacentBase, adjacentPeaks } = scene.colours;
+
+	context.save();
+	clipTo(context, scene, [from, to]);
+	context.fillStyle = shape.body ? adjacentPeaks : adjacentBase;
+	context.fill(shape.wave);
+	if (shape.body) {
+		context.globalCompositeOperation = 'source-atop';
+		context.fillStyle = adjacentBase;
+		context.fill(shape.body);
+	}
+	context.globalCompositeOperation = 'destination-in';
+	context.globalAlpha = scene.numbers.adjacentOpacity;
+	context.fillRect(from, 0, to - from, scene.height);
+	context.restore();
+}
+
+function paintMarkers(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	[markers, kindColours, offset]: [ReadonlyArray<MarkerLine>, ReadonlyMap<string, string>, number],
+): void {
 	const line = Math.max(1, Math.round(scene.dpr));
 
-	for (const { dimmed, kind, start } of drawn.markers) {
-		const x = (start - scene.startSeconds) * scene.pixelsPerSecond;
+	for (const { dimmed, kind, start } of markers) {
+		const x = (start + offset - scene.startSeconds) * scene.pixelsPerSecond;
 
-		context.fillStyle =
-			(isKind(kind) ? drawn.kindColours.get(kind) : undefined) ?? scene.colours.marker;
+		context.fillStyle = (isKind(kind) ? kindColours.get(kind) : undefined) ?? scene.colours.marker;
 		context.globalAlpha = dimmed === true ? 0.5 : 1;
 		context.fillRect(x - line / 2, 0, line, scene.height);
 	}
 	context.globalAlpha = 1;
 }
 
-export function paintWaveform(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
-	const { dpr, height, pixelsPerSecond, startSeconds, width } = scene;
-	const x = (seconds: number): number => (seconds - startSeconds) * pixelsPerSecond;
-	const { ends, grid } = scene.colours;
-	const line = Math.max(1, Math.round(dpr));
-	const [opening, closing] = [x(drawn.range[0]), x(drawn.range[1])];
-	const [from, to] = [clamp(opening, 0, width), clamp(closing, 0, width)];
+// Laid under the wave, so the nearest is painted first
+function paintUnder(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	[from, to]: [number, number],
+): void {
+	const { height, width } = scene;
+	const line = Math.max(1, Math.round(scene.dpr));
 
-	context.clearRect(0, 0, width, height);
-	paintWave(context, scene, drawn);
-	// Laid under the wave, so the nearest is painted first
 	context.globalCompositeOperation = 'destination-over';
-	paintPlaceholders(context, scene);
-	context.fillStyle = grid;
+	paintPlaceholders(context, scene, [...scene.pending, ...scene.adjacentPending]);
+	context.fillStyle = scene.colours.grid;
 	if (to > from) context.fillRect(from, Math.round((height - line) / 2), to - from, line);
 	paintHatch(context, scene, [0, from]);
 	paintHatch(context, scene, [to, width]);
 	context.globalCompositeOperation = 'source-over';
+}
+
+export function paintWaveform(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
+	const { dpr, height, pixelsPerSecond, startSeconds, width } = scene;
+	const x = (seconds: number): number => (seconds - startSeconds) * pixelsPerSecond;
+	const line = Math.max(1, Math.round(dpr));
+	const inView = (at: number): number => clamp(at, 0, width);
+	const [opening, closing] = [x(drawn.range[0]), x(drawn.range[1])];
+	const [first, last] = [
+		Math.min(opening, ...drawn.adjacent.map(({ span }) => x(span[0]))),
+		Math.max(closing, ...drawn.adjacent.map(({ span }) => x(span[1]))),
+	];
+	const edges = new Set([closing, first, last, opening]);
+
+	context.clearRect(0, 0, width, height);
+	context.save();
+	clipTo(context, scene, [inView(opening), inView(closing)]);
+	paintWave(context, scene, drawn);
+	context.restore();
+	for (const adjacent of drawn.adjacent) {
+		paintAdjacent(context, scene, [adjacent, (seconds) => inView(x(seconds))]);
+	}
+	paintUnder(context, scene, [inView(first), inView(last)]);
 	// Scrolling lines sit at fractional x; rounding them judders
-	context.fillStyle = ends;
-	for (const edge of [opening, closing]) context.fillRect(edge - line / 2, 0, line, height);
-	paintMarkers(context, scene, drawn);
+	context.fillStyle = scene.colours.ends;
+	for (const edge of edges) context.fillRect(edge - line / 2, 0, line, height);
+	paintMarkers(context, scene, [drawn.markers, drawn.kindColours, 0]);
+	for (const { markers, offset } of drawn.adjacent) {
+		paintMarkers(context, scene, [markers, drawn.kindColours, offset]);
+	}
 }

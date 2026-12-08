@@ -126,6 +126,24 @@
 	initial-value: rgb(96 96 104);
 }
 
+@property --_sonic-waveform-adjacent-base {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(96 96 104);
+}
+
+@property --_sonic-waveform-adjacent-peaks {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(96 96 104);
+}
+
+@property --_sonic-waveform-adjacent-opacity {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 1;
+}
+
 @property --_sonic-waveform-label-fade-start {
 	syntax: '<number>';
 	inherits: true;
@@ -274,6 +292,15 @@
 		--_sonic-waveform-grid: var(--sonic-waveform-grid, var(--_sonic-etch));
 		--_sonic-waveform-ends: var(--sonic-waveform-ends, var(--_sonic-etch));
 		--_sonic-waveform-placeholder: var(--sonic-waveform-placeholder, var(--_sonic-etch));
+		--_sonic-waveform-adjacent-base: var(
+			--sonic-waveform-adjacent-base,
+			var(--_sonic-lit-disabled)
+		);
+		--_sonic-waveform-adjacent-peaks: var(
+			--sonic-waveform-adjacent-peaks,
+			color-mix(in oklab, var(--_sonic-lit-disabled) 50%, var(--_sonic-unlit-solid))
+		);
+		--_sonic-waveform-adjacent-opacity: var(--sonic-waveform-adjacent-opacity, 1);
 		--_sonic-waveform-marker: var(--sonic-marker, var(--_sonic-ink));
 		--_sonic-waveform-label: var(--sonic-waveform-label, var(--_sonic-waveform-marker));
 		--_sonic-waveform-label-fade-start: var(--sonic-waveform-label-fade-start, 0);
@@ -396,6 +423,9 @@
 			--_sonic-waveform-grid: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-ends: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-placeholder: rgb(from GrayText r g b / 100%);
+			--_sonic-waveform-adjacent-base: rgb(from GrayText r g b / 100%);
+			--_sonic-waveform-adjacent-peaks: rgb(from GrayText r g b / 100%);
+			--_sonic-waveform-adjacent-opacity: 1;
 			--_sonic-waveform-marker: rgb(from CanvasText r g b / 100%);
 			--_sonic-waveform-kind-override: var(--_sonic-waveform-marker);
 		}

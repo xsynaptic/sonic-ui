@@ -15,7 +15,7 @@ export { SonicToggle } from '#elements/toggle.ts';
 export type { ValueReason } from '#elements/value-event.ts';
 export { SonicValueEvent } from '#elements/value-event.ts';
 export type { WaveMarker } from '#elements/wave-element.ts';
-export type { LabelRender, PeaksRequest } from '#elements/waveform.ts';
+export type { AdjacentWave, LabelRender, PeaksRequest } from '#elements/waveform.ts';
 export { SonicWaveform } from '#elements/waveform.ts';
 export type { MarkerRender } from '#elements/wavestrip.ts';
 export { SonicWavestrip } from '#elements/wavestrip.ts';

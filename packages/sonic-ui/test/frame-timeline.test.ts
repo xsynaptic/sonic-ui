@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { frameTimeline } from '#lib/frame-timeline.ts';
 
 const base = {
+	adjacentPending: [],
 	clockSeconds: 100,
 	frameMs: 0,
 	isPaged: false,

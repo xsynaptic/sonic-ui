@@ -182,6 +182,8 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Ghost**: The faint line that shows where playback really is while the playhead is being held.
 
+**Adjacent wave**: The previous or next wave a waveform draws beside its own, outside its range, which takes no input. _Avoid_: Neighbour, track (the library has no queue)
+
 **Window** (of a waveform): The stretch of a wave that a waveform shows at once, as wide as its box at its zoom.
 
 **Zoom** (of a waveform): How closely a waveform shows a wave, in pixels per second: a larger zoom shows a shorter window.

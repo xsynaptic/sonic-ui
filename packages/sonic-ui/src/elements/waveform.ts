@@ -5,23 +5,23 @@ import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { RiderLabel } from '#lib/marker-rider.ts';
 import type { PeaksRequest } from '#lib/peaks-request.ts';
-import type { TimeRegions } from '#lib/time-regions.ts';
+import type { PendingList, TimeRegions } from '#lib/time-regions.ts';
 import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
 import type { TintCell, TintTable } from '#lib/wave-tint.ts';
 import type { WaveformBands } from '#lib/waveform-bands.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
-import type { WaveformTint } from '#lib/waveform-scene.ts';
+import type { AdjacentDrawn, WaveformTint } from '#lib/waveform-scene.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
 
 import { SonicWaveElement } from '#elements/wave-element.ts';
-import { frameTimeline } from '#lib/frame-timeline.ts';
+import { frameTimeline, overlap } from '#lib/frame-timeline.ts';
 import { queueLayout } from '#lib/layout-batch.ts';
 import { isKind, writeKind } from '#lib/marker-band.ts';
 import { createLabelRider } from '#lib/marker-rider.ts';
 import { clamp, roundTo } from '#lib/math.ts';
 import { createPeaksRequest } from '#lib/peaks-request.ts';
 import { requireChild, template } from '#lib/render.ts';
-import { dueRegions, readRegions } from '#lib/time-regions.ts';
+import { createPendingList } from '#lib/time-regions.ts';
 import { createTrackingClock } from '#lib/tracking-clock.ts';
 import { tintTable } from '#lib/wave-tint.ts';
 import { bandTable, onsetEdgeAt, smoothingAt, tintReadiness } from '#lib/waveform-bands.ts';
@@ -54,6 +54,30 @@ type Numeric = keyof typeof numbers;
 type Time = keyof typeof waveformTimes;
 
 export type LabelRender = (marker: WaveMarker, element: HTMLElement) => void;
+
+/** Every time is the adjacent wave's own, from 0 */
+export interface AdjacentWave {
+	durationSeconds: Seconds;
+	markers?: ReadonlyArray<WaveMarker>;
+	peaks?: WaveformPeaks;
+	pending?: TimeRegions;
+	requestPeaks?: PeaksRequest;
+}
+
+type Side = 'next' | 'previous';
+
+type PeaksAsker = ReturnType<typeof createPeaksRequest>;
+
+interface AdjacentSide {
+	asker: PeaksAsker;
+	markers: Array<WaveMarker>;
+	pending: PendingList;
+	wave: AdjacentWave | undefined;
+}
+
+interface PlacedAdjacent extends AdjacentDrawn {
+	side: AdjacentSide;
+}
 
 const defaultZoom = 70;
 const defaultZoomMin = 20;
@@ -162,6 +186,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		this.#peaksRequest.changed();
 	}
 
+	get nextWave(): AdjacentWave | undefined {
+		return this.#adjacent.next.wave;
+	}
+
+	set nextWave(wave: AdjacentWave | undefined) {
+		this.#setAdjacent('next', wave);
+	}
+
 	get peaks(): undefined | WaveformPeaks {
 		return this.#peaks;
 	}
@@ -174,25 +206,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	/** Spans being fetched; drawn as placeholders until cleared */
 	get pending(): Array<[Seconds, Seconds]> {
-		return this.#pending.map(([start, end]) => [start, end]);
+		return this.#pending.regions();
 	}
 
 	set pending(regions: TimeRegions | undefined) {
-		const pending = regions ? readRegions(regions) : [];
-		if (String(pending) === String(this.#pending)) return;
-
-		const listedMs = this.#pendingListedMs;
-		const nowMs = performance.now();
-
-		this.#pending = pending;
-		this.#pendingListedMs = new Map(
-			this.#pending.map((region) => {
-				const key = region.join(':');
-
-				return [key, listedMs.get(key) ?? nowMs];
-			}),
-		);
-		this.#peaksRequest.changed();
+		if (this.#pending.write(regions)) this.#peaksRequest.changed();
 	}
 
 	/** How long a span stays listed in `pending` before its placeholder draws */
@@ -220,6 +238,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	set playing(isPlaying: boolean) {
 		this.reflect('playing', isPlaying);
+	}
+
+	get previousWave(): AdjacentWave | undefined {
+		return this.#adjacent.previous.wave;
+	}
+
+	set previousWave(wave: AdjacentWave | undefined) {
+		this.#setAdjacent('previous', wave);
 	}
 
 	/** Read every frame for the playback time, so the waveform scrolls smoother than writes to `value` arrive */
@@ -328,6 +354,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	protected readonly times = waveformTimes;
 
+	readonly #adjacent: Record<Side, AdjacentSide> = {
+		next: this.#adjacentSide(),
+		previous: this.#adjacentSide(),
+	};
+
 	#bands: undefined | WaveformBands;
 
 	#bandTable: ReturnType<typeof bandTable>;
@@ -350,9 +381,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		this.surface()?.invalidate();
 	});
 
-	#pending: Array<[number, number]> = [];
-
-	#pendingListedMs = new Map<string, number>();
+	readonly #pending = createPendingList();
 
 	readonly #playhead = requireChild(this.control, '.sonic-waveform-playhead', HTMLDivElement);
 
@@ -389,11 +418,13 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	override connectedCallback(): void {
 		this.upgradeProperties(
 			'bands',
+			'nextWave',
 			'peaks',
 			'pending',
 			'pendingDelay',
 			'playing',
 			'playbackRate',
+			'previousWave',
 			'readTime',
 			'reducedMotion',
 			'renderLabel',
@@ -482,9 +513,11 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	): void {
 		const held = this.#held();
 		const isPaged = computed.isReducedMotion && this.reducedMotion === 'page';
-		const pending = this.#duePending();
-		const range: [number, number] = [this.min, Math.max(this.min, this.max)];
+		const pending = this.#due(this.#pending);
+		const range = this.#range();
+		const adjacent = this.#placedAdjacent(range);
 		const timeline = frameTimeline({
+			adjacentPending: adjacent.flatMap((placed) => this.#dueAdjacentPending(placed)),
 			clockSeconds: this.#clock.read(frameMs, {
 				isPlaying: this.playing,
 				playbackRate: this.playbackRate,
@@ -525,17 +558,15 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 				context,
 				{ ...view, colours: computed.colours, numbers: computed.numbers, times: computed.times },
 				{
+					adjacent,
 					kindColours: this.#kindColours,
-					markers: this.markerList().map((marker) => ({
-						...marker,
-						start: clamp(marker.start, ...range),
-					})),
+					markers: this.markerList(),
 					peaks: this.#peaks,
 					range,
 					tint: this.#tint(computed),
 				},
 			);
-			this.#peaksRequest.ask(this.#requestPeaks, timeline.wanted);
+			this.#askPeaks(timeline, adjacent);
 		}
 		if (timeline.isMoving) this.surface()?.requestFrame();
 	}
@@ -557,6 +588,25 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return true;
 	}
 
+	#adjacentSide(): AdjacentSide {
+		return {
+			asker: createPeaksRequest(() => {
+				this.surface()?.invalidate();
+			}),
+			markers: [],
+			pending: createPendingList(),
+			wave: undefined,
+		};
+	}
+
+	#askPeaks(
+		{ reach, wanted }: { reach: [number, number]; wanted?: [number, number] },
+		adjacent: ReadonlyArray<PlacedAdjacent>,
+	): void {
+		this.#peaksRequest.ask(this.#requestPeaks, wanted);
+		for (const placed of adjacent) askAdjacent(placed, reach);
+	}
+
 	// Before the first frame, the window a centered playhead would draw
 	#drawnWindow(widthPx: number): { startSeconds: Seconds; zoom: PixelsPerSecond } {
 		const zoom = this.#drawn?.zoom ?? this.zoom;
@@ -570,15 +620,20 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return (clamp(value, ...this.mapping().bounds) - startSeconds) * zoom;
 	}
 
-	#duePending(): Array<[number, number]> {
-		const due = dueRegions(this.#pending, this.#pendingListedMs, [
-			performance.now(),
-			this.pendingDelay,
-		]);
+	#due(list: PendingList): Array<[number, number]> {
+		const due = list.due(this.pendingDelay);
 
-		if (due.length < this.#pending.length) this.surface()?.requestFrame();
+		if (due.length < list.size()) this.surface()?.requestFrame();
 
 		return due;
+	}
+
+	#dueAdjacentPending({ offset, side, span }: PlacedAdjacent): Array<[number, number]> {
+		return this.#due(side.pending).flatMap(([start, end]) => {
+			const inSpan = overlap([start + offset, end + offset], span);
+
+			return inSpan ? [inSpan] : [];
+		});
 	}
 
 	#grab(): undefined | ValueAxis {
@@ -608,11 +663,31 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#kinds(): Array<string> {
-		return [...new Set(this.markerList().flatMap(({ kind }) => (isKind(kind) ? [kind] : [])))];
+		const adjacent = [this.#adjacent.previous, this.#adjacent.next].flatMap(
+			({ markers }) => markers,
+		);
+
+		return [
+			...new Set(
+				[...this.markerList(), ...adjacent].flatMap(({ kind }) => (isKind(kind) ? [kind] : [])),
+			),
+		];
 	}
 
 	#lastDrawn(): Drawn {
 		return this.#drawn ?? { seconds: this.value, startSeconds: this.value };
+	}
+
+	#placedAdjacent([low, high]: [number, number]): Array<PlacedAdjacent> {
+		const placed: Array<PlacedAdjacent> = [];
+		const { next, previous } = this.#adjacent;
+
+		if (previous.wave) {
+			placed.push(placedSide(previous, previous.wave, low - previous.wave.durationSeconds));
+		}
+		if (next.wave) placed.push(placedSide(next, next.wave, high));
+
+		return placed;
 	}
 
 	#probeKinds(kinds: ReadonlyArray<string>): Array<string> {
@@ -636,6 +711,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return read;
 	}
 
+	#range(): [Seconds, Seconds] {
+		return [this.min, Math.max(this.min, this.max)];
+	}
+
 	#readKindColours(read: Record<Colour, string>): Map<string, string> {
 		const kinds = this.#kinds();
 		const probed = this.#probeKinds(kinds.slice(kindSlots.length));
@@ -650,17 +729,22 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#riderLabels(): Array<Omit<RiderLabel, 'widthPx'>> {
-		const bounds = this.mapping().bounds;
 		const render = this.#renderLabel;
+		const markers = [
+			...this.markerList(),
+			...this.#placedAdjacent(this.#range()).flatMap(({ offset, side }) =>
+				side.markers.map((marker) => ({ ...marker, start: marker.start + offset })),
+			),
+		];
 
-		return this.markers.flatMap((marker) =>
+		return markers.flatMap((marker) =>
 			marker.label === undefined || marker.label === ''
 				? []
 				: [
 						{
 							isDimmed: marker.dimmed === true,
 							...(marker.kind === undefined ? {} : { kind: marker.kind }),
-							start: clamp(marker.start, ...bounds),
+							start: marker.start,
 							text: marker.label,
 							...(render
 								? {
@@ -672,6 +756,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 						},
 					],
 		);
+	}
+
+	#setAdjacent(sideName: Side, wave: AdjacentWave | undefined): void {
+		const side = this.#adjacent[sideName];
+		const labelsBefore = labelsKey(side);
+
+		writeSide(side, wave);
+		if (this.isBound() && labelsKey(side) !== labelsBefore) this.renderMarkers();
 	}
 
 	#sourceSeconds(): number {
@@ -759,4 +851,45 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		this.zoom = next;
 		this.dispatchEvent(new Event('sonic-zoom', { bubbles: true }));
 	}
+}
+
+function askAdjacent({ offset, side, span }: PlacedAdjacent, reach: [number, number]): void {
+	const wanted = overlap(reach, span);
+
+	side.asker.ask(side.wave?.requestPeaks, wanted && [wanted[0] - offset, wanted[1] - offset]);
+}
+
+// A previous wave's labels sit at min less its duration
+function labelsKey({ markers, wave }: AdjacentSide): string {
+	return `${String(wave?.durationSeconds)}:${JSON.stringify(markers)}`;
+}
+
+function markersWithin({ durationSeconds, markers = [] }: AdjacentWave): Array<WaveMarker> {
+	return markers
+		.filter(({ start }) => start >= 0 && start <= durationSeconds)
+		.toSorted((first, second) => first.start - second.start);
+}
+
+function placedSide(side: AdjacentSide, wave: AdjacentWave, offset: Seconds): PlacedAdjacent {
+	return {
+		markers: side.markers,
+		offset,
+		peaks: wave.peaks,
+		side,
+		span: [offset, offset + wave.durationSeconds],
+	};
+}
+
+// Another `requestPeaks` is another wave, so its placeholders wait out the delay afresh
+function writeSide(side: AdjacentSide, wave: AdjacentWave | undefined): void {
+	const isSameWave = side.wave?.requestPeaks === wave?.requestPeaks;
+
+	side.wave = wave;
+	side.markers = wave ? markersWithin(wave) : [];
+	if (!isSameWave) {
+		side.pending = createPendingList();
+		side.asker.reset();
+	}
+	side.pending.write(wave?.pending);
+	if (isSameWave) side.asker.changed();
 }

@@ -631,7 +631,7 @@ test('markersFromPoint finds a region at its start line, nearest first, and not 
 	expect(labelsFrom(waveform, 355, 10)).toEqual([]);
 });
 
-test('a marker past max is painted and found at the bound', () => {
+test('a marker outside min and max is neither painted nor found, where it once drew at the bound', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { control, waveform } = mountWaveform('max="102" step="0" value="100"');
 	const context = waveform.querySelector('canvas')?.getContext('2d');
@@ -643,12 +643,100 @@ test('a marker past max is painted and found at the bound', () => {
 	waveform.markers = [{ label: 'Past the end', start: 103 }];
 	flushFrames();
 
-	// The marker's line and the end line, both at max
 	const linesInView = filled.mock.calls
 		.filter(([x, , width, height]) => x > 0 && width === 1 && height === 96)
 		.map(([x]) => x);
 
-	expect(linesInView).toEqual([384.5, 384.5]);
-	expect(labelsFrom(waveform, 425, 10)).toEqual(['Past the end']);
-	expect(labelsFrom(waveform, 495, 10)).toEqual([]);
+	expect(linesInView).toEqual([384.5]);
+	expect(labelsFrom(waveform, 425, 10)).toEqual([]);
+
+	waveform.value = 102;
+	expect(waveform.currentMarker).toBeUndefined();
+});
+
+test('an adjacent wave asks for its peaks in its own time, for the part of the reach it covers', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('min="10" max="112" step="0" value="110"');
+	const asked: Record<'next' | 'previous', Array<[number, number]>> = { next: [], previous: [] };
+
+	waveform.nextWave = {
+		durationSeconds: 60,
+		requestPeaks: (from, to) => {
+			asked.next.push([from, to]);
+		},
+	};
+	waveform.previousWave = {
+		durationSeconds: 60,
+		requestPeaks: (from, to) => {
+			asked.previous.push([from, to]);
+		},
+	};
+	flushFrames();
+	expect(asked).toEqual({ next: [[0, 31.5]], previous: [] });
+
+	waveform.value = 12;
+	flushFrames();
+	expect(asked.previous).toEqual([[51.5, 60]]);
+});
+
+test('a next wave drops markers past its length, and the hatching starts at its end', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('max="102" step="0" value="100"');
+	const context = waveform.querySelector('canvas')?.getContext('2d');
+	assert(context, 'The waveform has no canvas context');
+
+	const filled = vi.spyOn(context, 'fillRect');
+	const rects = vi.spyOn(context, 'rect');
+
+	waveform.nextWave = {
+		durationSeconds: 1,
+		markers: [
+			{ label: 'Inside', start: 0.5 },
+			{ label: 'Past the end', start: 1.2 },
+		],
+	};
+	flushFrames();
+
+	const linesInView = filled.mock.calls
+		.filter(([x, , width, height]) => x > 0 && width === 1 && height === 96)
+		.map(([x]) => x);
+
+	expect(linesInView).toEqual([384.5, 454.5, 419.5]);
+	expect(rects.mock.calls.at(-1)).toEqual([455, 0, 35, 96]);
+});
+
+test('an adjacent wave takes no input: its markers are never pressed or current, and a seek stops at the range', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { control, waveform } = mountWaveform('max="102" step="0" value="100"');
+
+	boxCanvas(control);
+	waveform.nextWave = { durationSeconds: 60, markers: [{ label: 'Next', start: 0 }] };
+	flushFrames();
+
+	expect(labelsFrom(waveform, 425, 10)).toEqual([]);
+	expect(waveform.valueFromPoint(500, 10)).toBe(102);
+
+	waveform.value = 102;
+	expect(waveform.currentMarker).toBeUndefined();
+});
+
+test("an adjacent wave's pending span paints without setting the waveform's pending state", () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('max="102" step="0" value="101"');
+	const context = waveform.querySelector('canvas')?.getContext('2d');
+	assert(context, 'The waveform has no canvas context');
+
+	const lines = vi.spyOn(context, 'lineTo');
+	const isPending = (): boolean => waveform.querySelector(':scope > [data-sonic-pending]') !== null;
+
+	flushFrames();
+	lines.mockClear();
+	waveform.nextWave = { durationSeconds: 60, pending: [[0, 60]] };
+	flushFrames();
+
+	const xs = lines.mock.calls.map(([x]) => x);
+
+	expect(isPending()).toBe(false);
+	expect(xs.length).toBeGreaterThan(0);
+	expect(Math.min(...xs)).toBeGreaterThanOrEqual(314.5);
 });
