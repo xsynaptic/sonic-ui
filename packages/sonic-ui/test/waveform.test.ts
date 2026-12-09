@@ -740,3 +740,28 @@ test("an adjacent wave's pending span paints without setting the waveform's pend
 	expect(xs.length).toBeGreaterThan(0);
 	expect(Math.min(...xs)).toBeGreaterThanOrEqual(314.5);
 });
+
+test("a previous wave's label moves when only its length changes", async () => {
+	const { flushFrames } = installCanvasFakes();
+	const { control, waveform } = mountWaveform('min="10" max="112" step="0" value="12"');
+	const markers = [{ label: 'Previous', start: 59 }];
+
+	vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+		new DOMRect(0, 0, 60, 10),
+	);
+
+	async function labelX(): Promise<number> {
+		await Promise.resolve();
+		flushFrames();
+
+		const label = control.querySelector<HTMLElement>('.sonic-waveform-label:not([hidden])');
+
+		return Number(label?.style.translate.replace('px', ''));
+	}
+
+	waveform.previousWave = { durationSeconds: 60, markers };
+	expect(await labelX()).toBe(35);
+
+	waveform.previousWave = { durationSeconds: 59, markers };
+	expect(await labelX()).toBe(105);
+});

@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.37.1
+
+### Patch Changes
+
+- `<sonic-waveform>` builds an adjacent wave's outline only for the part in view.
+
 ## 0.37.0
 
 ### Minor Changes

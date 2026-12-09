@@ -321,7 +321,8 @@ function paintAdjacent(
 
 	const shape = envelope(adjacent.peaks, {
 		...scene,
-		startSeconds: scene.startSeconds - adjacent.offset,
+		startSeconds: scene.startSeconds - adjacent.offset + from / scene.pixelsPerSecond,
+		width: to - from,
 	});
 	if (!shape) return;
 
@@ -329,6 +330,7 @@ function paintAdjacent(
 
 	context.save();
 	clipTo(context, scene, [from, to]);
+	context.translate(from, 0);
 	context.fillStyle = shape.body ? adjacentPeaks : adjacentBase;
 	context.fill(shape.wave);
 	if (shape.body) {
@@ -338,7 +340,7 @@ function paintAdjacent(
 	}
 	context.globalCompositeOperation = 'destination-in';
 	context.globalAlpha = scene.numbers.adjacentOpacity;
-	context.fillRect(from, 0, to - from, scene.height);
+	context.fillRect(0, 0, to - from, scene.height);
 	context.restore();
 }
 
