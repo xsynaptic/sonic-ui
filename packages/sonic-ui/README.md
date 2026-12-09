@@ -34,7 +34,7 @@ import '@xsynaptic/sonic-ui/define';
 
 - Every sheet sits in the `sonic` layer. A rule outside any layer beats every layered one, so an unlayered reset strips padding, borders and type from the controls: import a reset into a layer declared before `sonic`, and keep your own rules in one declared after.
 - A skin sheet does nothing until its class, `sonic-skin-<name>`, is on an ancestor. The skins are `slate`, `amber`, `ivory`, `lime` and `flat`. With no skin a control is bare, drawn in the text colour around it.
-- `./define` registers every control and `./define/<control>` registers one. `.` exports the classes and registers nothing.
+- `./define` registers every control and `./define/<control>` registers one. A waveform or wave strip registered on its own draws without its tint until you also import `./define/wave-tint`. `.` exports the classes and registers nothing.
 - Under a bundler that sets the `development` condition, as Vite's dev server does, the controls warn in the console about a missing sheet, a reset, a box property on a host and a child they do not use. Read the console before debugging.
 - jsdom is unsupported: it has no `slot.assign()` (checked on 31.0.1), so most controls throw as they connect. Test in happy-dom or a real browser.
 

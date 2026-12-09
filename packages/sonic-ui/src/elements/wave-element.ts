@@ -1,19 +1,15 @@
 import type { ValueNotation } from '#elements/value-element.ts';
-import type { Surface, SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
+import type { TintKeyword } from '#elements/wave-tint-slot.ts';
+import type { Surface, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { Point } from '#lib/marker-band.ts';
-import type { Rgb } from '#lib/oklch.ts';
 import type { Seconds } from '#lib/units.ts';
-import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
 
 import { SonicValueElement } from '#elements/value-element.ts';
+import { awaitWaveTint } from '#elements/wave-tint-slot.ts';
 import { bindControlSurface } from '#lib/canvas-surface.ts';
 import { formatClock, parseClock } from '#lib/clock.ts';
-import { oklchOf } from '#lib/oklch.ts';
 import { spokenDuration } from '#lib/spoken-duration.ts';
-import { parseTintDynamics, parseTintHue, tintCellOf } from '#lib/wave-tint.ts';
-
-declare const __DEV__: boolean;
 
 declare global {
 	interface HTMLElementEventMap {
@@ -31,32 +27,6 @@ export interface WaveMarker {
 	kind?: string;
 	label?: string;
 	start: Seconds;
-}
-
-export type TintKeyword = 'tintDynamics' | 'tintHue';
-
-type ReadPalette = Pick<TintPalette, 'stops' | 'surfaceLightness'>;
-
-interface ReadyTint<Ready> {
-	canvas: CanvasRenderingContext2D;
-	palette: ReadPalette;
-	ready: Ready;
-}
-
-// Painting a pixel is the only reliable way to turn any CSS colour syntax into channels
-export function paintedChannels(
-	strip: CanvasRenderingContext2D,
-	...colours: Array<string>
-): Rgb | undefined {
-	strip.clearRect(0, 0, 1, 1);
-	for (const colour of colours) {
-		strip.fillStyle = colour;
-		strip.fillRect(0, 0, 1, 1);
-	}
-
-	const [red = 0, green = 0, blue = 0, alpha = 0] = strip.getImageData(0, 0, 1, 1).data;
-
-	return alpha === 0 ? undefined : [red, green, blue];
 }
 
 function markerKey(marker: undefined | WaveMarker): string {
@@ -134,13 +104,7 @@ export abstract class SonicWaveElement<
 
 	#markers: Array<WaveMarker> = [];
 
-	#palette: undefined | { key: string; palette: ReadPalette };
-
 	#surface: Surface | undefined;
-
-	#tintCanvas: CanvasRenderingContext2D | undefined;
-
-	readonly #warned = new WeakSet<object>();
 
 	override attributeChangedCallback(name: string): void {
 		super.attributeChangedCallback(name);
@@ -182,6 +146,7 @@ export abstract class SonicWaveElement<
 		const control = this.control;
 
 		this.keepControl(signal);
+		awaitWaveTint(this, signal);
 		this.renderEmpty();
 		this.#surface = bindControlSurface({
 			canvas: this.canvas,
@@ -245,45 +210,6 @@ export abstract class SonicWaveElement<
 		this.renderMarkers();
 	}
 
-	/** Returns nothing until the tint has its data, and warns once for each data object whose reference is missing */
-	protected readyTint<Ready extends { isReady: true }, Missing extends string>(
-		computed: SurfaceComputed<'unlitSolid', never, 'tintOff', never, TintKeyword>,
-		readinessOf: (cell: TintCell) => Ready | { isReady: false; missing: Missing | undefined },
-		sourceOf: Record<Missing, object | undefined>,
-	): ReadyTint<Ready> | undefined {
-		if (computed.numbers.tintOff > 0) return undefined;
-
-		const { keywords } = computed;
-		const cell = tintCellOf(
-			parseTintHue(keywords.tintHue),
-			parseTintDynamics(keywords.tintDynamics),
-		);
-		if (!cell) return undefined;
-
-		const readiness = readinessOf(cell);
-		if (!readiness.isReady) {
-			if (readiness.missing) this.#warnTint(readiness.missing, sourceOf[readiness.missing]);
-
-			return undefined;
-		}
-
-		if (!this.#tintCanvas) {
-			this.#tintCanvas =
-				document.createElement('canvas').getContext('2d', { willReadFrequently: true }) ??
-				undefined;
-		}
-		if (!this.#tintCanvas) return undefined;
-
-		return {
-			canvas: this.#tintCanvas,
-			palette: this.#tintPalette(this.#tintCanvas, [
-				computed.colourList,
-				computed.colours.unlitSolid,
-			]),
-			ready: readiness,
-		};
-	}
-
 	protected renderEmpty(): void {
 		this.toggleState('empty', this.isEmpty());
 	}
@@ -304,37 +230,5 @@ export abstract class SonicWaveElement<
 
 	protected surface(): Surface | undefined {
 		return this.#surface;
-	}
-
-	#tintPalette(
-		strip: CanvasRenderingContext2D,
-		[stops, unlitSolid]: [ReadonlyArray<string>, string],
-	): ReadPalette {
-		const key = [...stops, unlitSolid].join('|');
-		if (this.#palette?.key === key) return this.#palette.palette;
-
-		strip.canvas.height = 1;
-
-		const surface = paintedChannels(strip, unlitSolid);
-		const palette = {
-			stops: stops.flatMap((colour) => {
-				const channels = paintedChannels(strip, colour);
-
-				return channels ? [oklchOf(channels)] : [];
-			}),
-			surfaceLightness: surface ? oklchOf(surface).lightness : 0,
-		};
-
-		this.#palette = { key, palette };
-
-		return palette;
-	}
-
-	#warnTint(missing: string, source: object | undefined): void {
-		if (!__DEV__ || !source) return;
-		if (this.#warned.has(source)) return;
-
-		this.#warned.add(source);
-		console.warn(`<${this.localName}> draws untinted until \`${missing}\` is set`);
 	}
 }

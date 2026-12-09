@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.38.0
+
+### Minor Changes
+
+- The wave tint moves to `./define/wave-tint`, which `./define` imports.
+
 ## 0.37.2
 
 ### Patch Changes

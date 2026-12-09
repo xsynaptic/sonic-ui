@@ -12,6 +12,7 @@ import '#define/split.ts';
 import '#define/switch.ts';
 import '#define/ticker.ts';
 import '#define/toggle.ts';
+import '#define/wave-tint.ts';
 import '#define/waveform.ts';
 import '#define/wavestrip.ts';
 import '#define/xy.ts';

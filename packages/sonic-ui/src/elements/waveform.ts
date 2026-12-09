@@ -1,5 +1,6 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { TintKeyword, WaveMarker } from '#elements/wave-element.ts';
+import type { WaveMarker } from '#elements/wave-element.ts';
+import type { TintKeyword, WaveTint } from '#elements/wave-tint-slot.ts';
 import type { WaveformBands } from '#lib/band-levels.ts';
 import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
@@ -15,7 +16,7 @@ import type { WaveformTint } from '#lib/waveform-tint.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
 
 import { SonicWaveElement } from '#elements/wave-element.ts';
-import { bandTable } from '#lib/band-levels.ts';
+import { installedWaveTint, warnUntinted } from '#elements/wave-tint-slot.ts';
 import { frameTimeline, overlap } from '#lib/frame-timeline.ts';
 import { queueLayout } from '#lib/layout-batch.ts';
 import { isKind, writeKind } from '#lib/marker-band.ts';
@@ -32,10 +33,11 @@ import {
 	waveformNumbers,
 	waveformTimes,
 } from '#lib/waveform-scene.ts';
-import { createWaveformTinter, tintReadiness } from '#lib/waveform-tint.ts';
 import { bindZoom, bindZoomKeys } from '#lib/zoom-gesture.ts';
 
 export type { PeaksRequest } from '#lib/peaks-request.ts';
+
+declare const __DEV__: boolean;
 
 declare global {
 	interface HTMLElementEventMap {
@@ -185,7 +187,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	set bands(bands: undefined | WaveformBands) {
 		this.#bands = bands;
-		this.#bandTable = bandTable(bands);
+		this.#bandsWrite = {};
 		this.#peaksRequest.changed();
 	}
 
@@ -364,7 +366,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	#bands: undefined | WaveformBands;
 
-	#bandTable: ReturnType<typeof bandTable>;
+	#bandsWrite = {};
 
 	readonly #clock = createTrackingClock();
 
@@ -401,7 +403,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		colourProperty: '--_sonic-waveform-marker',
 	});
 
-	readonly #tinter = createWaveformTinter();
+	#tinter: ReturnType<WaveTint['waveform']> | undefined;
 
 	#zoomGesture: undefined | ZoomGesture;
 
@@ -810,24 +812,19 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	#tint(
 		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword>,
 	): undefined | WaveformTint {
-		const sources = { bands: this.#bandTable, peaks: this.#peaks };
-		const tint = this.readyTint(computed, (cell) => tintReadiness(cell, sources), {
-			'bands.medians': this.#bands,
-			'peaks.rmsRange': this.#peaks,
-		});
-		if (!tint) return undefined;
+		this.#tinter = this.#tinter ?? installedWaveTint()?.waveform(this.localName);
+		if (!this.#tinter) {
+			if (__DEV__) warnUntinted(this.localName, computed.keywords);
 
-		const { numbers, times } = computed;
+			return undefined;
+		}
 
-		return this.#tinter.prepare(tint.ready, {
-			canvas: tint.canvas,
-			palette: tint.palette,
-			peaksDepth: numbers.peaksDepth,
+		return this.#tinter({
+			bands: this.#bands,
+			bandsWrite: this.#bandsWrite,
+			computed,
+			peaks: this.#peaks,
 			range: { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom },
-			tintOnsetEdge: numbers.tintOnsetEdge,
-			tintSensitivity: numbers.tintSensitivity,
-			tintSmoothing: times.tintSmoothing,
-			tintSteps: numbers.tintSteps,
 		});
 	}
 

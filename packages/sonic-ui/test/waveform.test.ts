@@ -1,7 +1,9 @@
 import { afterEach, assert, expect, test, vi } from 'vitest';
 
 import type { SonicWaveform } from '#elements/waveform.ts';
+import type { WaveformBands } from '#lib/band-levels.ts';
 
+import '#define/wave-tint.ts';
 import '#define/waveform.ts';
 
 import {
@@ -295,6 +297,30 @@ test('a tint asked for by the stylesheet warns once while the bands miss their m
 	};
 	for (let frame = 0; frame < 4; frame += 1) flushFrames();
 	expect(warn).toHaveBeenCalledTimes(1);
+});
+
+test('the same bands written again with medians added in place draw the tint', () => {
+	const { flushFrames } = installCanvasFakes();
+	const { waveform } = mountWaveform('max="300" step="0" value="100"');
+	const canvas = waveform.querySelector('canvas');
+	const context = canvas?.getContext('2d');
+	assert(canvas && context, 'The waveform drew no canvas');
+
+	const bands: WaveformBands = { bandCount: 2, framesPerSecond: 10, levels: new Uint8Array(6000) };
+
+	vi.spyOn(console, 'warn').mockReturnValue(undefined);
+	canvas.style.setProperty('--_sonic-waveform-tint-hue', 'spectral');
+	canvas.dispatchEvent(new Event('transitionrun'));
+	waveform.bands = bands;
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+
+	// The palette is read by painting a pixel, only once a tint can draw
+	const readPixels = vi.spyOn(context, 'getImageData');
+
+	bands.medians = [9, 9];
+	waveform.bands = bands;
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+	expect(readPixels).toHaveBeenCalled();
 });
 
 test('a new zoom-min or zoom-max repaints, since a pair of smoothing times reads them', () => {
