@@ -4,11 +4,13 @@ import { expect, test } from '@playwright/test';
 
 import {
 	alphaAt,
+	alphasAt,
 	canvasPixels,
 	expectPixel,
 	middleOf,
 	paintedColour,
 	pixelAt,
+	tickColumn,
 } from './canvas-probe.ts';
 
 type Pixel = [number, number, number, number];
@@ -792,6 +794,40 @@ test('kept outline paths follow an in-place write to the peaks, a zoom and an ad
 		await writeTwins(page, { ids: [freshId], value: 298.6 });
 		await expectTwinsMatch(page);
 	});
+});
+
+test('ticks paint from the bottom edge, a major one where a minor would fall, and none once turned off', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+	const [minor, major] = [
+		await paintedColour(canvas, 'rgb(0 200 0)'),
+		await paintedColour(canvas, 'rgb(200 0 0)'),
+	];
+	const columns = [
+		await tickColumn(canvas, { playhead: 150, seconds: 149 }),
+		await tickColumn(canvas, { playhead: 150, seconds: 150 }),
+	];
+
+	await waveform.evaluate((host) => {
+		host.style.setProperty('--sonic-waveform-tick-minor', 'rgb(0 200 0)');
+		host.style.setProperty('--sonic-waveform-tick-major', 'rgb(200 0 0)');
+		host.style.setProperty('--sonic-waveform-ticks', 'bottom');
+	});
+	await expect(async () => {
+		const [atMinor, atMajor] = await canvasPixels(canvas, columns, 0.99);
+
+		expectPixel(atMinor, minor);
+		expectPixel(atMajor, major);
+	}).toPass();
+	expect(await alphasAt(canvas, columns, 0.01)).toEqual([0, 0]);
+
+	await waveform.evaluate((host) => {
+		host.style.setProperty('--sonic-waveform-ticks', 'none');
+	});
+	await expect(async () => {
+		expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0]);
+	}).toPass();
 });
 
 test('a curved outline passes between the buckets, so a lone peak among lower ones draws lower', async ({

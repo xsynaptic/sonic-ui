@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.40.0
+
+### Minor Changes
+
+- `<sonic-waveform>` and `<sonic-wavestrip>` draw minor and major time ticks once `--sonic-waveform-ticks` or `--sonic-wavestrip-ticks` is `top`, `bottom` or `both`; intervals, colours and lengths come from the `--sonic-*-tick-*` tokens.
+
 ## 0.39.0
 
 ### Minor Changes

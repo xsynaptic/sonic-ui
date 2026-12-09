@@ -76,9 +76,11 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Dot**: A small light that marks a place: the short lit arc on an endless dial's ring that marks its value, or the mark on a highlighted key. _Avoid_: Segment (that is a meter's), LED (a dot is not one)
 
-**Scale** (printed): The ticks and labels printed beside a dial or slider. _Avoid_: Legend (that is on a cap)
+**Scale** (printed): The labels printed beside a dial or slider and the ticks they belong to. _Avoid_: Legend (that is on a cap)
 
-**Notch**: The mark etched at each position of a stepped control. _Avoid_: Detent (that is a value caught in passing), tick (ticks belong to a scale)
+**Tick** (of a scale): A short line a scale prints at a value.
+
+**Notch**: The mark etched at each position of a stepped control. _Avoid_: Detent (that is a value caught in passing), tick (a scale's tick marks a value, a wave's a time)
 
 **Edge**: The line that sets a part off from what is behind it.
 
@@ -187,6 +189,12 @@ The words this library uses for its controls, their parts and their values. Wher
 **Window** (of a waveform): The stretch of a wave that a waveform shows at once, as wide as its box at its zoom.
 
 **Zoom** (of a waveform): How closely a waveform shows a wave, in pixels per second: a larger zoom shows a shorter window.
+
+**Tick** (of a wave): A short line drawn over a wave from its top edge, its bottom edge or both, at each multiple of a time interval on the track's clock. Ticks come in two tiers, minor and major. _Avoid_: Grid (that is a beat grid, still to come), ruler (that reserves a band of its own), primary and secondary (wavesurfer.js's tiers, which read less plainly)
+
+**Minor tick**: A wave's finer tick, shorter and fainter, at the shorter interval. A major tick takes its place wherever the two fall together.
+
+**Major tick**: A wave's coarser tick, longer and in the ink colour, at the longer interval, which need not be a multiple of the minor one.
 
 **Scrim**: A wash laid between a wave and what is printed over it, so the print reads: across the whole waveform, or behind one marker's label.
 

@@ -4,11 +4,13 @@ import { expect } from '@playwright/test';
 
 import {
 	alphaAt,
+	alphasAt,
 	canvasPixels,
 	expectPixel,
 	paintedColour,
 	pixelAt,
 	softPixel,
+	tickColumn,
 } from './canvas-probe.ts';
 import { clear, systemColour } from './colour.ts';
 import { boxOf, noForcedColours } from './pointer.ts';
@@ -304,6 +306,51 @@ test(
 		await expect(pointMarkers.first()).toHaveCSS('inline-size', '4px');
 	},
 );
+
+test('ticks paint at both edges over the bars and the played fill, still paint with no bars, and none once turned off', async ({
+	page,
+}) => {
+	const { canvas, wavestrip } = await openWavestrip(page);
+	const [minor, major] = [
+		await paintedColour(canvas, 'rgb(0 200 0)'),
+		await paintedColour(canvas, 'rgb(200 0 0)'),
+	];
+	const columns = await Promise.all(
+		[30, 120, 270].map((seconds) => tickColumn(canvas, { duration: 300, seconds })),
+	);
+	const expectTicks = async (): Promise<void> => {
+		for (const row of [0.01, 0.99]) {
+			const [played, playedMajor, unplayed] = await canvasPixels(canvas, columns, row);
+
+			expectPixel(played, minor);
+			expectPixel(playedMajor, major);
+			expectPixel(unplayed, minor);
+		}
+	};
+
+	await wavestrip.evaluate((host) => {
+		host.style.setProperty('--sonic-wavestrip-tick-minor', 'rgb(0 200 0)');
+		host.style.setProperty('--sonic-wavestrip-tick-major', 'rgb(200 0 0)');
+		host.style.setProperty('--sonic-wavestrip-ticks', 'both');
+	});
+	await expect(expectTicks).toPass();
+
+	await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+		host.style.setProperty('--sonic-wavestrip-groove-ratio', '0');
+		host.peaks = undefined;
+	});
+	await expect(async () => {
+		expect(await alphaAt(canvas, 1)).toBe(0);
+		await expectTicks();
+	}).toPass();
+
+	await wavestrip.evaluate((host) => {
+		host.style.setProperty('--sonic-wavestrip-ticks', 'none');
+	});
+	await expect(async () => {
+		expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0, 0]);
+	}).toPass();
+});
 
 test('a theme on the root sets the tint, the surface a state mixes over, the bar pitch and the marker lanes, and each change repaints alone', async ({
 	page,

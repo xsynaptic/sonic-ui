@@ -1,6 +1,6 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { WaveMarker } from '#elements/wave-element.ts';
-import type { StripTint, TintKeyword, WaveTint } from '#elements/wave-tint-slot.ts';
+import type { WaveKeyword, WaveMarker } from '#elements/wave-element.ts';
+import type { StripTint, WaveTint } from '#elements/wave-tint-slot.ts';
 import type { BandLevels } from '#lib/band-levels.ts';
 import type { SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Point } from '#lib/marker-band.ts';
@@ -20,6 +20,7 @@ import { requireChild, template } from '#lib/render.ts';
 import { scrubRegions } from '#lib/scrub.ts';
 import { stripBars, stripGroove, stripRegions } from '#lib/strip-scene.ts';
 import { sortedRegions } from '#lib/time-regions.ts';
+import { layTicks } from '#lib/wave-ticks.ts';
 
 declare const __DEV__: boolean;
 
@@ -35,6 +36,15 @@ type Length = keyof typeof lengths;
 
 type Numeric = keyof typeof numbers;
 
+type Time = keyof typeof times;
+
+type StripFrame = SurfaceFrame<Colour, Length, Numeric, Time, WaveKeyword, 'tintPalette'>;
+
+interface StripShapes {
+	bars: Path2D | undefined;
+	ticks: Array<{ colour: 'tickMajor' | 'tickMinor'; path: Path2D }>;
+}
+
 interface StripAxis extends ValueAxis {
 	startPx: number;
 	topPx: number;
@@ -46,11 +56,14 @@ const colours = {
 	buffered: '--_sonic-wavestrip-buffered',
 	played: '--_sonic-wavestrip-played',
 	scrub: '--_sonic-wavestrip-scrub',
+	tickMajor: '--_sonic-wavestrip-tick-major',
+	tickMinor: '--_sonic-wavestrip-tick-minor',
 	unlitSolid: '--_sonic-wavestrip-unlit-solid',
 	wave: '--_sonic-wavestrip-wave',
 } as const;
 
 const keywords = {
+	ticks: '--_sonic-wavestrip-ticks',
 	tintDynamics: '--_sonic-wavestrip-tint-dynamics',
 	tintHue: '--_sonic-wavestrip-tint-hue',
 } as const;
@@ -72,6 +85,14 @@ const lengths = {
 	markerStep: '--_sonic-marker-step',
 	pitch: '--_sonic-wavestrip-bar-pitch',
 	radiusRatio: '--_sonic-wavestrip-bar-radius-ratio',
+	tickGap: '--_sonic-wavestrip-tick-gap',
+	tickMajorLength: '--_sonic-wavestrip-tick-major-length',
+	tickMinorLength: '--_sonic-wavestrip-tick-minor-length',
+} as const;
+
+const times = {
+	tickMajorInterval: '--_sonic-wavestrip-tick-major-interval',
+	tickMinorInterval: '--_sonic-wavestrip-tick-minor-interval',
 } as const;
 
 const renderWavestrip = template(
@@ -96,13 +117,7 @@ const renderWavestrip = template(
 	HTMLDivElement,
 );
 
-export class SonicWavestrip extends SonicWaveElement<
-	Colour,
-	Length,
-	Numeric,
-	never,
-	'tintPalette'
-> {
+export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Time, 'tintPalette'> {
 	/** One row per slice of the whole track, in any number of slices, stretched to fit the bars as `peaks` is */
 	get bands(): BandLevels | undefined {
 		return this.#bands;
@@ -211,13 +226,11 @@ export class SonicWavestrip extends SonicWaveElement<
 
 	protected readonly sizeProperty = '--_sonic-wavestrip-size';
 
-	protected readonly times = {};
+	protected readonly times = times;
 
 	#bands: BandLevels | undefined;
 
 	#bandsWrite = {};
-
-	#bars: Path2D | undefined;
 
 	#buffered: Array<[number, number]> = [];
 
@@ -244,6 +257,8 @@ export class SonicWavestrip extends SonicWaveElement<
 	#regions: RegionLayer | undefined;
 
 	#renderMarker: MarkerRender | undefined;
+
+	#shapes: StripShapes | undefined;
 
 	#tinter: ReturnType<WaveTint['wavestrip']> | undefined;
 
@@ -347,38 +362,24 @@ export class SonicWavestrip extends SonicWaveElement<
 		return [...this.#markerBand.inReach(point, widthPx), ...regions];
 	}
 
-	protected paint(
-		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword, 'tintPalette'>,
-	): void {
+	protected paint(context: CanvasRenderingContext2D, frame: StripFrame): void {
 		const { computed, size } = frame;
 		const strip = this.#stripRegions(size.width);
-		const bars = this.#barsFor(frame);
+		const { bars, ticks } = this.#shapesFor(frame);
 
 		this.#followMarkerStep(computed.lengths.markerStep);
 		this.#paintedKey = strip.key;
 		context.clearRect(0, 0, size.width, size.height);
-		if (!bars) return;
-
-		const tint = this.#tint(frame);
-
-		context.fillStyle = computed.colours.wave;
-		context.fill(bars);
-		// The bars act as a mask, so from here on only the pixels they cover take colour
-		context.globalCompositeOperation = 'source-atop';
-		tint?.draw(context, 'wave');
-		for (const { from, kind, to } of strip.regions) {
-			context.save();
-			context.beginPath();
-			context.rect(from, 0, to - from, size.height);
-			context.clip();
-			if (tint?.draw(context, kind) !== true) {
-				context.fillStyle = computed.colours[kind];
-				context.fill(bars);
-			}
-			context.restore();
+		if (bars) this.#paintBars(context, frame, [bars, strip]);
+		for (const { colour, path } of ticks) {
+			context.fillStyle = computed.colours[colour];
+			context.fill(path);
 		}
-		context.globalCompositeOperation = 'source-over';
+	}
+
+	protected override proportionsChanged(): void {
+		super.proportionsChanged();
+		this.surface()?.invalidate();
 	}
 
 	protected override renderMarkers(): void {
@@ -403,15 +404,11 @@ export class SonicWavestrip extends SonicWaveElement<
 		return this.#measureAxis();
 	}
 
-	#barsFor({ computed, isDirty, size }: SurfaceFrame<Colour, Length>): Path2D | undefined {
-		if (!isDirty && this.#bars) return this.#bars;
-
+	#barsPath({ computed, size }: StripFrame): Path2D | undefined {
 		const peaks = this.#peaks;
 		const groove = stripGroove(size, computed.lengths);
 		const drawn = groove ? [groove] : [];
 		const bars = peaks && peaks.length > 0 ? stripBars(peaks, size, computed.lengths) : drawn;
-
-		this.#bars = undefined;
 		if (bars.length === 0) return undefined;
 
 		const path = new Path2D();
@@ -419,7 +416,6 @@ export class SonicWavestrip extends SonicWaveElement<
 		for (const { height, radius, width, x, y } of bars) {
 			path.roundRect(x, y, width, height, radius);
 		}
-		this.#bars = path;
 
 		return path;
 	}
@@ -486,10 +482,45 @@ export class SonicWavestrip extends SonicWaveElement<
 		return outsideCancelZone(this.control, '--_sonic-wavestrip-cancel-zone');
 	}
 
+	#paintBars(
+		context: CanvasRenderingContext2D,
+		frame: StripFrame,
+		[bars, strip]: [Path2D, StripRegions],
+	): void {
+		const { computed, size } = frame;
+		const tint = this.#tint(frame);
+
+		context.fillStyle = computed.colours.wave;
+		context.fill(bars);
+		// The bars act as a mask, so from here on only the pixels they cover take colour
+		context.globalCompositeOperation = 'source-atop';
+		tint?.draw(context, 'wave');
+		for (const { from, kind, to } of strip.regions) {
+			context.save();
+			context.beginPath();
+			context.rect(from, 0, to - from, size.height);
+			context.clip();
+			if (tint?.draw(context, kind) !== true) {
+				context.fillStyle = computed.colours[kind];
+				context.fill(bars);
+			}
+			context.restore();
+		}
+		context.globalCompositeOperation = 'source-over';
+	}
+
 	#placeReadout(): void {
 		const at = this.mapping().proportionOf(this.readoutValue());
 
 		this.control.style.setProperty('--_sonic-wavestrip-readout-at', String(at));
+	}
+
+	#shapesFor(frame: StripFrame): StripShapes {
+		if (!frame.isDirty && this.#shapes) return this.#shapes;
+
+		this.#shapes = { bars: this.#barsPath(frame), ticks: this.#tickPaths(frame) };
+
+		return this.#shapes;
 	}
 
 	#stripRegions(width: number): StripRegions {
@@ -510,9 +541,27 @@ export class SonicWavestrip extends SonicWaveElement<
 		);
 	}
 
-	#tint(
-		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword, 'tintPalette'>,
-	): StripTint | undefined {
+	#tickPaths({ computed, size }: StripFrame): StripShapes['ticks'] {
+		const [low, high] = this.mapping().bounds;
+		const laid = layTicks(computed, {
+			dpr: size.dpr,
+			height: size.height,
+			isSnapped: true,
+			origin: low,
+			pixelsPerSecond: size.width / (high - low),
+			range: [low, high],
+		});
+
+		return laid.map(({ tier, trace }) => {
+			const path = new Path2D();
+
+			trace(path);
+
+			return { colour: tier === 'major' ? 'tickMajor' : 'tickMinor', path };
+		});
+	}
+
+	#tint(frame: StripFrame): StripTint | undefined {
 		this.#tinter = this.#tinter ?? installedWaveTint()?.wavestrip(this.localName);
 		if (!this.#tinter) {
 			if (__DEV__) warnUntinted(this.localName, frame.computed.keywords);

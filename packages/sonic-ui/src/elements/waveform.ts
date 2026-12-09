@@ -1,6 +1,6 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { WaveMarker } from '#elements/wave-element.ts';
-import type { TintKeyword, WaveTint } from '#elements/wave-tint-slot.ts';
+import type { WaveKeyword, WaveMarker } from '#elements/wave-element.ts';
+import type { WaveTint } from '#elements/wave-tint-slot.ts';
 import type { WaveformBands } from '#lib/band-levels.ts';
 import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
@@ -30,6 +30,8 @@ import { createEnvelopeCache } from '#lib/waveform-envelope.ts';
 import {
 	paintWaveform,
 	waveformColours,
+	waveformKeywords,
+	waveformLengths,
 	waveformNumbers,
 	waveformTimes,
 } from '#lib/waveform-scene.ts';
@@ -123,11 +125,13 @@ const colourLists = {
 } as const;
 
 const keywords = {
+	...waveformKeywords,
 	tintDynamics: '--_sonic-waveform-tint-dynamics',
 	tintHue: '--_sonic-waveform-tint-hue',
 } as const;
 
 const lengths = {
+	...waveformLengths,
 	labelInset: '--_sonic-waveform-label-inset',
 	labelPark: '--_sonic-waveform-label-park',
 } as const;
@@ -523,7 +527,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			isDirty,
 			isRebuilt,
 			size,
-		}: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+		}: SurfaceFrame<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 	): void {
 		const held = this.#held();
 		const isPaged = computed.isReducedMotion && this.reducedMotion === 'page';
@@ -603,7 +607,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#adjacentTint(
-		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 		side: AdjacentSide,
 	): undefined | WaveformTint {
 		const { wave } = side;
@@ -713,7 +717,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			isDirty,
 			isRebuilt,
 		}: Pick<
-			SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+			SurfaceFrame<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 			'computed' | 'isDirty' | 'isRebuilt'
 		>,
 		[timeline, adjacent, range]: [
@@ -730,6 +734,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			{
 				...timeline.view,
 				colours: computed.colours,
+				keywords: computed.keywords,
+				lengths: computed.lengths,
 				numbers: computed.numbers,
 				times: computed.times,
 			},
@@ -842,7 +848,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#tint(
-		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 	): undefined | WaveformTint {
 		this.#tinter = this.#tinter ?? installedWaveTint()?.waveform(this.localName);
 		if (!this.#tinter) {

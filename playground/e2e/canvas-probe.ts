@@ -82,8 +82,35 @@ export async function alphaAt(canvas: Locator, x: number): Promise<number | unde
 	return pixel?.[3];
 }
 
+export async function alphasAt(
+	canvas: Locator,
+	columns: Array<number>,
+	rowFraction: number,
+): Promise<Array<number>> {
+	const pixels = await canvasPixels(canvas, columns, rowFraction);
+
+	return pixels.map((pixel) => pixel[3]);
+}
+
 export function middleOf(canvas: Locator): Promise<number> {
 	return canvas.evaluate((element) =>
 		element instanceof HTMLCanvasElement ? Math.floor(element.width / 2) : 0,
 	);
+}
+
+export function tickColumn(
+	canvas: Locator,
+	place: { duration: number; seconds: number } | { playhead: number; seconds: number },
+): Promise<number> {
+	return canvas.evaluate((element, placed) => {
+		if (!(element instanceof HTMLCanvasElement)) throw new TypeError('Not a canvas');
+
+		const line = Math.max(1, Math.round(devicePixelRatio));
+		const x =
+			'duration' in placed
+				? (placed.seconds / placed.duration) * element.width
+				: (placed.seconds - placed.playhead) * 70 * devicePixelRatio + element.width / 2;
+
+		return Math.round(x - line / 2);
+	}, place);
 }

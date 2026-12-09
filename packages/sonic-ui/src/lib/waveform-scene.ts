@@ -5,8 +5,13 @@ import type { TintStrip, WaveformTint } from '#lib/waveform-tint.ts';
 
 import { isKind } from '#lib/marker-band.ts';
 import { clamp } from '#lib/math.ts';
+import { layTicks } from '#lib/wave-ticks.ts';
 
 type Colour = keyof typeof waveformColours;
+
+type Keyword = keyof typeof waveformKeywords;
+
+type Length = keyof typeof waveformLengths;
 
 type Numeric = keyof typeof waveformNumbers;
 
@@ -14,6 +19,8 @@ type Time = keyof typeof waveformTimes;
 
 interface Scene extends View {
 	colours: Record<Colour, string>;
+	keywords: Record<Keyword, string>;
+	lengths: Record<Length, number>;
 	numbers: Record<Numeric, number>;
 	times: Record<Time, ReadonlyArray<number>>;
 }
@@ -55,6 +62,16 @@ export const waveformColours = {
 	placeholder: '--_sonic-waveform-placeholder',
 	shade: '--_sonic-waveform-shade',
 	shadeClear: '--_sonic-waveform-shade-clear',
+	tickMajor: '--_sonic-waveform-tick-major',
+	tickMinor: '--_sonic-waveform-tick-minor',
+} as const;
+
+export const waveformKeywords = { ticks: '--_sonic-waveform-ticks' } as const;
+
+export const waveformLengths = {
+	tickGap: '--_sonic-waveform-tick-gap',
+	tickMajorLength: '--_sonic-waveform-tick-major-length',
+	tickMinorLength: '--_sonic-waveform-tick-minor-length',
 } as const;
 
 export const waveformNumbers = {
@@ -71,6 +88,8 @@ export const waveformNumbers = {
 
 export const waveformTimes = {
 	peaksSpread: '--_sonic-waveform-peaks-spread',
+	tickMajorInterval: '--_sonic-waveform-tick-major-interval',
+	tickMinorInterval: '--_sonic-waveform-tick-minor-interval',
 	tintSmoothing: '--_sonic-waveform-tint-smoothing',
 } as const;
 
@@ -248,6 +267,31 @@ function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn
 	context.globalAlpha = 1;
 }
 
+function paintTicks(
+	context: CanvasRenderingContext2D,
+	scene: Scene,
+	range: [number, number],
+): void {
+	const { colours, pixelsPerSecond, startSeconds } = scene;
+	const laid = layTicks(scene, {
+		dpr: scene.dpr,
+		height: scene.height,
+		isSnapped: false,
+		origin: startSeconds,
+		pixelsPerSecond,
+		range,
+		view: [startSeconds, startSeconds + scene.width / pixelsPerSecond],
+	});
+
+	context.globalCompositeOperation = 'source-over';
+	for (const { tier, trace } of laid) {
+		context.beginPath();
+		trace(context);
+		context.fillStyle = tier === 'major' ? colours.tickMajor : colours.tickMinor;
+		context.fill();
+	}
+}
+
 function clipTo(
 	context: CanvasRenderingContext2D,
 	scene: Scene,
@@ -341,6 +385,7 @@ export function paintWaveform(context: CanvasRenderingContext2D, scene: Scene, d
 	context.save();
 	clipTo(context, scene, [inView(opening), inView(closing)]);
 	paintWave(context, scene, drawn);
+	paintTicks(context, scene, drawn.range);
 	context.restore();
 	for (const adjacent of drawn.adjacent) {
 		paintAdjacent(context, scene, [adjacent, (seconds) => inView(x(seconds))]);

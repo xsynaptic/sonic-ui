@@ -29,6 +29,8 @@ export interface WaveMarker {
 	start: Seconds;
 }
 
+export type WaveKeyword = 'ticks' | TintKeyword;
+
 function markerKey(marker: undefined | WaveMarker): string {
 	return marker ? [marker.start, marker.end, marker.kind, marker.label].join('|') : '';
 }
@@ -81,7 +83,7 @@ export abstract class SonicWaveElement<
 
 	protected abstract readonly colours: Record<Colour, `--_sonic-${string}`>;
 
-	protected abstract readonly keywords: Record<TintKeyword, `--_sonic-${string}`>;
+	protected abstract readonly keywords: Record<WaveKeyword, `--_sonic-${string}`>;
 
 	protected abstract readonly lengths: Record<Length, `--_sonic-${string}`>;
 
@@ -204,7 +206,7 @@ export abstract class SonicWaveElement<
 
 	protected abstract paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 	): void;
 
 	protected override proportionsChanged(): void {

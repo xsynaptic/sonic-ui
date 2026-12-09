@@ -2,7 +2,14 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { canvasPixels, expectPixel, middleOf, paintedColour, pixelAt } from './canvas-probe.ts';
+import {
+	canvasPixels,
+	expectPixel,
+	middleOf,
+	paintedColour,
+	pixelAt,
+	tickColumn,
+} from './canvas-probe.ts';
 import { clear, systemColour } from './colour.ts';
 import { mouseOnly, noForcedColours } from './pointer.ts';
 import { stillTransitions } from './state.ts';
@@ -446,12 +453,13 @@ test('a held or disabled point keeps a Canvas core under its ring, as does a hel
 	}
 });
 
-test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, and a spectrum paint in opaque CanvasText', async ({
+test('a wavestrip plays in opaque Highlight, a waveform, its RMS body too, and a spectrum paint in opaque CanvasText, and both waves draw minor ticks in GrayText and major ticks in CanvasText', async ({
 	page,
 }) => {
-	const [highlight, canvasText] = [
+	const [highlight, canvasText, grayText] = [
 		await systemColour(page, 'rgb(from Highlight r g b / 1)'),
 		await systemColour(page, 'rgb(from CanvasText r g b / 1)'),
+		await systemColour(page, 'rgb(from GrayText r g b / 1)'),
 	];
 	const wavestrip = page.locator('#wavestrip canvas');
 	const waveform = page.locator('#waveform canvas');
@@ -469,6 +477,25 @@ test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, a
 
 	await expect(async () => {
 		expectPixel(await pixelAt(wavestrip, 0), played);
+	}).toPass();
+
+	const [stripMinor, stripMajor] = [
+		await paintedColour(wavestrip, grayText),
+		await paintedColour(wavestrip, canvasText),
+	];
+	const stripColumns = await Promise.all(
+		[270, 240].map((seconds) => tickColumn(wavestrip, { duration: 300, seconds })),
+	);
+
+	await page.locator('#wavestrip').evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+		host.peaks = [0.2];
+		host.style.setProperty('--sonic-wavestrip-ticks', 'bottom');
+	});
+	await expect(async () => {
+		const [minor, major] = await canvasPixels(wavestrip, stripColumns, 0.99);
+
+		expectPixel(minor, stripMinor);
+		expectPixel(major, stripMajor);
 	}).toPass();
 
 	await waveform.scrollIntoViewIfNeeded();
@@ -498,6 +525,24 @@ test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, a
 
 		expectPixel(body, wave);
 		expectPixel(peaks, wave);
+	}).toPass();
+
+	const value = 150 + 1 / 140;
+	const waveColumns = [
+		await tickColumn(waveform, { playhead: value, seconds: 149 }),
+		await tickColumn(waveform, { playhead: value, seconds: 150 }),
+	];
+	const waveMinor = await paintedColour(waveform, grayText);
+
+	await page.locator('#waveform').evaluate((host: HTMLElementTagNameMap['sonic-waveform'], at) => {
+		host.value = at;
+		host.style.setProperty('--sonic-waveform-ticks', 'bottom');
+	}, value);
+	await expect(async () => {
+		const [minor, major] = await canvasPixels(waveform, waveColumns, 0.99);
+
+		expectPixel(minor, waveMinor);
+		expectPixel(major, wave);
 	}).toPass();
 
 	await spectrum.scrollIntoViewIfNeeded();

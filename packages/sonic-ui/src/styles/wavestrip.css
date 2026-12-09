@@ -132,6 +132,54 @@
 	initial-value: none;
 }
 
+@property --_sonic-wavestrip-ticks {
+	syntax: 'none | top | bottom | both';
+	inherits: true;
+	initial-value: none;
+}
+
+@property --_sonic-wavestrip-tick-minor-interval {
+	syntax: '<time>';
+	inherits: true;
+	initial-value: 0s;
+}
+
+@property --_sonic-wavestrip-tick-major-interval {
+	syntax: '<time>';
+	inherits: true;
+	initial-value: 0s;
+}
+
+@property --_sonic-wavestrip-tick-minor {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(96 96 104);
+}
+
+@property --_sonic-wavestrip-tick-major {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(200 200 208);
+}
+
+@property --_sonic-wavestrip-tick-minor-length {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0;
+}
+
+@property --_sonic-wavestrip-tick-major-length {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0;
+}
+
+@property --_sonic-wavestrip-tick-gap {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0;
+}
+
 @property --_sonic-marker-size {
 	syntax: '<length>';
 	inherits: true;
@@ -214,6 +262,16 @@
 		--_sonic-wavestrip-tint-hue: var(--sonic-wavestrip-tint-hue, none);
 		--_sonic-wavestrip-tint-dynamics: var(--sonic-wavestrip-tint-dynamics, none);
 		--_sonic-wavestrip-unlit-solid: var(--_sonic-unlit-solid);
+		--_sonic-wavestrip-ticks: var(--sonic-wavestrip-ticks, none);
+		--_sonic-wavestrip-tick-minor-interval: var(--sonic-wavestrip-tick-minor-interval, 10s);
+		--_sonic-wavestrip-tick-major-interval: var(--sonic-wavestrip-tick-major-interval, 60s);
+		--_sonic-wavestrip-tick-minor: var(--sonic-wavestrip-tick-minor, var(--_sonic-etch));
+		--_sonic-wavestrip-tick-major: var(--sonic-wavestrip-tick-major, var(--_sonic-ink));
+		--_sonic-wavestrip-tick-minor-length: var(--sonic-wavestrip-tick-minor-length, 3px);
+		--_sonic-wavestrip-tick-major-length: var(--sonic-wavestrip-tick-major-length, 6px);
+		--_sonic-wavestrip-tick-gap: calc(
+			var(--_sonic-wavestrip-size) * var(--sonic-wavestrip-tick-gap-ratio, 0.125)
+		);
 
 		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
 		position: relative;
@@ -316,6 +374,8 @@
 			);
 			--_sonic-wavestrip-played: rgb(from var(--_sonic-wavestrip-lit) r g b / 100%);
 			--_sonic-wavestrip-scrub: rgb(from CanvasText r g b / 100%);
+			--_sonic-wavestrip-tick-minor: rgb(from GrayText r g b / 100%);
+			--_sonic-wavestrip-tick-major: rgb(from CanvasText r g b / 100%);
 		}
 
 		:is(.sonic-wavestrip-marker, .sonic-wavestrip-region) {

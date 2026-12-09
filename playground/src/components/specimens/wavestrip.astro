@@ -20,6 +20,7 @@ interface Strip {
 	isDisabled?: boolean;
 	label: string;
 	markers?: string;
+	max?: number;
 	seed?: number;
 	style?: string;
 	tokens?: string;
@@ -59,6 +60,19 @@ const tracks: Array<Strip> = [
 		tokens: '[--sonic-marker-hot:oklch(78%_0.15_85deg)] [--sonic-wavestrip-marker-ratio:0.28]',
 	},
 	{ hasGlass: true, id: 'wavestrip-glass', label: 'Deck', seed: 10 },
+	{ id: 'wavestrip-episode', label: 'Episode', seed: 40, style: '--sonic-wavestrip-ticks: both' },
+	{
+		id: 'wavestrip-live-set',
+		label: 'Live set',
+		markers: '',
+		max: 4200,
+		seed: 41,
+		style: [
+			'--sonic-wavestrip-ticks: both',
+			'--sonic-wavestrip-tick-minor-interval: 60s',
+			'--sonic-wavestrip-tick-major-interval: 300s',
+		].join('; '),
+	},
 ];
 
 const tints: Array<Strip> = [
@@ -152,7 +166,7 @@ const regionCells: Array<RegionCell> = [
 							data-markers={strip.markers ?? markers}
 							data-peaks={strip.seed}
 							key-step="5"
-							max="300"
+							max={strip.max ?? 300}
 							readout={true}
 							style={tintedStyle(strip)}
 							value="120"
