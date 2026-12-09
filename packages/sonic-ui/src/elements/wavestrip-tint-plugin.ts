@@ -88,10 +88,10 @@ export function wavestripTint(
 		return read;
 	};
 
-	return ({ bands, bandsWrite, frame, peaks, peaksRange }) => {
+	return ({ bands, bandsWrite, frame, palette, peaks, peaksRange }) => {
 		const { computed, isDirty, isRebuilt, size } = frame;
 		const tint = readyTint(
-			computed,
+			[computed, palette],
 			(cell) => stripTintReadiness(cell, { bands: tableFor(bands, bandsWrite), peaks, peaksRange }),
 			{ 'bands.medians': bands, peaksRange: peaks },
 		);

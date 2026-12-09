@@ -23,6 +23,7 @@ export interface WaveformTintInputs extends BandsWrite {
 		'tintSmoothing',
 		TintKeyword
 	>;
+	palette: ReadonlyArray<string>;
 	peaks: undefined | WaveformPeaks;
 	range: ZoomRange;
 }
@@ -42,6 +43,7 @@ export interface StripTintInputs extends BandsWrite {
 		never,
 		TintKeyword
 	>;
+	palette: ReadonlyArray<string>;
 	peaks: ArrayLike<number> | undefined;
 	peaksRange: readonly [number, number] | undefined;
 }

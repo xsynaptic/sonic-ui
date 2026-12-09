@@ -38,6 +38,7 @@ export abstract class SonicWaveElement<
 	Length extends string = never,
 	Numeric extends string = never,
 	Time extends string = never,
+	ColourList extends string = never,
 > extends SonicValueElement {
 	static override readonly observedAttributes = [...SonicValueElement.observedAttributes, 'fill'];
 
@@ -76,6 +77,8 @@ export abstract class SonicWaveElement<
 
 	protected abstract readonly canvas: HTMLCanvasElement;
 
+	protected abstract readonly colourLists: Record<ColourList, `--_sonic-${string}`>;
+
 	protected abstract readonly colours: Record<Colour, `--_sonic-${string}`>;
 
 	protected abstract readonly keywords: Record<TintKeyword, `--_sonic-${string}`>;
@@ -89,8 +92,6 @@ export abstract class SonicWaveElement<
 	};
 
 	protected abstract readonly numbers: Record<Numeric, `--_sonic-${string}`>;
-
-	protected abstract readonly paletteProperty: `--_sonic-${string}`;
 
 	protected abstract override readonly sheet: string;
 
@@ -150,7 +151,7 @@ export abstract class SonicWaveElement<
 		this.renderEmpty();
 		this.#surface = bindControlSurface({
 			canvas: this.canvas,
-			colourList: this.paletteProperty,
+			colourLists: this.colourLists,
 			colours: this.colours,
 			control,
 			fill: this.fill,
@@ -203,7 +204,7 @@ export abstract class SonicWaveElement<
 
 	protected abstract paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
+		frame: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
 	): void;
 
 	protected override proportionsChanged(): void {

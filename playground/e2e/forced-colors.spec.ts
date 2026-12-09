@@ -511,6 +511,45 @@ test('a wavestrip plays in opaque Highlight, and a waveform, its RMS body too, a
 	}).toPass();
 });
 
+test('a next wave paints in opaque GrayText, untinted and unfaded, whatever its tokens ask', async ({
+	page,
+}) => {
+	const grayText = await systemColour(page, 'rgb(from GrayText r g b / 1)');
+	const waveform = page.locator('#waveform');
+	const canvas = waveform.locator('canvas');
+
+	await canvas.scrollIntoViewIfNeeded();
+	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		const levels = new Uint8Array(600 * 2).fill(250);
+
+		host.style.setProperty('--sonic-waveform-tint-hue', 'spectral');
+		host.style.setProperty('--sonic-waveform-adjacent-tint-palette', 'rgb(255 0 0), rgb(0 0 255)');
+		host.style.setProperty('--sonic-waveform-adjacent-opacity', '0.5');
+		host.nextWave = {
+			bands: { bandCount: 2, framesPerSecond: 10, levels, medians: [120, 120], minDecibels: -48 },
+			durationSeconds: 60,
+			peaks: {
+				pairsPerSecond: 10,
+				samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+			},
+		};
+		host.value = 299;
+	});
+
+	const painted = await paintedColour(canvas, grayText);
+	const column = await canvas.evaluate((element) =>
+		element instanceof HTMLCanvasElement
+			? Math.round(element.width / 2 + 1.5 * 70 * (element.width / element.clientWidth))
+			: 0,
+	);
+
+	await expect(async () => {
+		const [pixel] = await canvasPixels(canvas, [column]);
+
+		expectPixel(pixel, painted);
+	}).toPass();
+});
+
 test('each focusable element focused by a key paints its outline outside its box', async ({
 	page,
 }) => {

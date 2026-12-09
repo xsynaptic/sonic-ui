@@ -96,7 +96,13 @@ const renderWavestrip = template(
 	HTMLDivElement,
 );
 
-export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
+export class SonicWavestrip extends SonicWaveElement<
+	Colour,
+	Length,
+	Numeric,
+	never,
+	'tintPalette'
+> {
 	/** One row per slice of the whole track, in any number of slices, stretched to fit the bars as `peaks` is */
 	get bands(): BandLevels | undefined {
 		return this.#bands;
@@ -191,6 +197,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		HTMLCanvasElement,
 	);
 
+	protected readonly colourLists = { tintPalette: '--_sonic-wavestrip-tint-palette' } as const;
+
 	protected readonly colours = colours;
 
 	protected readonly keywords = keywords;
@@ -198,8 +206,6 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 	protected readonly lengths = lengths;
 
 	protected readonly numbers = numbers;
-
-	protected readonly paletteProperty = '--_sonic-wavestrip-tint-palette';
 
 	protected override readonly sheet = 'wavestrip.css';
 
@@ -343,7 +349,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 
 	protected paint(
 		context: CanvasRenderingContext2D,
-		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword>,
+		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword, 'tintPalette'>,
 	): void {
 		const { computed, size } = frame;
 		const strip = this.#stripRegions(size.width);
@@ -504,7 +510,9 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		);
 	}
 
-	#tint(frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword>): StripTint | undefined {
+	#tint(
+		frame: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword, 'tintPalette'>,
+	): StripTint | undefined {
 		this.#tinter = this.#tinter ?? installedWaveTint()?.wavestrip(this.localName);
 		if (!this.#tinter) {
 			if (__DEV__) warnUntinted(this.localName, frame.computed.keywords);
@@ -516,6 +524,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 			bands: this.#bands,
 			bandsWrite: this.#bandsWrite,
 			frame,
+			palette: frame.computed.colourLists.tintPalette,
 			peaks: this.#peaks,
 			peaksRange: this.#peaksRange,
 		});

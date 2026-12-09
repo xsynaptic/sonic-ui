@@ -373,10 +373,10 @@ test('a colour list splits on its top-level commas, swaps in the text colour and
 	);
 	bindSurface({
 		canvas,
-		colourList: '--_sonic-test-list',
+		colourLists: { palette: '--_sonic-test-list' },
 		colours: { ink: '--_sonic-test-colour' },
 		paint: (_context, { computed }) => {
-			lists.push(computed.colourList);
+			lists.push(computed.colourLists.palette);
 		},
 		signal: new AbortController().signal,
 	});

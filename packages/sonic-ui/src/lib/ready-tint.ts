@@ -84,7 +84,10 @@ export function createReadyTint(localName: string) {
 	};
 
 	return function readyTint<Ready extends { isReady: true }, Missing extends string>(
-		computed: SurfaceComputed<'unlitSolid', never, 'tintOff', never, TintKeyword>,
+		[computed, palette]: [
+			SurfaceComputed<'unlitSolid', never, 'tintOff', never, TintKeyword>,
+			ReadonlyArray<string>,
+		],
 		readinessOf: (cell: TintCell) => Ready | { isReady: false; missing: Missing | undefined },
 		sourceOf: Record<Missing, object | undefined>,
 	): ReadyTint<Ready> | undefined {
@@ -104,7 +107,7 @@ export function createReadyTint(localName: string) {
 			return undefined;
 		}
 
-		const read = paletteFor([computed.colourList, computed.colours.unlitSolid]);
+		const read = paletteFor([palette, computed.colours.unlitSolid]);
 
 		return read && { ...read, ready: readiness };
 	};

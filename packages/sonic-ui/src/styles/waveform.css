@@ -144,6 +144,12 @@
 	initial-value: 1;
 }
 
+@property --_sonic-waveform-adjacent-tint-palette {
+	syntax: '<color>#';
+	inherits: true;
+	initial-value: transparent;
+}
+
 @property --_sonic-waveform-label-fade-start {
 	syntax: '<number>';
 	inherits: true;
@@ -301,6 +307,10 @@
 			color-mix(in oklab, var(--_sonic-lit-disabled) 50%, var(--_sonic-unlit-solid))
 		);
 		--_sonic-waveform-adjacent-opacity: var(--sonic-waveform-adjacent-opacity, 1);
+		--_sonic-waveform-adjacent-tint-palette: var(
+			--sonic-waveform-adjacent-tint-palette,
+			transparent
+		);
 		--_sonic-waveform-marker: var(--sonic-marker, var(--_sonic-ink));
 		--_sonic-waveform-label: var(--sonic-waveform-label, var(--_sonic-waveform-marker));
 		--_sonic-waveform-label-fade-start: var(--sonic-waveform-label-fade-start, 0);

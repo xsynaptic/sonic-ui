@@ -19,9 +19,9 @@ export function waveformTint(
 		return kept.table;
 	};
 
-	return ({ bands, bandsWrite, computed, peaks, range }) => {
+	return ({ bands, bandsWrite, computed, palette, peaks, range }) => {
 		const tint = readyTint(
-			computed,
+			[computed, palette],
 			(cell) => tintReadiness(cell, { bands: tableFor(bands, bandsWrite), peaks }),
 			{ 'bands.medians': bands, 'peaks.rmsRange': peaks },
 		);

@@ -132,14 +132,14 @@ function expectBetween(pixel: Array<number>, [first, second]: [Pixel, Pixel]): v
 const bodyRow = 0.5;
 const peaksRow = 0.15;
 
-// The fixture draws 70 px a second around 150 seconds
-function columnAt(canvas: Locator, seconds: number): Promise<number> {
+// The fixture draws 70 px a second around its value, 150 seconds unless moved
+function columnAt(canvas: Locator, seconds: number, value = 150): Promise<number> {
 	return canvas.evaluate(
-		(element, at) =>
+		(element, [at, centre]) =>
 			element instanceof HTMLCanvasElement
-				? Math.round(element.width / 2 + (at - 150) * 70 * (element.width / element.clientWidth))
+				? Math.round(element.width / 2 + (at - centre) * 70 * (element.width / element.clientWidth))
 				: 0,
-		seconds,
+		[seconds, value] as const,
 	);
 }
 
@@ -348,6 +348,59 @@ test('a theme on the root sets the tint, the surface it shades toward and a mark
 	await setRootTheme(page, 'cue');
 	await expect(async () => {
 		expectPixel(await pixelAt(canvas, cue), red);
+	}).toPass();
+});
+
+test('a next wave tints from its own bands in the adjacent palette, faded by the adjacent opacity, and is two-tone without it', async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
+
+	await fillWaveform(waveform);
+	await waveform.evaluate(
+		(host: HTMLElementTagNameMap['sonic-waveform'], [bass, highs]) => {
+			const levels = new Uint8Array(600 * 2);
+
+			for (let bandFrame = 0; bandFrame < 600; bandFrame += 1) levels[bandFrame * 2] = 250;
+			host.style.setProperty('--sonic-waveform-tint-hue', 'spectral');
+			host.style.setProperty('--sonic-waveform-adjacent-base', 'rgb(128 128 128)');
+			host.style.setProperty('--sonic-waveform-adjacent-tint-palette', `${bass}, ${highs}`);
+			host.nextWave = {
+				bands: { bandCount: 2, framesPerSecond: 10, levels, medians: [120, 120], minDecibels: -48 },
+				durationSeconds: 60,
+				peaks: {
+					pairsPerSecond: 10,
+					samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+				},
+			};
+			host.value = 299;
+		},
+		[bassStop, highsStop] as const,
+	);
+
+	const column = await columnAt(canvas, 300.5, 299);
+	const drawn = async (): Promise<Pixel | undefined> => {
+		const [pixel] = await canvasPixels(canvas, [column], 0.3);
+
+		return pixel;
+	};
+
+	await expect(async () => {
+		expectPixel(await drawn(), await layered(canvas, [[bassStop, 1]]));
+	}).toPass();
+
+	await waveform.evaluate((host) => {
+		host.style.setProperty('--sonic-waveform-adjacent-opacity', '0.5');
+	});
+	await expect(async () => {
+		expectPixel(await drawn(), await layered(canvas, [[bassStop, 0.5]]));
+	}).toPass();
+
+	await waveform.evaluate((host) => {
+		host.style.removeProperty('--sonic-waveform-adjacent-tint-palette');
+	});
+	await expect(async () => {
+		expectPixel(await drawn(), await layered(canvas, [['rgb(128 128 128)', 0.5]]));
 	}).toPass();
 });
 

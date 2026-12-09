@@ -1,4 +1,4 @@
-import type { AdjacentWave, SonicButton, SonicWaveform } from '@xsynaptic/sonic-ui';
+import type { AdjacentWave, SonicButton, SonicWaveform, WaveformBands } from '@xsynaptic/sonic-ui';
 
 import { frameLoop } from '#scripts/frame-loop.ts';
 import { readRegions } from '#scripts/read-regions.ts';
@@ -40,18 +40,20 @@ function play(waveform: SonicWaveform): void {
 	}).start();
 }
 
-function tint(waveform: SonicWaveform, bandCount: number): void {
-	const levels = emptyLevels(waveform.max, bandCount);
+function seededBands(
+	seconds: number,
+	bandCount: number,
+	missing: ReadonlyArray<readonly [number, number]> = [],
+): WaveformBands {
+	const levels = emptyLevels(seconds, bandCount);
 	let from = 0;
 
-	for (const [start, end] of [
-		...readRegions(waveform.dataset.bandsMissing),
-		[waveform.max, waveform.max] as const,
-	]) {
+	for (const [start, end] of [...missing, [seconds, seconds] as const]) {
 		fillLevels(levels, bandCount, [from, Math.floor(start * framesPerSecond)]);
 		from = Math.ceil(end * framesPerSecond);
 	}
-	waveform.bands = {
+
+	return {
 		bandCount,
 		framesPerSecond,
 		levels,
@@ -60,24 +62,29 @@ function tint(waveform: SonicWaveform, bandCount: number): void {
 	};
 }
 
-function adjacentWave(seed: number, label: string): AdjacentWave {
+function adjacentWave(seed: number, label: string, bandCount: number | undefined): AdjacentWave {
 	const durationSeconds = 30;
 	const samples = emptySamples(durationSeconds);
 
 	fillSamples({ samples }, seededPeaks(seed), [0, durationSeconds * pairsPerSecond]);
 
 	return {
+		...(bandCount === undefined ? {} : { bands: seededBands(durationSeconds, bandCount) }),
 		durationSeconds,
 		markers: [{ label, start: 0 }],
 		peaks: { pairsPerSecond, samples },
 	};
 }
 
-function placeAdjacent(waveform: SonicWaveform, seeds: string): void {
+function placeAdjacent(
+	waveform: SonicWaveform,
+	seeds: string,
+	bandCount: number | undefined,
+): void {
 	const [previous = 0, next = 0] = seeds.split(' ').map(Number);
 
-	waveform.previousWave = adjacentWave(previous, 'Previous track');
-	waveform.nextWave = adjacentWave(next, 'Next track');
+	waveform.previousWave = adjacentWave(previous, 'Previous track', bandCount);
+	waveform.nextWave = adjacentWave(next, 'Next track', bandCount);
 }
 
 for (const waveform of document.querySelectorAll<SonicWaveform>('sonic-waveform[data-samples]')) {
@@ -100,7 +107,18 @@ for (const waveform of document.querySelectorAll<SonicWaveform>('sonic-waveform[
 		? { pairsPerSecond, rms, ...(range ? { rmsRange: range } : {}), samples }
 		: { pairsPerSecond, samples };
 	waveform.pending = pending;
-	if (waveform.dataset.bands !== undefined) tint(waveform, Number(waveform.dataset.bands));
-	if (waveform.dataset.adjacent !== undefined) placeAdjacent(waveform, waveform.dataset.adjacent);
+	const bandCount =
+		waveform.dataset.bands === undefined ? undefined : Number(waveform.dataset.bands);
+
+	if (bandCount !== undefined) {
+		waveform.bands = seededBands(
+			waveform.max,
+			bandCount,
+			readRegions(waveform.dataset.bandsMissing),
+		);
+	}
+	if (waveform.dataset.adjacent !== undefined) {
+		placeAdjacent(waveform, waveform.dataset.adjacent, bandCount);
+	}
 	if (waveform.playing) play(waveform);
 }

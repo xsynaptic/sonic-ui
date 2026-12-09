@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.39.0
+
+### Minor Changes
+
+- Adjacent waves take `bands` and tint with `--sonic-waveform-adjacent-tint-palette`.
+
 ## 0.38.0
 
 ### Minor Changes

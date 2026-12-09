@@ -26,6 +26,12 @@ export interface AdjacentDrawn {
 	offset: number;
 	peaks: undefined | WaveformPeaks;
 	span: [number, number];
+	tint: undefined | WaveformTint;
+}
+
+interface ZoneColours {
+	base: string;
+	peaks: string;
 }
 
 interface Drawn {
@@ -155,11 +161,12 @@ function repeatedPixels(
 
 function drawStrip(
 	context: CanvasRenderingContext2D,
-	scene: Scene,
+	scene: Scene & { originX: number },
 	[strip, placed, pixels]: [CanvasRenderingContext2D, TintStrip, Uint8ClampedArray<ArrayBuffer>],
 ): void {
 	const { canvas } = strip;
-	const { count, groupWidth, x } = placed;
+	const { count, groupWidth } = placed;
+	const x = placed.x + scene.originX;
 	const hardness = scene.numbers.tintHardness;
 	const repeat = stripRepeat(hardness, groupWidth);
 	const width = count * repeat;
@@ -174,18 +181,19 @@ function drawStrip(
 // Painting each zone over the last is cheaper on the GPU than cutting out the peaks zone with an even-odd ring
 function paintZones(
 	context: CanvasRenderingContext2D,
-	scene: Scene,
-	[tint, { body, shiftPx, wave }]: [undefined | WaveformTint, PlacedEnvelope],
+	scene: Scene & { originX: number },
+	[tint, { body, shiftPx, wave }, zones]: [undefined | WaveformTint, PlacedEnvelope, ZoneColours],
 ): void {
 	const placed = tint?.stripFor(scene);
+	const shift = scene.originX + shiftPx;
 
-	context.setTransform(1, 0, 0, 1, shiftPx, 0);
-	context.fillStyle = body ? scene.colours.peaks : scene.colours.base;
+	context.setTransform(1, 0, 0, 1, shift, 0);
+	context.fillStyle = body ? zones.peaks : zones.base;
 	context.fill(wave);
 	// The flat envelope is the mask: from here only the pixels it covers take colour
 	context.globalCompositeOperation = 'source-atop';
 	if (body && !placed) {
-		context.fillStyle = scene.colours.base;
+		context.fillStyle = zones.base;
 		context.fill(body);
 	}
 	context.resetTransform();
@@ -197,7 +205,7 @@ function paintZones(
 
 	drawStrip(context, scene, [tint.canvas, placed, placed.peaks]);
 	context.save();
-	context.setTransform(1, 0, 0, 1, shiftPx, 0);
+	context.setTransform(1, 0, 0, 1, shift, 0);
 	context.clip(body);
 	context.resetTransform();
 	drawStrip(context, scene, [tint.canvas, placed, placed.base]);
@@ -235,7 +243,7 @@ function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn
 	);
 	if (!shape) return;
 
-	paintZones(context, scene, [drawn.tint, shape]);
+	paintZones(context, { ...scene, originX: 0 }, [drawn.tint, shape, scene.colours]);
 	if (scene.numbers.edgeShade > 0) paintEdgeShade(context, scene);
 	context.globalAlpha = 1;
 }
@@ -259,13 +267,15 @@ function paintAdjacent(
 	const [from, to] = [inView(adjacent.span[0]), inView(adjacent.span[1])];
 	if (to <= from) return;
 
+	const view = {
+		...scene,
+		originX: from,
+		startSeconds: scene.startSeconds - adjacent.offset + from / scene.pixelsPerSecond,
+		width: to - from,
+	};
 	const shape = adjacent.envelopes.place(
 		adjacent.peaks,
-		envelopeRequest(
-			scene,
-			scene.startSeconds - adjacent.offset + from / scene.pixelsPerSecond,
-			to - from,
-		),
+		envelopeRequest(scene, view.startSeconds, view.width),
 	);
 	if (!shape) return;
 
@@ -273,15 +283,7 @@ function paintAdjacent(
 
 	context.save();
 	clipTo(context, scene, [from, to]);
-	context.translate(from + shape.shiftPx, 0);
-	context.fillStyle = shape.body ? adjacentPeaks : adjacentBase;
-	context.fill(shape.wave);
-	if (shape.body) {
-		context.globalCompositeOperation = 'source-atop';
-		context.fillStyle = adjacentBase;
-		context.fill(shape.body);
-	}
-	context.resetTransform();
+	paintZones(context, view, [adjacent.tint, shape, { base: adjacentBase, peaks: adjacentPeaks }]);
 	context.globalCompositeOperation = 'destination-in';
 	context.globalAlpha = scene.numbers.adjacentOpacity;
 	context.fillRect(from, 0, to - from, scene.height);

@@ -12,7 +12,7 @@ import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
 import type { EnvelopeCache } from '#lib/waveform-envelope.ts';
 import type { AdjacentDrawn } from '#lib/waveform-scene.ts';
-import type { WaveformTint } from '#lib/waveform-tint.ts';
+import type { WaveformTint, ZoomRange } from '#lib/waveform-tint.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
 
 import { SonicWaveElement } from '#elements/wave-element.ts';
@@ -57,10 +57,13 @@ type Numeric = keyof typeof numbers;
 
 type Time = keyof typeof waveformTimes;
 
+type ColourList = keyof typeof colourLists;
+
 export type LabelRender = (marker: WaveMarker, element: HTMLElement) => void;
 
 /** Every time is the adjacent wave's own, from 0 */
 export interface AdjacentWave {
+	bands?: WaveformBands;
 	durationSeconds: Seconds;
 	markers?: ReadonlyArray<WaveMarker>;
 	peaks?: WaveformPeaks;
@@ -77,10 +80,11 @@ interface AdjacentSide {
 	envelopes: EnvelopeCache;
 	markers: Array<WaveMarker>;
 	pending: PendingList;
+	tinter: ReturnType<WaveTint['waveform']> | undefined;
 	wave: AdjacentWave | undefined;
 }
 
-interface PlacedAdjacent extends AdjacentDrawn {
+interface PlacedAdjacent extends Omit<AdjacentDrawn, 'tint'> {
 	side: AdjacentSide;
 }
 
@@ -112,6 +116,11 @@ const kindSlots = [
 	'kind7',
 	'kind8',
 ] as const satisfies ReadonlyArray<Colour>;
+
+const colourLists = {
+	adjacentTintPalette: '--_sonic-waveform-adjacent-tint-palette',
+	tintPalette: '--_sonic-waveform-tint-palette',
+} as const;
 
 const keywords = {
 	tintDynamics: '--_sonic-waveform-tint-dynamics',
@@ -167,7 +176,7 @@ function placeLine(line: HTMLElement, at: number | undefined): void {
 	}
 }
 
-export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Time> {
+export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Time, ColourList> {
 	static override readonly observedAttributes = [
 		...SonicWaveElement.observedAttributes,
 		'pending-delay',
@@ -343,6 +352,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		HTMLCanvasElement,
 	);
 
+	protected readonly colourLists = colourLists;
+
 	protected readonly colours = colours;
 
 	protected readonly keywords = keywords;
@@ -350,8 +361,6 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	protected readonly lengths = lengths;
 
 	protected readonly numbers = numbers;
-
-	protected readonly paletteProperty = '--_sonic-waveform-tint-palette';
 
 	protected override readonly sheet = 'waveform.css';
 
@@ -514,7 +523,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			isDirty,
 			isRebuilt,
 			size,
-		}: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
+		}: SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
 	): void {
 		const held = this.#held();
 		const isPaged = computed.isReducedMotion && this.reducedMotion === 'page';
@@ -588,8 +597,28 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			envelopes: createEnvelopeCache(),
 			markers: [],
 			pending: createPendingList(),
+			tinter: undefined,
 			wave: undefined,
 		};
+	}
+
+	#adjacentTint(
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
+		side: AdjacentSide,
+	): undefined | WaveformTint {
+		const { wave } = side;
+		if (!wave) return undefined;
+
+		side.tinter = side.tinter ?? installedWaveTint()?.waveform(this.localName);
+
+		return side.tinter?.({
+			bands: wave.bands,
+			bandsWrite: wave,
+			computed,
+			palette: computed.colourLists.adjacentTintPalette,
+			peaks: wave.peaks,
+			range: this.#zoomRange(),
+		});
 	}
 
 	#askPeaks(
@@ -684,7 +713,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			isDirty,
 			isRebuilt,
 		}: Pick<
-			SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
+			SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
 			'computed' | 'isDirty' | 'isRebuilt'
 		>,
 		[timeline, adjacent, range]: [
@@ -705,7 +734,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 				times: computed.times,
 			},
 			{
-				adjacent,
+				adjacent: adjacent.map((placed) => ({
+					...placed,
+					tint: this.#adjacentTint(computed, placed.side),
+				})),
 				envelopes: this.#envelopes,
 				kindColours: this.#kindColours,
 				markers: this.markerList(),
@@ -810,7 +842,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#tint(
-		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword>,
+		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword, ColourList>,
 	): undefined | WaveformTint {
 		this.#tinter = this.#tinter ?? installedWaveTint()?.waveform(this.localName);
 		if (!this.#tinter) {
@@ -823,8 +855,9 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			bands: this.#bands,
 			bandsWrite: this.#bandsWrite,
 			computed,
+			palette: computed.colourLists.tintPalette,
 			peaks: this.#peaks,
-			range: { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom },
+			range: this.#zoomRange(),
 		});
 	}
 
@@ -844,6 +877,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 				`var(--_sonic-waveform-kind-override, var(--sonic-marker-${kind}, var(--_sonic-waveform-marker)))`,
 			);
 		}
+	}
+
+	#zoomRange(): ZoomRange {
+		return { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom };
 	}
 
 	#zoomTo(target: number): void {
