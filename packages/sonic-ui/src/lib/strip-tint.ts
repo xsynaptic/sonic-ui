@@ -2,7 +2,7 @@ import type { LevelTable } from '#lib/band-levels.ts';
 import type { Oklch } from '#lib/oklch.ts';
 import type { TintCell, TintHue, TintPalette } from '#lib/wave-tint.ts';
 
-import { centroidOf, highOverLow } from '#lib/band-levels.ts';
+import { centroidOf, hasBalanceBands, highOverLow } from '#lib/band-levels.ts';
 import { balanceOf, energyReading, isLevelRange, zoneColours } from '#lib/wave-tint.ts';
 
 export interface StripTintSources {
@@ -11,20 +11,20 @@ export interface StripTintSources {
 	peaksRange: readonly [number, number] | undefined;
 }
 
+export interface StripTintReady {
+	cell: TintCell;
+	isReady: true;
+	sources: StripTintSources;
+}
+
 export type StripTintReadiness =
-	| { cell: TintCell; isReady: true }
-	| { isReady: false; missing: 'bands.medians' | 'peaksRange' | undefined };
+	StripTintReady | { isReady: false; missing: 'bands.medians' | 'peaksRange' | undefined };
 
 // A bar averages several seconds of audio, so onsets mean nothing on the strip
-function stripCell(cell: TintCell | undefined): TintCell | undefined {
-	if (!cell) return undefined;
+function stripCell(cell: TintCell): TintCell | undefined {
 	if (cell.hue) return cell.dynamics === 'energy' ? cell : { hue: cell.hue };
 
 	return cell.dynamics === 'energy' ? cell : undefined;
-}
-
-function hasBalanceBands(bands: LevelTable | undefined): bands is LevelTable {
-	return bands !== undefined && bands.bandCount >= 2 && bands.levels.length >= bands.bandCount;
 }
 
 function hasPeaks(peaks: ArrayLike<number> | undefined): peaks is ArrayLike<number> {
@@ -42,7 +42,7 @@ function missingReference(
 }
 
 export function stripTintReadiness(
-	requested: TintCell | undefined,
+	requested: TintCell,
 	sources: StripTintSources,
 ): StripTintReadiness {
 	const cell = stripCell(requested);
@@ -55,7 +55,7 @@ export function stripTintReadiness(
 		(cell.hue !== undefined && !hasBalanceBands(sources.bands)) ||
 		(cell.dynamics !== undefined && !hasPeaks(sources.peaks));
 
-	return isMissingData ? { isReady: false, missing: undefined } : { cell, isReady: true };
+	return isMissingData ? { isReady: false, missing: undefined } : { cell, isReady: true, sources };
 }
 
 // The same slices `resamplePeaks` draws a bar from, so a bar's colour sits on its own bar
@@ -95,8 +95,7 @@ function meanPeak(peaks: ArrayLike<number>, [from, to]: [number, number]): numbe
 
 /** One colour per bar, with `bands` and `peaks` each covering the whole track and stretched to fit the bars */
 export function stripTints(
-	cell: TintCell,
-	sources: StripTintSources,
+	{ cell, sources }: StripTintReady,
 	[palette, sensitivity, count]: [TintPalette, number, number],
 ): Array<Oklch> {
 	const { bands, peaks, peaksRange } = sources;

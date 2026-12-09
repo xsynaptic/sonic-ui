@@ -1,10 +1,9 @@
 import type { View } from '#lib/frame-timeline.ts';
-import type { TintSettings, TintSources, TintStrip } from '#lib/waveform-bands.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
+import type { TintStrip, WaveformTint } from '#lib/waveform-tint.ts';
 
 import { isKind } from '#lib/marker-band.ts';
 import { clamp } from '#lib/math.ts';
-import { tintStrip } from '#lib/waveform-bands.ts';
 import { waveformBuckets } from '#lib/waveform-buckets.ts';
 
 type Colour = keyof typeof waveformColours;
@@ -17,12 +16,6 @@ interface Scene extends View {
 	colours: Record<Colour, string>;
 	numbers: Record<Numeric, number>;
 	times: Record<Time, ReadonlyArray<number>>;
-}
-
-export interface WaveformTint {
-	settings: TintSettings;
-	sources: TintSources;
-	strip: CanvasRenderingContext2D;
 }
 
 interface Envelope {
@@ -190,7 +183,7 @@ function paintZones(
 	scene: Scene,
 	[tint, { body, wave }]: [undefined | WaveformTint, Envelope],
 ): void {
-	const placed = tint && tintStrip(tint.sources, tint.settings, scene);
+	const placed = tint?.stripFor(scene);
 
 	context.fillStyle = body ? scene.colours.peaks : scene.colours.base;
 	context.fill(wave);
@@ -204,14 +197,14 @@ function paintZones(
 		return;
 	}
 	if (!body) {
-		drawStrip(context, scene, [tint.strip, placed, placed.base]);
+		drawStrip(context, scene, [tint.canvas, placed, placed.base]);
 		return;
 	}
 
-	drawStrip(context, scene, [tint.strip, placed, placed.peaks]);
+	drawStrip(context, scene, [tint.canvas, placed, placed.peaks]);
 	context.save();
 	context.clip(body);
-	drawStrip(context, scene, [tint.strip, placed, placed.base]);
+	drawStrip(context, scene, [tint.canvas, placed, placed.base]);
 	context.restore();
 }
 

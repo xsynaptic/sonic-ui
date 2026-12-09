@@ -1,5 +1,5 @@
 import type { ValueNotation } from '#elements/value-element.ts';
-import type { Surface, SurfaceFrame } from '#lib/canvas-surface.ts';
+import type { Surface, SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { Rgb } from '#lib/oklch.ts';
@@ -35,7 +35,13 @@ export interface WaveMarker {
 
 export type TintKeyword = 'tintDynamics' | 'tintHue';
 
-export type ReadPalette = Pick<TintPalette, 'stops' | 'surfaceLightness'>;
+type ReadPalette = Pick<TintPalette, 'stops' | 'surfaceLightness'>;
+
+interface ReadyTint<Ready> {
+	canvas: CanvasRenderingContext2D;
+	palette: ReadPalette;
+	ready: Ready;
+}
 
 // Painting a pixel is the only reliable way to turn any CSS colour syntax into channels
 export function paintedChannels(
@@ -239,15 +245,43 @@ export abstract class SonicWaveElement<
 		this.renderMarkers();
 	}
 
-	/** Returns no canvas until the tint has its data, and warns once for each data object whose reference is missing */
-	protected readyTintCanvas<Missing extends string>(
-		readiness: { isReady: false; missing: Missing | undefined } | { isReady: true },
+	/** Returns nothing until the tint has its data, and warns once for each data object whose reference is missing */
+	protected readyTint<Ready extends { isReady: true }, Missing extends string>(
+		computed: SurfaceComputed<'unlitSolid', never, 'tintOff', never, TintKeyword>,
+		readinessOf: (cell: TintCell) => Ready | { isReady: false; missing: Missing | undefined },
 		sourceOf: Record<Missing, object | undefined>,
-	): CanvasRenderingContext2D | undefined {
-		if (readiness.isReady) return this.tintCanvas();
-		if (readiness.missing) this.#warnTint(readiness.missing, sourceOf[readiness.missing]);
+	): ReadyTint<Ready> | undefined {
+		if (computed.numbers.tintOff > 0) return undefined;
 
-		return undefined;
+		const { keywords } = computed;
+		const cell = tintCellOf(
+			parseTintHue(keywords.tintHue),
+			parseTintDynamics(keywords.tintDynamics),
+		);
+		if (!cell) return undefined;
+
+		const readiness = readinessOf(cell);
+		if (!readiness.isReady) {
+			if (readiness.missing) this.#warnTint(readiness.missing, sourceOf[readiness.missing]);
+
+			return undefined;
+		}
+
+		if (!this.#tintCanvas) {
+			this.#tintCanvas =
+				document.createElement('canvas').getContext('2d', { willReadFrequently: true }) ??
+				undefined;
+		}
+		if (!this.#tintCanvas) return undefined;
+
+		return {
+			canvas: this.#tintCanvas,
+			palette: this.#tintPalette(this.#tintCanvas, [
+				computed.colourList,
+				computed.colours.unlitSolid,
+			]),
+			ready: readiness,
+		};
 	}
 
 	protected renderEmpty(): void {
@@ -272,25 +306,7 @@ export abstract class SonicWaveElement<
 		return this.#surface;
 	}
 
-	protected tintCanvas(): CanvasRenderingContext2D | undefined {
-		if (!this.#tintCanvas) {
-			this.#tintCanvas =
-				document.createElement('canvas').getContext('2d', { willReadFrequently: true }) ??
-				undefined;
-		}
-
-		return this.#tintCanvas;
-	}
-
-	protected tintCell({
-		keywords,
-	}: {
-		keywords: Record<TintKeyword, string>;
-	}): TintCell | undefined {
-		return tintCellOf(parseTintHue(keywords.tintHue), parseTintDynamics(keywords.tintDynamics));
-	}
-
-	protected tintPalette(
+	#tintPalette(
 		strip: CanvasRenderingContext2D,
 		[stops, unlitSolid]: [ReadonlyArray<string>, string],
 	): ReadPalette {

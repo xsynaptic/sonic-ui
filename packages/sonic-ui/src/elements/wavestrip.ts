@@ -5,10 +5,8 @@ import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { Oklch } from '#lib/oklch.ts';
 import type { StripRegions } from '#lib/strip-scene.ts';
-import type { StripTintSources } from '#lib/strip-tint.ts';
 import type { TimeRegions } from '#lib/time-regions.ts';
 import type { Seconds } from '#lib/units.ts';
-import type { TintCell } from '#lib/wave-tint.ts';
 
 import { RegionLayer } from '#elements/region-layer.ts';
 import { SonicValueEvent } from '#elements/value-event.ts';
@@ -598,8 +596,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		isRebuilt,
 		size,
 	}: SurfaceFrame<Colour, Length, Numeric, never, TintKeyword>): StripTint | undefined {
-		const ready = this.#tintReady(computed);
-		if (!ready) return undefined;
+		const tint = this.#tintReady(computed);
+		if (!tint) return undefined;
 
 		const { numbers: read } = computed;
 		const { count, pitch } = barLayout(size, computed.lengths);
@@ -611,46 +609,31 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric> {
 		].join('|');
 		if (!isDirty && !isRebuilt && this.#tint && key === this.#tintKey) return this.#tint;
 
-		const tints = stripTints(ready.cell, ready.sources, [
-			{ peaksDepth: 0, steps: read.tintSteps, stops: ready.stops, surfaceLightness: 0 },
+		const tints = stripTints(tint.ready, [
+			{ peaksDepth: 0, steps: read.tintSteps, stops: tint.palette.stops, surfaceLightness: 0 },
 			read.tintSensitivity,
 			count,
 		]);
 		const images: StripTint['images'] = {};
 
 		for (const kind of stateKinds) {
-			const state = this.#stateColour(ready.strip, [kind, computed.colours]);
+			const state = this.#stateColour(tint.canvas, [kind, computed.colours]);
 			const image = stateImage(state, tints, read[amountOf[kind]]);
 
 			if (image) images[kind] = image;
 		}
 		this.#tintKey = key;
-		this.#tint = { count, images, pitch, strip: ready.strip };
+		this.#tint = { count, images, pitch, strip: tint.canvas };
 
 		return this.#tint;
 	}
 
-	#tintReady(computed: SurfaceComputed<Colour, Length, Numeric, never, TintKeyword>):
-		| undefined
-		| {
-				cell: TintCell;
-				sources: StripTintSources;
-				stops: ReadonlyArray<Oklch>;
-				strip: CanvasRenderingContext2D;
-		  } {
-		if (computed.numbers.tintOff > 0) return undefined;
-
+	#tintReady(computed: SurfaceComputed<Colour, Length, Numeric, never, TintKeyword>) {
 		const sources = { bands: this.#bandTable, peaks: this.#peaks, peaksRange: this.#peaksRange };
-		const readiness = stripTintReadiness(this.tintCell(computed), sources);
-		const strip = this.readyTintCanvas(readiness, {
+
+		return this.readyTint(computed, (cell) => stripTintReadiness(cell, sources), {
 			'bands.medians': this.#bands,
 			peaksRange: this.#peaks,
 		});
-		if (!strip || !readiness.isReady) return undefined;
-
-		const { colours: read } = computed;
-		const { stops } = this.tintPalette(strip, [computed.colourList, read.unlitSolid]);
-
-		return { cell: readiness.cell, sources, stops, strip };
 	}
 }

@@ -1,5 +1,6 @@
 import type { ValueAxis } from '#elements/value-gestures.ts';
-import type { ReadPalette, TintKeyword, WaveMarker } from '#elements/wave-element.ts';
+import type { TintKeyword, WaveMarker } from '#elements/wave-element.ts';
+import type { WaveformBands } from '#lib/band-levels.ts';
 import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
@@ -7,13 +8,13 @@ import type { RiderLabel } from '#lib/marker-rider.ts';
 import type { PeaksRequest } from '#lib/peaks-request.ts';
 import type { PendingList, TimeRegions } from '#lib/time-regions.ts';
 import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
-import type { TintCell, TintTable } from '#lib/wave-tint.ts';
-import type { WaveformBands } from '#lib/waveform-bands.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
-import type { AdjacentDrawn, WaveformTint } from '#lib/waveform-scene.ts';
+import type { AdjacentDrawn } from '#lib/waveform-scene.ts';
+import type { WaveformTint } from '#lib/waveform-tint.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
 
 import { SonicWaveElement } from '#elements/wave-element.ts';
+import { bandTable } from '#lib/band-levels.ts';
 import { frameTimeline, overlap } from '#lib/frame-timeline.ts';
 import { queueLayout } from '#lib/layout-batch.ts';
 import { isKind, writeKind } from '#lib/marker-band.ts';
@@ -23,14 +24,13 @@ import { createPeaksRequest } from '#lib/peaks-request.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { createPendingList } from '#lib/time-regions.ts';
 import { createTrackingClock } from '#lib/tracking-clock.ts';
-import { tintTable } from '#lib/wave-tint.ts';
-import { bandTable, onsetEdgeAt, smoothingAt, tintReadiness } from '#lib/waveform-bands.ts';
 import {
 	paintWaveform,
 	waveformColours,
 	waveformNumbers,
 	waveformTimes,
 } from '#lib/waveform-scene.ts';
+import { createWaveformTinter, tintReadiness } from '#lib/waveform-tint.ts';
 import { bindZoom, bindZoomKeys } from '#lib/zoom-gesture.ts';
 
 export type { PeaksRequest } from '#lib/peaks-request.ts';
@@ -396,9 +396,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		colourProperty: '--_sonic-waveform-marker',
 	});
 
-	#table: TintTable | undefined;
-
-	#tableKey = '';
+	readonly #tinter = createWaveformTinter();
 
 	#zoomGesture: undefined | ZoomGesture;
 
@@ -773,57 +771,25 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	#tint(
 		computed: SurfaceComputed<Colour, Length, Numeric, Time, TintKeyword>,
 	): undefined | WaveformTint {
-		const { colours: read, numbers, times } = computed;
-		const asked = this.tintCell(computed);
-		if (!asked || numbers.tintOff > 0) return undefined;
-
 		const sources = { bands: this.#bandTable, peaks: this.#peaks };
-		const readiness = tintReadiness(asked, sources);
-		const strip = this.readyTintCanvas(readiness, {
+		const tint = this.readyTint(computed, (cell) => tintReadiness(cell, sources), {
 			'bands.medians': this.#bands,
 			'peaks.rmsRange': this.#peaks,
 		});
-		if (!strip || !readiness.isReady) return undefined;
+		if (!tint) return undefined;
 
-		const { cell } = readiness;
+		const { numbers, times } = computed;
 
-		const palette = this.tintPalette(strip, [computed.colourList, read.unlitSolid]);
-		const table = this.#tintTable(cell, [numbers, palette]);
-		if (!table) return undefined;
-
-		const range = { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom };
-
-		return {
-			settings: {
-				cell,
-				onsetEdge: onsetEdgeAt(numbers.tintOnsetEdge, times.tintSmoothing, range),
-				sensitivity: numbers.tintSensitivity,
-				smoothingSeconds: smoothingAt(times.tintSmoothing, range),
-				table,
-			},
-			sources,
-			strip,
-		};
-	}
-
-	#tintTable(
-		cell: TintCell,
-		[numbers, palette]: [Record<Numeric, number>, ReadPalette],
-	): TintTable | undefined {
-		if (palette.stops.length === 0) return undefined;
-
-		const key = JSON.stringify([cell, numbers.tintSteps, numbers.peaksDepth, palette]);
-
-		if (!this.#table || key !== this.#tableKey) {
-			this.#tableKey = key;
-			this.#table = tintTable(cell, {
-				...palette,
-				peaksDepth: numbers.peaksDepth,
-				steps: numbers.tintSteps,
-			});
-		}
-
-		return this.#table;
+		return this.#tinter.prepare(tint.ready, {
+			canvas: tint.canvas,
+			palette: tint.palette,
+			peaksDepth: numbers.peaksDepth,
+			range: { max: this.zoomMax, min: this.zoomMin, zoom: this.zoom },
+			tintOnsetEdge: numbers.tintOnsetEdge,
+			tintSensitivity: numbers.tintSensitivity,
+			tintSmoothing: times.tintSmoothing,
+			tintSteps: numbers.tintSteps,
+		});
 	}
 
 	#writeKindSlots(): void {

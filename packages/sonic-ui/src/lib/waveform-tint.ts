@@ -1,23 +1,14 @@
-import type { BandLevels, LevelTable } from '#lib/band-levels.ts';
+import type { BandTable } from '#lib/band-levels.ts';
 import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
-import type { TintCell, TintTable } from '#lib/wave-tint.ts';
+import type { TintCell, TintPalette, TintTable } from '#lib/wave-tint.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
 
-import { centroidOf, highOverLow, levelTable } from '#lib/band-levels.ts';
+import { centroidOf, hasBalanceBands, highOverLow } from '#lib/band-levels.ts';
 import { clampProportion } from '#lib/math.ts';
-import { balanceOf, energyReading, isLevelRange, onsetAt } from '#lib/wave-tint.ts';
+import { balanceOf, energyReading, isLevelRange, onsetAt, tintTable } from '#lib/wave-tint.ts';
 import { foldRms, pairsIn, peaksFullScale } from '#lib/waveform-buckets.ts';
 
-export interface WaveformBands extends BandLevels {
-	framesPerSecond: number;
-}
-
-export interface BandTable extends LevelTable {
-	framesPerSecond: number;
-}
-
-export interface TintSettings {
-	cell: TintCell;
+interface TintSettings {
 	/** The onset, from 0 to 1, at which the hue's window stops; 0 lets it run across every hit */
 	onsetEdge: number;
 	/** How many decibels either side of the median reach an end of the palette */
@@ -51,10 +42,36 @@ export interface TintStrip {
 	x: number;
 }
 
+export interface WaveformTint {
+	canvas: CanvasRenderingContext2D;
+	stripFor: (view: TintView) => TintStrip | undefined;
+}
+
+export interface WaveformTintInputs {
+	canvas: CanvasRenderingContext2D;
+	palette: Pick<TintPalette, 'stops' | 'surfaceLightness'>;
+	peaksDepth: number;
+	range: ZoomRange;
+	tintOnsetEdge: number;
+	tintSensitivity: number;
+	tintSmoothing: ReadonlyArray<Milliseconds>;
+	tintSteps: number;
+}
+
+export interface WaveformTinter {
+	prepare: (ready: TintReady, inputs: WaveformTintInputs) => undefined | WaveformTint;
+}
+
+export interface TintReady {
+	cell: TintCell;
+	grid: TintGrid;
+	isReady: true;
+	sources: TintSources;
+}
+
 /** `missing` names a reference only when the data it belongs to is present */
 export type TintReadiness =
-	| { cell: TintCell; grid: TintGrid; isReady: true }
-	| { isReady: false; missing: 'bands.medians' | 'peaks.rmsRange' | undefined };
+	TintReady | { isReady: false; missing: 'bands.medians' | 'peaks.rmsRange' | undefined };
 
 interface TintGrid {
 	unitCount: number;
@@ -95,19 +112,8 @@ export function onsetEdgeAt(
 	return edge + (1 - zoomProgress(range)) * (fadedOnsetEdge - edge);
 }
 
-export function bandTable(bands: undefined | WaveformBands): BandTable | undefined {
-	const table = levelTable(bands);
-	if (!table || !bands || !(bands.framesPerSecond > 0)) return undefined;
-
-	return { ...table, framesPerSecond: bands.framesPerSecond };
-}
-
 function framesIn(table: BandTable): number {
 	return Math.floor(table.levels.length / table.bandCount);
-}
-
-function hasBalanceBands(bands: LevelTable | undefined): bands is LevelTable {
-	return bands !== undefined && bands.bandCount >= 2;
 }
 
 function missingReference(
@@ -153,7 +159,7 @@ export function tintReadiness(asked: TintCell, sources: TintSources): TintReadin
 
 	const grid = gridOf(cell, sources);
 
-	return grid ? { cell, grid, isReady: true } : { isReady: false, missing: undefined };
+	return grid ? { cell, grid, isReady: true, sources } : { isReady: false, missing: undefined };
 }
 
 type FrameSpan = [from: number, to: number];
@@ -389,18 +395,14 @@ function dynamicsReader(
 }
 
 // Keyed to absolute frames, as buckets are to pairs; keyed to the window, the colours shimmer as it scrolls
-export function tintStrip(
-	sources: TintSources,
+function tintStrip(
+	{ cell, grid, sources }: TintReady,
 	settings: TintSettings,
 	view: TintView,
 ): TintStrip | undefined {
 	const { table } = settings;
 	if (view.pixelsPerSecond <= 0) return undefined;
 
-	const readiness = tintReadiness(settings.cell, sources);
-	if (!readiness.isReady) return undefined;
-
-	const { cell, grid } = readiness;
 	const span = spanOf(grid, view);
 	const count = span.last - span.first;
 	if (count < 1) return undefined;
@@ -426,4 +428,57 @@ export function tintStrip(
 	}
 
 	return { base, count, groupWidth: span.groupWidth, peaks: peaksPixels, x: span.x };
+}
+
+interface CachedTable {
+	dynamics: TintCell['dynamics'];
+	hue: TintCell['hue'];
+	palette: WaveformTintInputs['palette'];
+	peaksDepth: number;
+	steps: number;
+	table: TintTable;
+}
+
+function isCachedFor(
+	cached: CachedTable | undefined,
+	[cell, inputs]: [TintCell, WaveformTintInputs],
+): cached is CachedTable {
+	return (
+		cached?.palette === inputs.palette &&
+		cached.hue === cell.hue &&
+		cached.dynamics === cell.dynamics &&
+		cached.steps === inputs.tintSteps &&
+		cached.peaksDepth === inputs.peaksDepth
+	);
+}
+
+export function createWaveformTinter(): WaveformTinter {
+	let cached: CachedTable | undefined;
+
+	const tableFor = (cell: TintCell, inputs: WaveformTintInputs): TintTable => {
+		if (isCachedFor(cached, [cell, inputs])) return cached.table;
+
+		const { palette, peaksDepth, tintSteps: steps } = inputs;
+		const table = tintTable(cell, { ...palette, peaksDepth, steps });
+
+		cached = { dynamics: cell.dynamics, hue: cell.hue, palette, peaksDepth, steps, table };
+
+		return table;
+	};
+
+	return {
+		prepare: (ready, inputs) => {
+			if (inputs.palette.stops.length === 0) return;
+
+			const { range, tintSmoothing } = inputs;
+			const settings: TintSettings = {
+				onsetEdge: onsetEdgeAt(inputs.tintOnsetEdge, tintSmoothing, range),
+				sensitivity: inputs.tintSensitivity,
+				smoothingSeconds: smoothingAt(tintSmoothing, range),
+				table: tableFor(ready.cell, inputs),
+			};
+
+			return { canvas: inputs.canvas, stripFor: (view) => tintStrip(ready, settings, view) };
+		},
+	};
 }

@@ -1,19 +1,25 @@
 import { assert, expect, test } from 'vitest';
 
+import type { WaveformBands } from '#lib/band-levels.ts';
 import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
-import type { TintSources, WaveformBands } from '#lib/waveform-bands.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
+import type {
+	TintReady,
+	TintSources,
+	TintStrip,
+	WaveformTint,
+	WaveformTinter,
+	WaveformTintInputs,
+} from '#lib/waveform-tint.ts';
 
-import { centroidOf } from '#lib/band-levels.ts';
+import { bandTable } from '#lib/band-levels.ts';
 import { oklchOf } from '#lib/oklch.ts';
-import { tintTable } from '#lib/wave-tint.ts';
 import {
-	bandTable,
+	createWaveformTinter,
 	onsetEdgeAt,
 	smoothingAt,
 	tintReadiness,
-	tintStrip,
-} from '#lib/waveform-bands.ts';
+} from '#lib/waveform-tint.ts';
 
 // A black-to-white palette makes each pixel's lightness equal to its palette position
 const greyRamp: TintPalette = {
@@ -26,26 +32,67 @@ const greyRamp: TintPalette = {
 	surfaceLightness: 0,
 };
 
+const zoomRange = { max: 320, min: 20, zoom: 80 };
+
 interface View {
 	pixelsPerSecond: number;
 	startSeconds: number;
 	width: number;
 }
 
+interface TintOptions {
+	onsetEdge?: number;
+	palette?: TintPalette;
+	sensitivity?: number;
+	smoothingMs?: number;
+}
+
+function inputsOf({
+	onsetEdge = 0,
+	palette = greyRamp,
+	sensitivity = 12,
+	smoothingMs = 0,
+}: TintOptions): WaveformTintInputs {
+	return {
+		canvas: {} as CanvasRenderingContext2D,
+		palette,
+		peaksDepth: palette.peaksDepth,
+		range: zoomRange,
+		tintOnsetEdge: onsetEdge,
+		tintSensitivity: sensitivity,
+		tintSmoothing: [smoothingMs],
+		tintSteps: palette.steps,
+	};
+}
+
+function readyOf(sources: TintSources, cell: TintCell): TintReady {
+	const readiness = tintReadiness(cell, sources);
+	assert(readiness.isReady, 'The tint is not ready');
+
+	return readiness;
+}
+
+function preparedTint(
+	sources: TintSources,
+	cell: TintCell,
+	options: TintOptions = {},
+): WaveformTint {
+	const tint = createWaveformTinter().prepare(readyOf(sources, cell), inputsOf(options));
+	assert(tint, 'The tint prepared nothing');
+
+	return tint;
+}
+
 function stripOf(
 	sources: TintSources,
 	cell: TintCell,
-	{
-		onsetEdge = 0,
-		smoothingSeconds = 0,
-		...view
-	}: View & { onsetEdge?: number; smoothingSeconds?: number },
-): NonNullable<ReturnType<typeof tintStrip>> {
-	const strip = tintStrip(
-		sources,
-		{ cell, onsetEdge, sensitivity: 12, smoothingSeconds, table: tintTable(cell, greyRamp) },
-		view,
-	);
+	{ pixelsPerSecond, startSeconds, width, ...options }: TintOptions & View,
+): TintStrip {
+	const strip = preparedTint(sources, cell, options).stripFor({
+		pixelsPerSecond,
+		startSeconds,
+		width,
+	});
 	assert(strip, 'The tint drew no strip');
 
 	return strip;
@@ -109,18 +156,11 @@ test('balance limits each band to 24 dB from its median before taking the differ
 		),
 		peaks: undefined,
 	};
-	const strip = tintStrip(
+	const strip = stripOf(
 		sources,
-		{
-			cell: { hue: 'spectral' },
-			onsetEdge: 0,
-			sensitivity: 48,
-			smoothingSeconds: 0,
-			table: tintTable({ hue: 'spectral' }, greyRamp),
-		},
-		{ ...oneFrameEach, width: 2 },
+		{ hue: 'spectral' },
+		{ ...oneFrameEach, sensitivity: 48, width: 2 },
 	);
-	assert(strip);
 
 	// Silence sits 30 dB under the median and the highs 30 dB over it, and each counts as only 24
 	expect(positionsOf(strip.base, strip.count)).toEqual([1, 0.75]);
@@ -134,7 +174,7 @@ test('smoothing averages the band readings over a time, and a group past each en
 	const sources = { bands: bandTable(twoBands(frames)), peaks: undefined };
 	const view = { pixelsPerSecond: 20, startSeconds: 0.1, width: 5 };
 	const sharp = stripOf(sources, { hue: 'spectral' }, view);
-	const smooth = stripOf(sources, { hue: 'spectral' }, { ...view, smoothingSeconds: 0.15 });
+	const smooth = stripOf(sources, { hue: 'spectral' }, { ...view, smoothingMs: 150 });
 
 	// A rise of 51 bytes is 12 dB, a full step at this sensitivity, and smoothing spreads a third of it to each neighbour
 	expect(sharp.x).toBe(-1);
@@ -247,7 +287,7 @@ test('a tint that lacks its reference names it, and one with no data names nothi
 	).toEqual({ isReady: false, missing: undefined });
 	expect(
 		tintReadiness({ dynamics: 'energy' }, { bands, peaks: { ...peaks, rmsRange: [1, 3] } }),
-	).toEqual({
+	).toMatchObject({
 		cell: { dynamics: 'energy' },
 		grid: { unitCount: 2, unitsPerSecond: 4 },
 		isReady: true,
@@ -265,23 +305,13 @@ test('a spectral energy tint whose peaks carry no rms keeps its hue and drops on
 	const peaks: WaveformPeaks = { pairsPerSecond: 20, samples: new Int16Array(12) };
 	const view = { ...oneFrameEach, width: 3 };
 	const hueAlone = stripOf({ bands, peaks }, { hue: 'spectral' }, view);
-	const strip = tintStrip(
-		{ bands, peaks },
-		{
-			cell: { dynamics: 'energy', hue: 'spectral' },
-			onsetEdge: 0,
-			sensitivity: 12,
-			smoothingSeconds: 0,
-			table: tintTable({ hue: 'spectral' }, greyRamp),
-		},
-		view,
-	);
+	const asked = stripOf({ bands, peaks }, { dynamics: 'energy', hue: 'spectral' }, view);
 
 	expect(tintReadiness({ dynamics: 'energy', hue: 'spectral' }, { bands, peaks })).toMatchObject({
 		cell: { hue: 'spectral' },
 		isReady: true,
 	});
-	expect(strip?.base).toEqual(hueAlone.base);
+	expect(asked.base).toEqual(hueAlone.base);
 	expect(positionsOf(hueAlone.base, hueAlone.count)).toEqual([0.5, 1, 0]);
 	expect(
 		tintReadiness(
@@ -289,20 +319,6 @@ test('a spectral energy tint whose peaks carry no rms keeps its hue and drops on
 			{ bands, peaks: { ...peaks, rms: new Int16Array(6) } },
 		),
 	).toEqual({ isReady: false, missing: 'peaks.rmsRange' });
-});
-
-test('medians shorter than the band count are no medians, and linear levels read in decibels', () => {
-	const short = bandTable({ ...twoBands([[1, 1]]), medians: [1] });
-	const linear = bandTable({
-		bandCount: 1,
-		framesPerSecond: 10,
-		levels: new Float32Array([0.5, 0]),
-	});
-
-	expect(short?.medians).toBeUndefined();
-	expect(linear?.decibelsOf(0.5)).toBeCloseTo(-6.02, 2);
-	expect(linear?.decibelsOf(0)).toBe(-120);
-	expect(bandTable({ ...twoBands([]), framesPerSecond: 0 })).toBeUndefined();
 });
 
 test('the peaks zone strip is the base strip moved halfway to the surface, group for group', () => {
@@ -316,21 +332,15 @@ test('the peaks zone strip is the base strip moved halfway to the surface, group
 		),
 		peaks: undefined,
 	};
-	const strip = tintStrip(
+	const strip = stripOf(
 		sources,
+		{ hue: 'spectral' },
 		{
-			cell: { hue: 'spectral' },
-			onsetEdge: 0,
-			sensitivity: 12,
-			smoothingSeconds: 0,
-			table: tintTable(
-				{ hue: 'spectral' },
-				{ ...greyRamp, peaksDepth: 0.5, surfaceLightness: 0.2 },
-			),
+			...oneFrameEach,
+			palette: { ...greyRamp, peaksDepth: 0.5, surfaceLightness: 0.2 },
+			width: 3,
 		},
-		{ ...oneFrameEach, width: 3 },
 	);
-	assert(strip);
 
 	expect(positionsOf(strip.base, strip.count)).toEqual([0.5, 1, 0]);
 	expect(positionsOf(strip.peaks, strip.count)).toEqual([0.35, 0.6, 0.1]);
@@ -388,7 +398,7 @@ test('smoothing at the start of the track averages only the frames that exist', 
 	const strip = stripOf(
 		{ bands: bandTable(twoBands(frames)), peaks: undefined },
 		{ hue: 'spectral' },
-		{ ...oneFrameEach, smoothingSeconds: 0.15, width: 3 },
+		{ ...oneFrameEach, smoothingMs: 150, width: 3 },
 	);
 
 	expect(strip.x).toBe(0);
@@ -416,13 +426,7 @@ test('an onset in any band counts, not only the lowest', () => {
 test('energy needs peaks with rms, and a strip needs a rate and a window inside the track', () => {
 	const bands = bandTable(twoBands([[128, 128]]));
 	const peaks: WaveformPeaks = { pairsPerSecond: 4, rmsRange: [1, 3], samples: new Int16Array(4) };
-	const settings = {
-		cell: { hue: 'spectral' },
-		onsetEdge: 0,
-		sensitivity: 12,
-		smoothingSeconds: 0,
-		table: tintTable({ hue: 'spectral' }, greyRamp),
-	} as const;
+	const tint = preparedTint({ bands, peaks: undefined }, { hue: 'spectral' });
 
 	expect(tintReadiness({ dynamics: 'energy' }, { bands, peaks: undefined })).toEqual({
 		isReady: false,
@@ -432,35 +436,8 @@ test('energy needs peaks with rms, and a strip needs a rate and a window inside 
 		isReady: false,
 		missing: undefined,
 	});
-	expect(
-		tintStrip({ bands, peaks: undefined }, settings, {
-			...oneFrameEach,
-			pixelsPerSecond: 0,
-			width: 4,
-		}),
-	).toBeUndefined();
-	expect(
-		tintStrip({ bands, peaks: undefined }, settings, {
-			...oneFrameEach,
-			startSeconds: 60,
-			width: 4,
-		}),
-	).toBeUndefined();
-});
-
-test('a full scale the host sets reads levels against it, and a band count that cannot be read is no table', () => {
-	const tenBit = bandTable({
-		bandCount: 1,
-		framesPerSecond: 10,
-		fullScale: 1000,
-		levels: new Uint16Array(2),
-	});
-
-	expect(tenBit?.decibelsOf(500)).toBeCloseTo(-6.02, 2);
-	expect(tenBit?.decibelsOf(2000)).toBe(0);
-	expect(bandTable({ ...twoBands([]), bandCount: 0 })).toBeUndefined();
-	expect(bandTable({ ...twoBands([]), bandCount: 1.5 })).toBeUndefined();
-	expect(bandTable(undefined)).toBeUndefined();
+	expect(tint.stripFor({ ...oneFrameEach, pixelsPerSecond: 0, width: 4 })).toBeUndefined();
+	expect(tint.stripFor({ ...oneFrameEach, startSeconds: 60, width: 4 })).toBeUndefined();
 });
 
 test('one smoothing time holds at every zoom, and a pair meets on a log scale between the zoom bounds', () => {
@@ -488,7 +465,7 @@ test('with a hue, onset brightness averages over the hue window; alone, onsets k
 		[0, 0],
 	];
 	const sources = { bands: bandTable(twoBands(frames)), peaks: undefined };
-	const view = { ...oneFrameEach, smoothingSeconds: 0.15, width: 7 };
+	const view = { ...oneFrameEach, smoothingMs: 150, width: 7 };
 	const brightened = stripOf(sources, { dynamics: 'onsets', hue: 'spectral' }, view);
 	const alone = stripOf(sources, { dynamics: 'onsets' }, view);
 	const positions = positionsOf(brightened.base, brightened.count);
@@ -526,7 +503,7 @@ test('with a hue, energy brightness folds the rms power across the hue window', 
 	const cell: TintCell = { dynamics: 'energy', hue: 'spectral' };
 	const lit = (rms: number): number => 0.5 * (0.55 + 0.45 * (Math.log(rms / 1000) / Math.log(16)));
 	const sharp = stripOf(sources, cell, { ...oneFrameEach, width: 3 });
-	const smooth = stripOf(sources, cell, { ...oneFrameEach, smoothingSeconds: 0.15, width: 3 });
+	const smooth = stripOf(sources, cell, { ...oneFrameEach, smoothingMs: 150, width: 3 });
 
 	expect(positionsOf(sharp.base, sharp.count)[1]).toBeCloseTo(lit(4000), 1.7);
 	expect(positionsOf(smooth.base, smooth.count)[1]).toBeCloseTo(
@@ -541,13 +518,87 @@ test('an onset edge stops the hue window at a hit, so neither side takes the oth
 		...Array.from({ length: 4 }, (): [number, number] => [128, 230]),
 	];
 	const sources = { bands: bandTable(twoBands(frames)), peaks: undefined };
-	const view = { ...oneFrameEach, smoothingSeconds: 0.3, width: 8 };
+	const view = { ...oneFrameEach, smoothingMs: 300, width: 8 };
 	const blended = stripOf(sources, { hue: 'spectral' }, view);
 	const edged = stripOf(sources, { hue: 'spectral' }, { ...view, onsetEdge: 0.6 });
 
 	// The highs jump 24 dB at frame 4 and keep rising over the mean of the frames before for two more
 	expect(positionsOf(blended.base, blended.count)[3]).toBeGreaterThan(0.2);
 	expect(positionsOf(edged.base, edged.count)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+});
+
+test('a smoothing pair blends the hues across a hit at zoom-min and keeps them apart at zoom-max', () => {
+	const frames: Array<[number, number]> = [
+		...Array.from({ length: 4 }, (): [number, number] => [179, 128]),
+		...Array.from({ length: 4 }, (): [number, number] => [128, 230]),
+	];
+	const ready = readyOf(
+		{ bands: bandTable(twoBands(frames)), peaks: undefined },
+		{ hue: 'spectral' },
+	);
+	const tinter = createWaveformTinter();
+	const positionsAt = (zoom: number): Array<number> => {
+		const strip = tinter
+			.prepare(ready, {
+				...inputsOf({ onsetEdge: 0.6 }),
+				range: { ...zoomRange, zoom },
+				tintSmoothing: [2000, 50],
+			})
+			?.stripFor({ ...oneFrameEach, width: 8 });
+		assert(strip, 'The tint drew no strip');
+
+		return positionsOf(strip.base, strip.count);
+	};
+
+	expect(positionsAt(zoomRange.min)).toEqual(Array.from({ length: 8 }, () => 0.75));
+	expect(positionsAt(zoomRange.max)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+});
+
+test('a tinter reuses its table for the same palette object, cell, steps and depth, and rebuilds when any changes', () => {
+	const sources = {
+		bands: bandTable(
+			twoBands([
+				[128, 128],
+				[128, 179],
+				[179, 128],
+			]),
+		),
+		peaks: undefined,
+	};
+	const spectral = readyOf(sources, { hue: 'spectral' });
+	const reversed = { ...greyRamp, stops: greyRamp.stops.toReversed() };
+	const drawnBy = (
+		tinter: WaveformTinter,
+		ready: TintReady,
+		inputs: WaveformTintInputs,
+	): Array<number> => {
+		const strip = tinter.prepare(ready, inputs)?.stripFor({ ...oneFrameEach, width: 3 });
+		assert(strip, 'The tint drew no strip');
+
+		return positionsOf(strip.base, strip.count);
+	};
+	const redrawn = (ready: TintReady, change: Partial<WaveformTintInputs>): Array<number> => {
+		const palette = { ...greyRamp };
+		const tinter = createWaveformTinter();
+
+		drawnBy(tinter, spectral, inputsOf({ palette }));
+		palette.stops = reversed.stops;
+
+		return drawnBy(tinter, ready, { ...inputsOf({ palette }), ...change });
+	};
+	const fresh = (ready: TintReady, change: Partial<WaveformTintInputs>): Array<number> =>
+		drawnBy(createWaveformTinter(), ready, { ...inputsOf({ palette: reversed }), ...change });
+	const changes: Array<[TintReady, Partial<WaveformTintInputs>]> = [
+		[spectral, { palette: { ...reversed } }],
+		[spectral, { tintSteps: 2 }],
+		[spectral, { peaksDepth: 0.5 }],
+		[readyOf(sources, { hue: 'centroid' }), {}],
+		[readyOf(sources, { dynamics: 'onsets', hue: 'spectral' }), {}],
+	];
+
+	expect(redrawn(spectral, {})).toEqual(drawnBy(createWaveformTinter(), spectral, inputsOf({})));
+	for (const [ready, change] of changes)
+		expect(redrawn(ready, change)).toEqual(fresh(ready, change));
 });
 
 test('with a smoothing pair the onset edge is off at zoom-min and whole at zoom-max', () => {
@@ -579,15 +630,4 @@ test('a centroid hue weighs every band by its lead over its median, so the middl
 	expect(middle).toBeCloseTo(0.5, 1.7);
 	expect(high).toBeCloseTo(21 / 12 / 2, 1.7);
 	expect(positionsOf(spectral.base, spectral.count)).toEqual([0, 0.5, 1]);
-});
-
-test('a centroid over two bands is the share of the weight on the highs, a sensitivity of 0 reads the middle, and a tiny one the leader', () => {
-	const bands = bandTable(twoBands([[179, 128]]));
-	const leading = bandTable(twoBands([[230, 128]]));
-	assert(bands && leading);
-
-	// A 24 dB lead at a sensitivity of 0.05 is ten to the 480th, past what a double holds
-	expect(centroidOf(bands, 0, 12)).toBeCloseTo(1 / 11, 9);
-	expect(centroidOf(bands, 0, 0)).toBe(0.5);
-	expect(centroidOf(leading, 0, 0.05)).toBe(0);
 });

@@ -19,6 +19,14 @@ export interface LevelTable {
 	medians: ReadonlyArray<number> | undefined;
 }
 
+export interface WaveformBands extends BandLevels {
+	framesPerSecond: number;
+}
+
+export interface BandTable extends LevelTable {
+	framesPerSecond: number;
+}
+
 // A linear level of zero has no decibel value, so it reads as this, below any real band
 const silentDecibels = -120;
 
@@ -66,6 +74,17 @@ export function levelTable(bands: BandLevels | undefined): LevelTable | undefine
 		levels,
 		medians,
 	};
+}
+
+export function bandTable(bands: undefined | WaveformBands): BandTable | undefined {
+	const table = levelTable(bands);
+	if (!table || !bands || !(bands.framesPerSecond > 0)) return undefined;
+
+	return { ...table, framesPerSecond: bands.framesPerSecond };
+}
+
+export function hasBalanceBands(bands: LevelTable | undefined): bands is LevelTable {
+	return bands !== undefined && bands.bandCount >= 2 && bands.levels.length >= bands.bandCount;
 }
 
 export function highOverLow(

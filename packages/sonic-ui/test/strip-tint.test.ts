@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
+import { assert, expect, test } from 'vitest';
 
-import type { TintPalette } from '#lib/wave-tint.ts';
+import type { StripTintReady, StripTintSources } from '#lib/strip-tint.ts';
+import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
 
 import { levelTable } from '#lib/band-levels.ts';
 import { stripTintReadiness, stripTints } from '#lib/strip-tint.ts';
@@ -24,6 +25,13 @@ const bands = levelTable({
 	minDecibels: -48,
 });
 
+function readyFor(cell: TintCell, sources: StripTintSources): StripTintReady {
+	const readiness = stripTintReadiness(cell, sources);
+	assert(readiness.isReady, 'The strip tint is not ready');
+
+	return readiness;
+}
+
 function lightnesses(tints: Array<{ lightness: number }>): Array<number> {
 	return tints.map(({ lightness }) => Math.round(lightness * 1000) / 1000);
 }
@@ -31,7 +39,7 @@ function lightnesses(tints: Array<{ lightness: number }>): Array<number> {
 test('a bar takes the mean balance of the rows it spans, at any ratio of rows to bars', () => {
 	const sources = { bands, peaks: undefined, peaksRange: undefined };
 	const tints = (count: number): Array<number> =>
-		lightnesses(stripTints({ hue: 'spectral' }, sources, [greyRamp, 12, count]));
+		lightnesses(stripTints(readyFor({ hue: 'spectral' }, sources), [greyRamp, 12, count]));
 
 	expect(tints(6)).toEqual([0.5, 0.9, 0.1, 0.5, 1, 0.5]);
 	expect(tints(3)).toEqual([0.7, 0.3, 0.9]);
@@ -48,7 +56,7 @@ test('a centroid bar takes the mean centroid of its rows, and a leading middle b
 	});
 	const sources = { bands: threeBands, peaks: undefined, peaksRange: undefined };
 	const tints = (count: number): Array<number> =>
-		lightnesses(stripTints({ hue: 'centroid' }, sources, [greyRamp, 19.2, count]));
+		lightnesses(stripTints(readyFor({ hue: 'centroid' }, sources), [greyRamp, 19.2, count]));
 
 	// 102 bytes is 19.2 dB, so a leading band weighs ten times one at its median; a spectral balance reads 0 for all four
 	expect(tints(4)).toEqual([0.125, 0.125, 0.286, 0.286]);
@@ -60,15 +68,16 @@ test('rms reads the mean slice of a bar against the range, and onsets are droppe
 	const sources = { bands: undefined, peaks, peaksRange: [0.1, 0.4] as const };
 	const readiness = stripTintReadiness({ dynamics: 'onsets' }, sources);
 
-	expect(lightnesses(stripTints({ dynamics: 'energy' }, sources, [greyRamp, 12, 3]))).toEqual([
-		0, 0.5, 1,
-	]);
+	expect(
+		lightnesses(stripTints(readyFor({ dynamics: 'energy' }, sources), [greyRamp, 12, 3])),
+	).toEqual([0, 0.5, 1]);
 	expect(readiness).toEqual({ isReady: false, missing: undefined });
 	expect(
 		stripTintReadiness({ dynamics: 'onsets', hue: 'spectral' }, { ...sources, bands }),
 	).toEqual({
 		cell: { hue: 'spectral' },
 		isReady: true,
+		sources: { ...sources, bands },
 	});
 });
 
@@ -109,13 +118,13 @@ test('each reading needs only its own data, and empty data or an empty palette d
 
 	expect(
 		stripTintReadiness({ dynamics: 'energy' }, { bands: undefined, peaks, peaksRange }),
-	).toEqual({
+	).toMatchObject({
 		cell: { dynamics: 'energy' },
 		isReady: true,
 	});
 	expect(
 		stripTintReadiness({ hue: 'spectral' }, { bands, peaks: undefined, peaksRange: undefined }),
-	).toEqual({
+	).toMatchObject({
 		cell: { hue: 'spectral' },
 		isReady: true,
 	});
@@ -128,7 +137,7 @@ test('each reading needs only its own data, and empty data or an empty palette d
 		missing: undefined,
 	});
 	expect(
-		stripTints({ dynamics: 'energy' }, { bands, peaks, peaksRange }, [
+		stripTints(readyFor({ dynamics: 'energy' }, { bands, peaks, peaksRange }), [
 			{ ...greyRamp, stops: [] },
 			12,
 			2,
