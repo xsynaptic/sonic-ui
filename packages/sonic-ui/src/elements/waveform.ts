@@ -9,6 +9,7 @@ import type { PeaksRequest } from '#lib/peaks-request.ts';
 import type { PendingList, TimeRegions } from '#lib/time-regions.ts';
 import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
+import type { EnvelopeCache } from '#lib/waveform-envelope.ts';
 import type { AdjacentDrawn } from '#lib/waveform-scene.ts';
 import type { WaveformTint } from '#lib/waveform-tint.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
@@ -24,6 +25,7 @@ import { createPeaksRequest } from '#lib/peaks-request.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { createPendingList } from '#lib/time-regions.ts';
 import { createTrackingClock } from '#lib/tracking-clock.ts';
+import { createEnvelopeCache } from '#lib/waveform-envelope.ts';
 import {
 	paintWaveform,
 	waveformColours,
@@ -70,6 +72,7 @@ type PeaksAsker = ReturnType<typeof createPeaksRequest>;
 
 interface AdjacentSide {
 	asker: PeaksAsker;
+	envelopes: EnvelopeCache;
 	markers: Array<WaveMarker>;
 	pending: PendingList;
 	wave: AdjacentWave | undefined;
@@ -367,6 +370,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	#drawn: (Drawn & { zoom: PixelsPerSecond }) | undefined;
 
+	readonly #envelopes = createEnvelopeCache();
+
 	readonly #ghost = requireChild(this.control, '.sonic-waveform-ghost', HTMLDivElement);
 
 	#grabbed: Drawn | undefined;
@@ -551,20 +556,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		});
 		if (isDirty || timeline.paintKey !== this.#paintedKey) {
 			this.#paintedKey = timeline.paintKey;
-			if (isRebuilt) this.#kindColours = this.#readKindColours(computed.colours);
-			paintWaveform(
-				context,
-				{ ...view, colours: computed.colours, numbers: computed.numbers, times: computed.times },
-				{
-					adjacent,
-					kindColours: this.#kindColours,
-					markers: this.markerList(),
-					peaks: this.#peaks,
-					range,
-					tint: this.#tint(computed),
-				},
-			);
-			this.#askPeaks(timeline, adjacent);
+			this.#paintScene(context, { computed, isDirty, isRebuilt }, [timeline, adjacent, range]);
 		}
 		if (timeline.isMoving) this.surface()?.requestFrame();
 	}
@@ -591,6 +583,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			asker: createPeaksRequest(() => {
 				this.surface()?.invalidate();
 			}),
+			envelopes: createEnvelopeCache(),
 			markers: [],
 			pending: createPendingList(),
 			wave: undefined,
@@ -606,6 +599,12 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	// Before the first frame, the window a centered playhead would draw
+	#clearEnvelopes(): void {
+		this.#envelopes.clear();
+		this.#adjacent.previous.envelopes.clear();
+		this.#adjacent.next.envelopes.clear();
+	}
+
 	#drawnWindow(widthPx: number): { startSeconds: Seconds; zoom: PixelsPerSecond } {
 		const zoom = this.#drawn?.zoom ?? this.zoom;
 
@@ -674,6 +673,46 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	#lastDrawn(): Drawn {
 		return this.#drawn ?? { seconds: this.value, startSeconds: this.value };
+	}
+
+	#paintScene(
+		context: CanvasRenderingContext2D,
+		{
+			computed,
+			isDirty,
+			isRebuilt,
+		}: Pick<
+			SurfaceFrame<Colour, Length, Numeric, Time, TintKeyword>,
+			'computed' | 'isDirty' | 'isRebuilt'
+		>,
+		[timeline, adjacent, range]: [
+			ReturnType<typeof frameTimeline>,
+			Array<PlacedAdjacent>,
+			[number, number],
+		],
+	): void {
+		if (isRebuilt) this.#kindColours = this.#readKindColours(computed.colours);
+		// An in-place peaks change is signalled only by a dirty frame
+		if (isDirty) this.#clearEnvelopes();
+		paintWaveform(
+			context,
+			{
+				...timeline.view,
+				colours: computed.colours,
+				numbers: computed.numbers,
+				times: computed.times,
+			},
+			{
+				adjacent,
+				envelopes: this.#envelopes,
+				kindColours: this.#kindColours,
+				markers: this.markerList(),
+				peaks: this.#peaks,
+				range,
+				tint: this.#tint(computed),
+			},
+		);
+		this.#askPeaks(timeline, adjacent);
 	}
 
 	#placedAdjacent([low, high]: [number, number]): Array<PlacedAdjacent> {
@@ -838,6 +877,7 @@ function markersWithin({ durationSeconds, markers = [] }: AdjacentWave): Array<W
 
 function placedSide(side: AdjacentSide, wave: AdjacentWave, offset: Seconds): PlacedAdjacent {
 	return {
+		envelopes: side.envelopes,
 		markers: side.markers,
 		offset,
 		peaks: wave.peaks,

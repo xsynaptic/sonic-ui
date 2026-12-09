@@ -95,8 +95,10 @@ export function installCanvasFakes({ isReducedMotion = false } = {}): {
 		lineWidth: 1,
 		moveTo: ignore,
 		rect: ignore,
+		resetTransform: ignore,
 		restore: ignore,
 		save: ignore,
+		setTransform: ignore,
 		stroke: ignore,
 		strokeStyle: '',
 	};

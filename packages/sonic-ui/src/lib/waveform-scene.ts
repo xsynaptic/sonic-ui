@@ -1,10 +1,10 @@
 import type { View } from '#lib/frame-timeline.ts';
 import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
+import type { EnvelopeCache, EnvelopeRequest, PlacedEnvelope } from '#lib/waveform-envelope.ts';
 import type { TintStrip, WaveformTint } from '#lib/waveform-tint.ts';
 
 import { isKind } from '#lib/marker-band.ts';
 import { clamp } from '#lib/math.ts';
-import { waveformBuckets } from '#lib/waveform-buckets.ts';
 
 type Colour = keyof typeof waveformColours;
 
@@ -18,14 +18,10 @@ interface Scene extends View {
 	times: Record<Time, ReadonlyArray<number>>;
 }
 
-interface Envelope {
-	body: Path2D | undefined;
-	wave: Path2D;
-}
-
 type MarkerLine = Readonly<{ dimmed?: boolean; kind?: string; start: number }>;
 
 export interface AdjacentDrawn {
+	envelopes: EnvelopeCache;
 	markers: ReadonlyArray<MarkerLine>;
 	offset: number;
 	peaks: undefined | WaveformPeaks;
@@ -34,6 +30,7 @@ export interface AdjacentDrawn {
 
 interface Drawn {
 	adjacent: ReadonlyArray<AdjacentDrawn>;
+	envelopes: EnvelopeCache;
 	kindColours: ReadonlyMap<string, string>;
 	markers: ReadonlyArray<MarkerLine>;
 	peaks: undefined | WaveformPeaks;
@@ -70,9 +67,6 @@ export const waveformTimes = {
 	peaksSpread: '--_sonic-waveform-peaks-spread',
 	tintSmoothing: '--_sonic-waveform-tint-smoothing',
 } as const;
-
-const amplitudeMargin = 0.94;
-const pastTheWave = 2;
 
 const hatchPitchPx = 8;
 const placeholderWavelengthPx = 48;
@@ -181,21 +175,21 @@ function drawStrip(
 function paintZones(
 	context: CanvasRenderingContext2D,
 	scene: Scene,
-	[tint, { body, wave }]: [undefined | WaveformTint, Envelope],
+	[tint, { body, shiftPx, wave }]: [undefined | WaveformTint, PlacedEnvelope],
 ): void {
 	const placed = tint?.stripFor(scene);
 
+	context.setTransform(1, 0, 0, 1, shiftPx, 0);
 	context.fillStyle = body ? scene.colours.peaks : scene.colours.base;
 	context.fill(wave);
 	// The flat envelope is the mask: from here only the pixels it covers take colour
 	context.globalCompositeOperation = 'source-atop';
-	if (!tint || !placed) {
-		if (!body) return;
-
+	if (body && !placed) {
 		context.fillStyle = scene.colours.base;
 		context.fill(body);
-		return;
 	}
+	context.resetTransform();
+	if (!tint || !placed) return;
 	if (!body) {
 		drawStrip(context, scene, [tint.canvas, placed, placed.base]);
 		return;
@@ -203,7 +197,9 @@ function paintZones(
 
 	drawStrip(context, scene, [tint.canvas, placed, placed.peaks]);
 	context.save();
+	context.setTransform(1, 0, 0, 1, shiftPx, 0);
 	context.clip(body);
+	context.resetTransform();
 	drawStrip(context, scene, [tint.canvas, placed, placed.base]);
 	context.restore();
 }
@@ -220,72 +216,23 @@ function paintEdgeShade(context: CanvasRenderingContext2D, scene: Scene): void {
 	context.fillRect(0, 0, scene.width, scene.height);
 }
 
-function trace(path: Path2D, points: ReadonlyArray<[number, number]>, isCurved: boolean): void {
-	if (!isCurved) {
-		for (const [x, y] of points) path.lineTo(x, y);
-		return;
-	}
-
-	for (const [index, [x, y]] of points.entries()) {
-		const [nextX, nextY] = points[index + 1] ?? [x, y];
-
-		path.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
-	}
-}
-
-function outline(
-	buckets: ReadonlyArray<{ high: number; low: number; x: number }>,
-	[center, amplitudePx, isCurved]: [number, number, boolean],
-): Path2D {
-	const path = new Path2D();
-	const [first] = buckets;
-	if (!first) return path;
-
-	path.moveTo(first.x, center);
-	trace(
-		path,
-		buckets.map(({ high, x }) => [x, center - high * amplitudePx]),
-		isCurved,
-	);
-	trace(
-		path,
-		buckets.toReversed().map(({ low, x }) => [x, center - low * amplitudePx]),
-		isCurved,
-	);
-	path.closePath();
-
-	return path;
-}
-
-function envelope(peaks: undefined | WaveformPeaks, scene: Scene): Envelope | undefined {
-	const [spreadMs] = scene.times.peaksSpread;
-	const buckets = peaks ? waveformBuckets(peaks, scene, spreadMs) : [];
-	if (buckets.length === 0) return undefined;
-
-	const center = scene.height / 2;
-	const scale: [number, number, boolean] = [
-		center,
-		center * amplitudeMargin,
-		scene.numbers.outlineCurve > 0,
-	];
-	const wave = outline(buckets, scale);
-	// Where the body meets the wave's edge it runs past it, or the edge keeps a rim of the peaks colour
-	const body = buckets.some((bucket) => bucket.body)
-		? outline(
-				buckets.map(({ body: span, high, low, x }) => ({
-					high: span && span.high < high ? span.high : pastTheWave,
-					low: span && span.low > low ? span.low : -pastTheWave,
-					x,
-				})),
-				scale,
-			)
-		: undefined;
-
-	return { body, wave };
+function envelopeRequest(scene: Scene, startSeconds: number, width: number): EnvelopeRequest {
+	return {
+		height: scene.height,
+		isCurved: scene.numbers.outlineCurve > 0,
+		pixelsPerSecond: scene.pixelsPerSecond,
+		spreadMs: scene.times.peaksSpread[0] ?? 0,
+		startSeconds,
+		width,
+		windowWidth: scene.width,
+	};
 }
 
 function paintWave(context: CanvasRenderingContext2D, scene: Scene, drawn: Drawn): void {
-	const shape = envelope(drawn.peaks, scene);
+	const shape = drawn.envelopes.place(
+		drawn.peaks,
+		envelopeRequest(scene, scene.startSeconds, scene.width),
+	);
 	if (!shape) return;
 
 	paintZones(context, scene, [drawn.tint, shape]);
@@ -312,18 +259,21 @@ function paintAdjacent(
 	const [from, to] = [inView(adjacent.span[0]), inView(adjacent.span[1])];
 	if (to <= from) return;
 
-	const shape = envelope(adjacent.peaks, {
-		...scene,
-		startSeconds: scene.startSeconds - adjacent.offset + from / scene.pixelsPerSecond,
-		width: to - from,
-	});
+	const shape = adjacent.envelopes.place(
+		adjacent.peaks,
+		envelopeRequest(
+			scene,
+			scene.startSeconds - adjacent.offset + from / scene.pixelsPerSecond,
+			to - from,
+		),
+	);
 	if (!shape) return;
 
 	const { adjacentBase, adjacentPeaks } = scene.colours;
 
 	context.save();
 	clipTo(context, scene, [from, to]);
-	context.translate(from, 0);
+	context.translate(from + shape.shiftPx, 0);
 	context.fillStyle = shape.body ? adjacentPeaks : adjacentBase;
 	context.fill(shape.wave);
 	if (shape.body) {
@@ -331,9 +281,10 @@ function paintAdjacent(
 		context.fillStyle = adjacentBase;
 		context.fill(shape.body);
 	}
+	context.resetTransform();
 	context.globalCompositeOperation = 'destination-in';
 	context.globalAlpha = scene.numbers.adjacentOpacity;
-	context.fillRect(0, 0, to - from, scene.height);
+	context.fillRect(from, 0, to - from, scene.height);
 	context.restore();
 }
 

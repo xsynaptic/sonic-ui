@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.37.2
+
+### Patch Changes
+
+- `<sonic-waveform>` keeps its outline across frames; an in-place `peaks` write needs `repaint()` to show.
+
 ## 0.37.1
 
 ### Patch Changes

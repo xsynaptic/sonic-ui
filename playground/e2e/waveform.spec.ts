@@ -512,6 +512,235 @@ test('hardness narrows the blend between band frames to a band at each edge, and
 	expect(await blendedWith('1')).toBe(0);
 });
 
+const keptId = 'waveform';
+const freshId = 'waveform-zoomable';
+const twinTint =
+	'--sonic-waveform-tint-palette: oklch(0.66 0.2 28), oklch(0.8 0.17 85), oklch(0.74 0.13 210); --sonic-waveform-tint-dynamics: energy';
+
+// Same size and style, so their frames differ only in whether the paths were kept
+async function openTwins(page: Page, style: string): Promise<void> {
+	await page.goto('/fixtures/');
+	await page.evaluate(
+		([ids, hostStyle]) => {
+			const holder = document.createElement('div');
+
+			holder.style.cssText =
+				'position: fixed; inset: 0 auto auto 0; z-index: 9; display: grid; gap: 8px; --sonic-waveform-length: 600px; --sonic-waveform-size: 96px';
+			document.body.append(holder);
+			for (const id of ids) {
+				const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+				if (!host) throw new Error('No twin');
+
+				host.className = '';
+				host.setAttribute('style', hostStyle);
+				host.markers = [];
+				host.zoom = 70;
+				holder.append(host);
+			}
+		},
+		[[keptId, freshId], style] as const,
+	);
+}
+
+// A new peaks object with the same seeded data, written in the task that moves the host, so its next frame builds afresh
+async function writeTwins(
+	page: Page,
+	{ ids, silentFrom = -10, value }: { ids: Array<string>; silentFrom?: number; value: number },
+): Promise<void> {
+	await page.evaluate(
+		async ([hostIds, at, silent]) => {
+			const peaksFor = (
+				seed: number,
+			): NonNullable<HTMLElementTagNameMap['sonic-waveform']['peaks']> => {
+				let state = seed;
+				const random = (): number => {
+					state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+
+					return state / 2_147_483_648;
+				};
+				const pairs = 30_000;
+				const samples = new Int8Array(pairs * 2);
+				const rms = new Int8Array(pairs);
+
+				for (let pair = 0; pair < pairs; pair += 1) {
+					const drawn = random();
+					const low = random();
+					const level = pair >= silent * 100 && pair < (silent + 2) * 100 ? 0 : drawn;
+
+					samples[pair * 2] = -Math.round(level * 120 * low);
+					samples[pair * 2 + 1] = Math.round(level * 127);
+					rms[pair] = Math.round(level * 60);
+				}
+
+				return { pairsPerSecond: 100, rms, rmsRange: [8, 50], samples };
+			};
+
+			for (const id of hostIds) {
+				const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+				if (!host) throw new Error('No twin');
+
+				host.peaks = peaksFor(7);
+				if (host.nextWave) host.nextWave = { durationSeconds: 60, peaks: peaksFor(11) };
+				host.value = at;
+			}
+			for (let frame = 0; frame < 4; frame += 1) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+		},
+		[ids, value, silentFrom] as const,
+	);
+}
+
+function moveKept(page: Page, value: number): Promise<number> {
+	return page.evaluate(
+		async ([id, at]) => {
+			const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+			if (!host) throw new Error('No twin');
+
+			const original = Path2D;
+			let traced = 0;
+
+			const counting = class extends original {
+				override lineTo(x: number, y: number): void {
+					traced += 1;
+					super.lineTo(x, y);
+				}
+
+				override quadraticCurveTo(...curve: [number, number, number, number]): void {
+					traced += 1;
+					super.quadraticCurveTo(...curve);
+				}
+			};
+
+			Reflect.set(globalThis, 'Path2D', counting);
+			host.value = at;
+			for (let frame = 0; frame < 4; frame += 1) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+			Reflect.set(globalThis, 'Path2D', original);
+
+			return traced;
+		},
+		[keptId, value] as const,
+	);
+}
+
+function twinDifference(page: Page): Promise<{ channels: number; largest: number; total: number }> {
+	return page.evaluate(
+		(ids) => {
+			const imageOf = (id: string): Uint8ClampedArray => {
+				const canvas = document.querySelector(`#${id} canvas`);
+				if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError('No canvas');
+
+				const copy = document.createElement('canvas');
+
+				copy.width = canvas.width;
+				copy.height = canvas.height;
+
+				const context = copy.getContext('2d', { willReadFrequently: true });
+				if (!context) throw new Error('No 2d context');
+
+				context.drawImage(canvas, 0, 0);
+
+				return context.getImageData(0, 0, copy.width, copy.height).data;
+			};
+			const [kept, fresh] = ids.map((id) => imageOf(id));
+			if (!kept || kept.length !== fresh?.length) throw new Error('The twins differ in size');
+
+			let channels = 0;
+			let largest = 0;
+
+			for (const [index, channel] of kept.entries()) {
+				const delta = Math.abs(channel - (fresh[index] ?? 0));
+
+				if (delta > 0) channels += 1;
+				largest = Math.max(largest, delta);
+			}
+
+			return { channels, largest, total: kept.length };
+		},
+		[keptId, freshId],
+	);
+}
+
+// Engines may redraw an anti-aliased edge pixel when a path moves by a rounding error; a stale frame differs across whole stretches
+async function expectTwinsMatch(page: Page, label = ''): Promise<void> {
+	const { channels, total } = await twinDifference(page);
+
+	expect.soft(channels / total, label).toBeLessThan(0.002);
+}
+
+test('an outline kept across frames, curved or straight, paints the frame a fresh build does', async ({
+	page,
+}) => {
+	for (const curve of ['0', '1']) {
+		await openTwins(page, `${twinTint}; --sonic-waveform-outline-curve: ${curve}`);
+		await writeTwins(page, { ids: [keptId, freshId], value: 150 });
+
+		expect.soft(await moveKept(page, 152.37), `curve ${curve}`).toBe(0);
+		await writeTwins(page, { ids: [freshId], value: 152.37 });
+		await expectTwinsMatch(page, `curve ${curve}`);
+	}
+});
+
+test('kept outline paths follow an in-place write to the peaks, a zoom and an adjacent wave', async ({
+	page,
+}) => {
+	await openTwins(page, twinTint);
+	await writeTwins(page, { ids: [keptId, freshId], value: 150 });
+
+	await test.step('an in-place write followed by repaint()', async () => {
+		await page.evaluate(async (id) => {
+			const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+			if (!host) throw new Error('No twin');
+
+			host.peaks?.samples.fill(0, 149 * 200, 151 * 200);
+			host.peaks?.rms?.fill(0, 149 * 100, 151 * 100);
+			host.repaint();
+			for (let frame = 0; frame < 4; frame += 1) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+		}, keptId);
+		await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
+		await expectTwinsMatch(page);
+	});
+
+	await test.step('a zoom', async () => {
+		await page.evaluate(
+			(ids) => {
+				for (const id of ids) {
+					const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+
+					if (host) host.zoom = 95;
+				}
+			},
+			[keptId, freshId],
+		);
+		await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
+		await expectTwinsMatch(page);
+	});
+
+	await test.step('an adjacent wave coming into view', async () => {
+		await page.evaluate(
+			(ids) => {
+				for (const id of ids) {
+					const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+					if (!host) throw new Error('No twin');
+
+					host.zoom = 70;
+					host.nextWave = { durationSeconds: 60 };
+				}
+			},
+			[keptId, freshId],
+		);
+		await writeTwins(page, { ids: [keptId, freshId], value: 297.2 });
+
+		expect.soft(await moveKept(page, 298.6)).toBe(0);
+		await writeTwins(page, { ids: [freshId], value: 298.6 });
+		await expectTwinsMatch(page);
+	});
+});
+
 test('a curved outline passes between the buckets, so a lone peak among lower ones draws lower', async ({
 	page,
 }) => {

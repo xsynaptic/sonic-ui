@@ -4,6 +4,7 @@ import type { StripTintReady, StripTintSources } from '#lib/strip-tint.ts';
 import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
 
 import { levelTable } from '#lib/band-levels.ts';
+import { resamplePeaks } from '#lib/resample-peaks.ts';
 import { stripTintReadiness, stripTints } from '#lib/strip-tint.ts';
 
 // A black-to-white palette makes each tint's lightness equal to its palette position
@@ -45,6 +46,40 @@ test('a bar takes the mean balance of the rows it spans, at any ratio of rows to
 	expect(tints(3)).toEqual([0.7, 0.3, 0.9]);
 	expect(tints(4)).toEqual([0.5, 0.5, 0.5, 0.9]);
 	expect(tints(12)).toEqual([0.5, 0.5, 0.9, 0.9, 0.1, 0.1, 0.5, 0.5, 1, 1, 0.5, 0.5]);
+});
+
+test('with more bars than rows, each bar takes the row its peak is drawn from', () => {
+	const sixRows = levelTable({
+		bandCount: 2,
+		levels: Uint8Array.from([128, 128, 128, 179, 128, 230, 179, 128, 230, 128, 128, 153]),
+		medians: [128, 128],
+		minDecibels: -48,
+	});
+	const ready = readyFor(
+		{ hue: 'spectral' },
+		{ bands: sixRows, peaks: undefined, peaksRange: undefined },
+	);
+	const rowTints = lightnesses(stripTints(ready, [greyRamp, 12, 6]));
+	// Upsampled peaks interpolate between rows, so a ramp of row numbers reads back where each bar is drawn from
+	const drawnFrom = resamplePeaks([0, 1, 2, 3, 4, 5], 9).map((row) => Math.round(row));
+
+	expect(lightnesses(stripTints(ready, [greyRamp, 12, 9]))).toEqual(
+		drawnFrom.map((row) => rowTints[row]),
+	);
+});
+
+test('a spectral energy strip brightens the hue where a bar is louder', () => {
+	const evenBands = levelTable({
+		bandCount: 2,
+		levels: new Uint8Array(4).fill(128),
+		medians: [128, 128],
+		minDecibels: -48,
+	});
+	const sources = { bands: evenBands, peaks: [0.1, 0.4], peaksRange: [0.1, 0.4] as const };
+	const ready = readyFor({ dynamics: 'energy', hue: 'spectral' }, sources);
+
+	// An even balance sits mid-palette, dimmed by 0.55 + 0.45 × energy
+	expect(lightnesses(stripTints(ready, [greyRamp, 12, 2]))).toEqual([0.275, 0.5]);
 });
 
 test('a centroid bar takes the mean centroid of its rows, and a leading middle band moves it', () => {
@@ -105,6 +140,12 @@ test('a strip tint missing its reference names it, and one with no data names no
 	});
 	expect(
 		stripTintReadiness({ hue: 'spectral' }, { bands: undefined, peaks, peaksRange: undefined }),
+	).toEqual({
+		isReady: false,
+		missing: undefined,
+	});
+	expect(
+		stripTintReadiness({ dynamics: 'energy' }, { bands, peaks: undefined, peaksRange: [0.1, 0.4] }),
 	).toEqual({
 		isReady: false,
 		missing: undefined,

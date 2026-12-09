@@ -27,6 +27,7 @@ interface WaveformBucket {
 }
 
 interface BucketView {
+	anchorSeconds?: number;
 	pixelsPerSecond: number;
 	startSeconds: number;
 	width: number;
@@ -92,6 +93,7 @@ export function waveformBuckets(
 	const pxPerPair = view.pixelsPerSecond / pairsPerSecond;
 	const pairs = Math.max(1, Math.round(1 / pxPerPair));
 	const openingPair = view.startSeconds * pairsPerSecond;
+	const anchorPair = (view.anchorSeconds ?? view.startSeconds) * pairsPerSecond;
 	const first = Math.floor(openingPair / pairs) - 1;
 	const count = Math.ceil(view.width / (pairs * pxPerPair)) + 3;
 	// Whole buckets, so a spread peak stays keyed to absolute pairs
@@ -107,7 +109,7 @@ export function waveformBuckets(
 		const body =
 			rms === undefined ? undefined : { high: Math.min(high, rms), low: Math.max(low, -rms) };
 
-		buckets.push({ body, fromPair, high, low, toPair, x: (fromPair - openingPair) * pxPerPair });
+		buckets.push({ body, fromPair, high, low, toPair, x: (fromPair - anchorPair) * pxPerPair });
 	}
 
 	return buckets;
