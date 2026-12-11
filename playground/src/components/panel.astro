@@ -1,0 +1,25 @@
+---
+import PanelTitle from '#components/panel-title.astro';
+
+interface Props {
+	class?: string;
+	id: string;
+	title: string;
+}
+
+const { class: className, id, title } = Astro.props;
+---
+
+<div aria-labelledby={id} class:list={['sonic-panel', 'panel', className]} role="group">
+	<PanelTitle id={id}>{title}</PanelTitle>
+	<slot />
+</div>
+
+<style>
+	.panel {
+		--sonic-panel-radius: 1.5rem;
+
+		display: grid;
+		padding: 1rem;
+	}
+</style>

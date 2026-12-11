@@ -7,7 +7,7 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 <Section title="Values">
 	<SpecimenGrid size="large">
 		<Cell id="xy-filter" isStacked={true} label="Filter">
-			<div class="contents" data-xy-scope={true}>
+			<div class="scope" data-xy-scope={true}>
 				<sonic-xy
 					aria-labelledby="xy-filter"
 					data-xy-format="hertz db"
@@ -24,10 +24,7 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 					y-origin="0"
 					y-step="0.5"
 				></sonic-xy>
-				<div
-					class="sonic-screen min-w-32 font-mono text-[0.625rem] [--sonic-screen-size:1.5rem]"
-					data-xy-screen={true}
-				></div>
+				<div class="sonic-screen readout" data-xy-screen={true}></div>
 			</div>
 		</Cell>
 		<Cell id="xy-bipolar" label="Pan and tilt">
@@ -51,12 +48,7 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 			</div>
 		</Cell>
 		<Cell id="xy-wide" label="Space">
-			<sonic-xy
-				aria-labelledby="xy-wide"
-				class="[--sonic-xy-aspect-ratio:1.75] [--sonic-xy-size:6rem]"
-				x="65"
-				y="35"
-			></sonic-xy>
+			<sonic-xy aria-labelledby="xy-wide" class="space" x="65" y="35"></sonic-xy>
 		</Cell>
 	</SpecimenGrid>
 </Section>
@@ -71,3 +63,22 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 <script>
 	import '#scripts/specimens/xy.ts';
 </script>
+
+<style>
+	.scope {
+		display: contents;
+	}
+
+	.readout {
+		--sonic-screen-size: 1.5rem;
+
+		min-inline-size: 8rem;
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+	}
+
+	.space {
+		--sonic-xy-aspect-ratio: 1.75;
+		--sonic-xy-size: 6rem;
+	}
+</style>

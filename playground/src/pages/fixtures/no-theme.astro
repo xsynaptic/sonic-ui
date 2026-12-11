@@ -1,0 +1,117 @@
+---
+import Play from '@lucide/astro/icons/play';
+
+import FixturePage from '#components/fixtures/fixture-page.astro';
+
+const groups = [
+	{ id: 'bare', themeClass: undefined },
+	{ id: 'amber', themeClass: 'sonic-theme-amber' },
+	{ id: 'flat', themeClass: 'sonic-theme-flat' },
+];
+const stages = ['attack', 'decay', 'sustain', 'release'];
+---
+
+<FixturePage
+	class="page"
+	hasOwnLayout={true}
+	heading="No theme"
+	title="sonic-ui fixtures, no theme"
+>
+	{groups.map(({ id, themeClass }) => (
+		<section aria-label={id} class:list={['group', themeClass]} id={id}>
+			<sonic-button aria-label="Blank" id={`${id}-blank`} latching={true}></sonic-button>
+			<sonic-button aria-label="LED only" id={`${id}-led-only`} latching={true}>
+				<span class="sonic-led"></span>
+			</sonic-button>
+			<sonic-button aria-label="Legend only" id={`${id}-legend`} latching={true}>
+				<Play aria-hidden="true" />
+			</sonic-button>
+			<span class="sonic-led" id={`${id}-led`}></span>
+			<sonic-keyboard aria-label="Keyboard" id={`${id}-keyboard`} octaves="1"></sonic-keyboard>
+			<sonic-meter id={`${id}-meter`}></sonic-meter>
+			<sonic-meter id={`${id}-ladder`} segments="-24 -12 -6 -3 0"></sonic-meter>
+			<div class="sonic-screen" id={`${id}-screen`}>
+				440 Hz
+			</div>
+			<sonic-number aria-label="Tempo" id={`${id}-number`} max="300" min="20" value="120" />
+			<sonic-xy aria-label="Pad" id={`${id}-xy`} readout={true} x="30" y="60"></sonic-xy>
+			<sonic-envelope
+				id={`${id}-envelope`}
+				{...Object.fromEntries(stages.map((stage) => [stage, `stage-${stage}`]))}
+			/>
+			<sonic-wavestrip
+				aria-label="Position"
+				data-peaks="flat"
+				id={`${id}-wavestrip`}
+				max="300"
+				value="150"
+			></sonic-wavestrip>
+			<sonic-waveform
+				aria-label="Detail"
+				data-samples="3"
+				id={`${id}-waveform`}
+				max="300"
+				value="150"
+			></sonic-waveform>
+			<sonic-slider aria-label="Send" id={`${id}-slider`} value="40"></sonic-slider>
+		</section>
+	))}
+	<div class="edged">
+		<sonic-button aria-label="Edged blank" id="edged-blank" latching={true}></sonic-button>
+		<sonic-button aria-label="Edged legend" id="edged-legend" latching={true}>
+			<Play aria-hidden="true" />
+		</sonic-button>
+	</div>
+	<div class="sonic-screen own-glass" id="own-glass">
+		440 Hz
+	</div>
+	<div class="stages">
+		{stages.map((stage) => (
+			<sonic-dial aria-label={stage} id={`stage-${stage}`} value="40"></sonic-dial>
+		))}
+	</div>
+
+	<script>
+		import '@xsynaptic/sonic-ui/define';
+	</script>
+	<script>
+		import '#scripts/samples.ts';
+		import '#scripts/peaks.ts';
+	</script>
+</FixturePage>
+
+<style>
+	.page {
+		--sonic-led-size: 20px;
+
+		display: grid;
+		gap: 4rem;
+		padding: 4rem;
+		color: CanvasText;
+	}
+
+	.group {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4rem;
+		align-items: center;
+		color: rgb(40 90 160);
+	}
+
+	.edged {
+		--sonic-cap-edge: rgb(200 30 30);
+
+		display: flex;
+		gap: 4rem;
+		color: rgb(40 90 160);
+	}
+
+	.own-glass {
+		--sonic-glass: #123;
+	}
+
+	.stages {
+		display: flex;
+		gap: 4rem;
+	}
+</style>

@@ -24,7 +24,7 @@
   <a href="https://xsynaptic.github.io/sonic-ui/demos/tape-echo/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.png">
-      <img alt="A two-head tape echo built from sonic-ui dials, buttons, number boxes, meters and a spectrum, in the amber skin" src=".github/assets/hero-light.png" width="795">
+      <img alt="A two-head tape echo built from sonic-ui dials, buttons, number boxes, meters and a spectrum, in the amber theme" src=".github/assets/hero-light.png" width="795">
     </picture>
   </a>
 </p>
@@ -41,11 +41,11 @@ import '@xsynaptic/sonic-ui/define';
 
 ```css
 @import '@xsynaptic/sonic-ui/controls.css';
-@import '@xsynaptic/sonic-ui/skins/amber.css';
+@import '@xsynaptic/sonic-ui/themes/amber.css';
 ```
 
 ```html
-<body class="sonic-skin-amber">
+<body class="sonic-theme-amber">
 	<sonic-dial aria-label="Cutoff" value="40"></sonic-dial>
 </body>
 ```
@@ -64,7 +64,7 @@ The API may change before 1.0. Setup, and the rules every control follows, are i
 ## How it is built
 
 - Controls render in the light DOM. Their parts, styles and ARIA are ordinary elements, so they can be inspected, styled and tested like the rest of the page.
-- A skin is a single rule that sets `--sonic-*` custom properties. The bundled skins contain no selectors for a control's parts.
+- A theme is a single rule that sets `--sonic-*` custom properties. The bundled themes contain no selectors for a control's parts.
 - Shading comes from one light: every directional gradient and shadow reads the same tilt token.
 - Every control that takes input works from the keyboard, a value can be typed into a value control's readout, and forced-colours mode is supported.
 - A control can be registered on its own from `./define/<control>`.

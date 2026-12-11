@@ -11,18 +11,21 @@
 }
 
 @layer sonic.material {
-	:is(.sonic-dial, .sonic-envelope, .sonic-slider, .sonic-waveform, .sonic-wavestrip, .sonic-xy) {
+	.sonic-dial,
+	.sonic-envelope,
+	.sonic-slider,
+	.sonic-waveform,
+	.sonic-wavestrip,
+	.sonic-xy {
 		--_sonic-readout-size: var(--sonic-readout-size, 1.5rem);
 	}
 
-	:is(
-		.sonic-dial-readout,
-		.sonic-envelope-readout,
-		.sonic-slider-readout,
-		.sonic-waveform-readout,
-		.sonic-wavestrip-readout,
-		.sonic-xy-readout
-	) {
+	.sonic-dial-readout,
+	.sonic-envelope-readout,
+	.sonic-slider-readout,
+	.sonic-waveform-readout,
+	.sonic-wavestrip-readout,
+	.sonic-xy-readout {
 		--_sonic-unit: calc(var(--_sonic-readout-size) / 32);
 		--_sonic-readout-radius-own: calc(
 			var(--_sonic-readout-size) * var(--sonic-readout-radius-ratio)
@@ -98,7 +101,10 @@
 			}
 		}
 
-		:is(.sonic-dial, .sonic-slider, .sonic-waveform, .sonic-wavestrip)[data-sonic-editing] > & {
+		.sonic-dial[data-sonic-editing] > &,
+		.sonic-slider[data-sonic-editing] > &,
+		.sonic-waveform[data-sonic-editing] > &,
+		.sonic-wavestrip[data-sonic-editing] > & {
 			pointer-events: auto;
 			cursor: text;
 		}

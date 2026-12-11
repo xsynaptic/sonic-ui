@@ -6,7 +6,6 @@ const tilt = 60;
 
 const shaded = [
 	'#level .sonic-dial-cap',
-	'#kick .sonic-button',
 	'#kick .sonic-button-cap',
 	'#mute .sonic-button',
 	'#send .sonic-slider-cap',
@@ -95,7 +94,9 @@ test(
 	},
 );
 
-test('the keycap sheen, drawn on a pseudo-element, turns with the light', async ({ page }) => {
+test('the keycap sheen, drawn on a pseudo-element, turns with the light and then by its own turn', async ({
+	page,
+}) => {
 	await page.goto('/fixtures/');
 
 	const readSheen = async (): Promise<number> => {
@@ -113,4 +114,7 @@ test('the keycap sheen, drawn on a pseudo-element, turns with the light', async 
 
 	await page.addStyleTag({ content: `:root { --sonic-light-tilt: ${String(tilt)}deg; }` });
 	await expect.poll(readSheen).toBe(62);
+
+	await page.addStyleTag({ content: '#kick { --sonic-sheen-turn: 10deg; }' });
+	await expect.poll(readSheen).toBe(72);
 });

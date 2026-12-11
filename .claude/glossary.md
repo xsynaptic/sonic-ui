@@ -62,7 +62,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Legend**: What is printed on the cap of a button or a toggle: an icon or text, always an element. A cap with no legend is blank; an LED is not a legend. _Avoid_: Label (that is printed beside a part)
 
-**Overlay** (legend): A legend stacked centered over a button's icon, such as the seconds on a seek icon. It takes no room, so the icon still sets the cap's size.
+**Stacked legend**: A second legend centered over a button's icon, such as the seconds on a seek icon, marked `data-sonic-stacked`. It takes no room, so the icon still sets the cap's size, and it is trimmed to its cap height so it sits on the icon's center. _Avoid_: Overlay
 
 **Label** (printed): Text printed beside a part rather than on its cap, such as a switch position's label, a marker's label or a scale's numbers.
 
@@ -73,6 +73,8 @@ The words this library uses for its controls, their parts and their values. Wher
 **Groove**: The slot a slider's cap runs in. _Avoid_: Track (that is audio)
 
 **Ring**: A lit arc. Around a dial it shows the value; around a button it shows progress.
+
+**Spinner**: The point of light, with a tapering trail, that runs round a busy button's cap under its face while it loads, drawn only when a theme gives it a colour. _Avoid_: Ring (that is the lit arc around a button)
 
 **Dot**: A small light that marks a place: the short lit arc on an endless dial's ring that marks its value, or the mark on a highlighted key. _Avoid_: Segment (that is a meter's), LED (a dot is not one)
 
@@ -108,7 +110,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Ladder**: A meter drawn as separate segments, each with its own threshold.
 
-**Reticle**: The pair of arcs round a held puck or handle on a skin with no relief. _Avoid_: Bracket (that is a region's frame), ring (that is a lit arc)
+**Reticle**: The pair of arcs round a held puck or handle on a theme with no relief. _Avoid_: Bracket (that is a region's frame), ring (that is a lit arc)
 
 **Readout**: The bubble that shows a control's value while it is being moved. _Avoid_: Tooltip
 
@@ -132,9 +134,9 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Key** (of a keyboard): One of the keyboard control's keys, white or black. Where a computer key could also be meant, say piano key.
 
-**White key**: A key of the seven natural notes, whatever colour a skin gives it.
+**White key**: A key of the seven natural notes, whatever colour a theme gives it.
 
-**Black key**: A key of the five notes between the white keys' notes, raised and set back, whatever colour a skin gives it.
+**Black key**: A key of the five notes between the white keys' notes, raised and set back, whatever colour a theme gives it.
 
 **Front** (of a key): The face at the near end of a key, which shortens as the key goes down.
 
@@ -226,7 +228,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Mapping**: The rule that turns a value into a proportion and back, including where the value snaps. _Avoid_: Scale (that is printed)
 
-**Value model**: What a value control holds behind its drawing: the value, the value last asked for, its mapping and any limit put on it. _Avoid_: State (that is a skin's)
+**Value model**: What a value control holds behind its drawing: the value, the value last asked for, its mapping and any limit put on it. _Avoid_: State (that is a theme's)
 
 **Taper**: The shape of a mapping: linear or logarithmic on a value control, linear or IEC 60268-18's deflection on a meter.
 
@@ -290,19 +292,19 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Pending**: Of a stretch of a wave, waiting for its peaks; it draws a placeholder after a delay. Empty is another thing: no peaks at all.
 
-### Skinning
+### Theming
 
-**Skin**: A stylesheet that restyles every control by setting tokens. With no skin a control is bare: no cap and no well, so a press control is its legend alone, or its edge when it has none, in the text colour around it. _Avoid_: Theme
+**Theme**: A stylesheet that restyles every control by setting tokens. With no theme a control is bare: no cap and no well, so a press control is its legend alone, or its edge when it has none, in the text colour around it. _Avoid_: Skin
 
-**Token**: A public custom property that a skin may set.
+**Token**: A public custom property that a theme may set.
 
 **Hook class**: A public class on one of a control's drawn parts.
 
-**State**: A public attribute a control writes on its drawn part, `data-sonic-<state>`, that a skin may select on, such as dragging or pressed. An attribute the consumer writes, such as `data-sonic-locked`, is not a state.
+**State**: A public attribute a control writes on its drawn part, `data-sonic-<state>`, that a theme may select on, such as dragging or pressed. An attribute the consumer writes, such as `data-sonic-locked`, is not a state.
 
 **Lit**: Showing a light that is on, in one of the lit colours, as an LED, a ring or a meter's bar can.
 
-**Lit colour**: The colour a lamp shows, named for what it reports: lit, ok, warning or danger. Lit is the skin's own colour; idle is lit at a lower level. _Avoid_: A colour's own name (green, red); hot and clip on a lamp (those are a meter's zones)
+**Lit colour**: The colour a lamp shows, named for what it reports: lit, ok, warning or danger. Lit is the theme's own colour; idle is lit at a lower level. _Avoid_: A colour's own name (green, red); hot and clip on a lamp (those are a meter's zones)
 
 **Ink**: The colour of anything printed or etched, such as scales, labels and icons.
 
@@ -317,6 +319,8 @@ The words this library uses for its controls, their parts and their values. Wher
 **Relief**: How strongly the light models a surface, from flat to full: its bevels, ridges, grooves, sheen and cast shadows. _Avoid_: Depth (that is one part's own token)
 
 **Gloss**: How strongly a cap's face catches the light as a sheen, apart from its bevels, from matte upwards. _Avoid_: Shine (that is the light pole)
+
+**Sheen turn**: How far a cap's sheen is turned from where the light puts it, set on each cap with `--sonic-sheen-turn` so a row of caps does not catch the light all alike, as on a real faceplate. _Avoid_: Tilt (that is the light's lean)
 
 **Shade**: The dark pole of the light: the colour a surface is mixed towards where it turns from the light or lies in shadow. _Avoid_: Shadow (one thing drawn with it)
 

@@ -1,13 +1,11 @@
 @layer sonic.material {
-	:is(
-		.sonic-dial-readout,
-		.sonic-envelope-readout,
-		.sonic-screen,
-		.sonic-slider-readout,
-		.sonic-waveform-readout,
-		.sonic-wavestrip-readout,
-		.sonic-xy-readout
-	) {
+	.sonic-dial-readout,
+	.sonic-envelope-readout,
+	.sonic-screen,
+	.sonic-slider-readout,
+	.sonic-waveform-readout,
+	.sonic-wavestrip-readout,
+	.sonic-xy-readout {
 		--_sonic-glass-slab: color-mix(in oklab, var(--_sonic-unlit-solid) 45%, #000);
 		--_sonic-glass-base: var(
 			--sonic-glass,

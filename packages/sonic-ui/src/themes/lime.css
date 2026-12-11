@@ -1,5 +1,5 @@
 @layer sonic {
-	.sonic-skin-lime {
+	.sonic-theme-lime {
 		--sonic-relief: 1;
 		--sonic-lit: oklch(83.8% 0.205 118deg);
 		--sonic-unlit: oklch(28.6% 0.0203 237deg);

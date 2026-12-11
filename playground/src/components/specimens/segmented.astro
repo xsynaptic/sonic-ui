@@ -9,7 +9,7 @@ import TransportModes from '#components/specimens/transport-modes.astro';
 <Section title="Options">
 	<SpecimenGrid>
 		<Cell id="segmented-filter" label="Filter mode" span="wide">
-			<sonic-segmented aria-labelledby="segmented-filter" class="font-mono" value="lp">
+			<sonic-segmented aria-labelledby="segmented-filter" class="filter" value="lp">
 				<FilterModes hasNotch={true} />
 			</sonic-segmented>
 		</Cell>
@@ -23,7 +23,7 @@ import TransportModes from '#components/specimens/transport-modes.astro';
 <Section title="States">
 	<SpecimenGrid>
 		<Cell id="segmented-option-disabled" label="One option disabled" span="wide">
-			<sonic-segmented aria-labelledby="segmented-option-disabled" class="font-mono" value="lp">
+			<sonic-segmented aria-labelledby="segmented-option-disabled" class="filter" value="lp">
 				<span data-sonic-value="lp">LP</span>
 				<span data-sonic-disabled={true} data-sonic-value="bp">
 					BP
@@ -34,7 +34,7 @@ import TransportModes from '#components/specimens/transport-modes.astro';
 		<Cell id="segmented-disabled" label="Disabled" span="wide">
 			<sonic-segmented
 				aria-labelledby="segmented-disabled"
-				class="font-mono"
+				class="filter"
 				disabled={true}
 				value="bp"
 			>
@@ -43,3 +43,9 @@ import TransportModes from '#components/specimens/transport-modes.astro';
 		</Cell>
 	</SpecimenGrid>
 </Section>
+
+<style>
+	.filter {
+		font-family: var(--font-mono);
+	}
+</style>

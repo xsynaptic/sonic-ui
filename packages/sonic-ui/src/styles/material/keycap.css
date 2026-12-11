@@ -1,21 +1,11 @@
 @layer sonic.material {
+	.sonic-button,
+	.sonic-segmented {
+		/* No floor, so a well reads as a soft dent in whatever it sits on */
+		--_sonic-well-floor: var(--sonic-well, transparent);
+	}
+
 	:is(.sonic-button, .sonic-segmented, .sonic-toggle) {
-		--_sonic-well-floor: var(
-			--sonic-well,
-			linear-gradient(
-				var(--_sonic-light-fall),
-				color-mix(
-					in oklab,
-					color-mix(in oklab, var(--_sonic-unlit) 55%, #000) calc(100% * var(--_sonic-relief)),
-					transparent
-				),
-				color-mix(
-					in oklab,
-					color-mix(in oklab, var(--_sonic-unlit) 85%, #000) calc(100% * var(--_sonic-relief)),
-					transparent
-				)
-			)
-		);
 		--_sonic-engraving: drop-shadow(
 				calc(-0.4 * var(--_sonic-cast-x)) calc(-0.4 * var(--_sonic-cast-y))
 					calc(0.4 * var(--_sonic-unit))
@@ -25,6 +15,18 @@
 				calc(0.3 * var(--_sonic-cast-x)) calc(0.3 * var(--_sonic-cast-y)) 0
 					color-mix(in srgb, var(--_sonic-shine) calc(7% * var(--_sonic-relief)), transparent)
 			);
+	}
+
+	/* A toggle's track keeps a floor of plain shade, so it reads as a slot on any surface */
+	.sonic-toggle {
+		--_sonic-well-floor: var(
+			--sonic-well,
+			linear-gradient(
+				var(--_sonic-light-fall),
+				color-mix(in srgb, var(--_sonic-shade) calc(35% * var(--_sonic-relief)), transparent),
+				color-mix(in srgb, var(--_sonic-shade) calc(15% * var(--_sonic-relief)), transparent)
+			)
+		);
 	}
 
 	/* On the option rather than the strip, where forced colours clear the drop shade */

@@ -11,6 +11,7 @@
 		--_sonic-segmented-size: var(--sonic-segmented-size, 2rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-segmented):not([hidden]) {
 		display: contents;
 	}
@@ -95,22 +96,36 @@
 		background: transparent;
 		border: 0;
 		border-radius: var(--_sonic-segmented-inner-corner);
-		transition: color var(--_sonic-fade-duration) ease-out;
+		transition:
+			color var(--_sonic-fade-duration) ease-out,
+			--_sonic-cap var(--_sonic-fade-duration) ease-out;
 	}
 
-	.sonic-segmented-option:where([data-sonic-active]):not(:disabled),
+	.sonic-segmented-option:is(:focus-visible, :active),
+	.sonic-segmented-option[data-sonic-active] {
+		color: var(--_sonic-ink-lift);
+	}
+
+	@media (hover: hover) {
+		.sonic-segmented-option:hover {
+			color: var(--_sonic-ink-lift);
+		}
+	}
+
+	.sonic-segmented-option:where([data-sonic-active]):enabled,
 	.sonic-segmented-option[aria-checked='true'] {
 		--_sonic-keycap-shift: calc(var(--_sonic-keycap-depth) / 2);
 		--_sonic-keycap-scale: var(--_sonic-segmented-latched-scale);
 		--_sonic-keycap-drop: var(--_sonic-press-drop);
 	}
 
-	.sonic-segmented-option:where([data-sonic-active]):not(:disabled) {
+	.sonic-segmented-option:where([data-sonic-active]):enabled {
 		--_sonic-keycap-scale: var(--_sonic-segmented-press-scale);
 	}
 
 	.sonic-segmented-option[aria-checked='true'] {
 		--_sonic-keycap-glow: var(--_sonic-keycap-lit-glow);
+		--_sonic-segmented-legend-glow: var(--_sonic-legend-glow);
 
 		color: var(--_sonic-legend-lit, var(--_sonic-lit));
 		background: var(--_sonic-segmented-well-lit);
@@ -124,28 +139,14 @@
 		cursor: default;
 	}
 
-	.sonic-segmented-option:not([aria-checked='true'], :disabled):is(
-			:focus-visible,
-			:active,
-			[data-sonic-active]
-		) {
-		color: var(--_sonic-ink-lift);
-	}
-
-	@media (hover: hover) {
-		.sonic-segmented-option:not([aria-checked='true'], :disabled):hover {
-			color: var(--_sonic-ink-lift);
-		}
-	}
-
-	.sonic-segmented-option[aria-checked='true']:not(:disabled):focus-visible {
+	.sonic-segmented-option[aria-checked='true']:enabled:focus-visible {
 		--_sonic-legend-lit-from: var(--sonic-lit-hover, var(--_sonic-lit));
 
 		color: var(--_sonic-legend-lit, var(--_sonic-legend-lit-from));
 	}
 
 	@media (hover: hover) {
-		.sonic-segmented-option[aria-checked='true']:not(:disabled):hover {
+		.sonic-segmented-option[aria-checked='true']:enabled:hover {
 			--_sonic-legend-lit-from: var(--sonic-lit-hover, var(--_sonic-lit));
 
 			color: var(--_sonic-legend-lit, var(--_sonic-legend-lit-from));
@@ -168,17 +169,13 @@
 		padding-inline: calc(var(--_sonic-segmented-size) * var(--_sonic-segmented-padding-ratio));
 
 		& > * {
-			filter: var(--_sonic-engraving);
+			filter: var(--_sonic-engraving) var(--_sonic-segmented-legend-glow,);
 		}
 
 		& > svg {
 			inline-size: calc(var(--_sonic-segmented-size) * var(--_sonic-segmented-icon-ratio));
 			block-size: calc(var(--_sonic-segmented-size) * var(--_sonic-segmented-icon-ratio));
 		}
-	}
-
-	.sonic-segmented-option[aria-checked='true'] .sonic-segmented-cap > * {
-		filter: var(--_sonic-engraving) var(--_sonic-legend-glow);
 	}
 
 	@media (forced-colors: active) {
@@ -193,10 +190,6 @@
 
 			&:disabled {
 				--_sonic-ink: ButtonFace;
-			}
-
-			& .sonic-segmented-cap > * {
-				filter: none;
 			}
 		}
 	}

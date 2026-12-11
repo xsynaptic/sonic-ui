@@ -8,23 +8,16 @@ import '#styles/playground.css';
 // Top margin centers the instrument, not the status line under it
 ---
 
-<Document
-	bodyClass="bg-ground text-text antialiased"
-	scheme="dark"
-	skin="amber"
-	title="sonic-ui fixtures, social image"
->
-	<main class="grid h-[640px] w-[1280px] grid-cols-[340px_auto] gap-10 overflow-hidden pl-12">
-		<div class="grid content-center gap-6">
-			<h1 class="text-[76px] leading-none text-text-strong">
+<Document scheme="dark" theme="amber" title="sonic-ui fixtures, social image">
+	<main class="card">
+		<div class="intro">
+			<h1 class="title">
 				<Wordmark />
 			</h1>
-			<p class="text-2xl leading-snug text-text-muted">
-				Native custom elements for audio interfaces, skinned with tokens.
-			</p>
-			<p class="font-mono text-sm text-text">pnpm add @xsynaptic/sonic-ui</p>
+			<p class="lead">Native custom elements for audio interfaces, themed with tokens.</p>
+			<p class="install">pnpm add @xsynaptic/sonic-ui</p>
 		</div>
-		<div class="mt-[57px]">
+		<div class="instrument">
 			<TapeEcho />
 		</div>
 	</main>
@@ -36,3 +29,44 @@ import '#styles/playground.css';
 		import '#scripts/tape-echo/tape-echo.ts';
 	</script>
 </Document>
+
+<style>
+	.card {
+		display: grid;
+		grid-template-columns: 340px auto;
+		gap: 2.5rem;
+		inline-size: 1280px;
+		block-size: 640px;
+		padding-inline-start: 3rem;
+		overflow: hidden;
+	}
+
+	.intro {
+		display: grid;
+		gap: 1.5rem;
+		align-content: center;
+	}
+
+	.title {
+		font-size: 76px;
+		line-height: 1;
+		color: var(--text-strong);
+	}
+
+	.lead {
+		font-size: 1.5rem;
+		line-height: 1.375;
+		color: var(--text-muted);
+	}
+
+	.install {
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+		color: var(--text);
+	}
+
+	.instrument {
+		margin-block-start: 57px;
+	}
+</style>

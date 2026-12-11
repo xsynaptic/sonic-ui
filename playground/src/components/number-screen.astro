@@ -1,0 +1,13 @@
+<div class="sonic-screen screen">
+	<slot />
+</div>
+
+<style>
+	.screen {
+		--sonic-screen-inset-ratio: 0;
+		--sonic-screen-size: 1.75rem;
+
+		inline-size: fit-content;
+		font-family: var(--sonic-glass-font, var(--font-mono));
+	}
+</style>

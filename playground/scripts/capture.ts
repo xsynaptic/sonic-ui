@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 
 interface Look {
 	scheme: string;
-	skin: string;
+	theme: string;
 }
 
 interface Shot {
@@ -45,8 +45,8 @@ async function open(browser: Browser, { look, path, scale, viewport }: Shot): Pr
 	const context = await browser.newContext({ deviceScaleFactor: scale, viewport });
 
 	if (look) {
-		await context.addInitScript(({ scheme, skin }) => {
-			localStorage.setItem('sonic-playground-skin', skin);
+		await context.addInitScript(({ scheme, theme }) => {
+			localStorage.setItem('sonic-playground-theme', theme);
 			localStorage.setItem('sonic-playground-scheme', scheme);
 		}, look);
 	}
@@ -89,7 +89,7 @@ async function play(page: Page): Promise<void> {
 async function captureWordmarks(browser: Browser): Promise<void> {
 	const page = await open(browser, { path: '/fixtures/wordmark/', scale: 4, viewport: desktop });
 
-	await clear(page, '[data-ground]');
+	await clear(page, 'body, [data-ground]');
 	for (const scheme of schemes) {
 		await page
 			.locator(`[data-wordmark="${scheme}"]`)
@@ -101,7 +101,7 @@ async function captureWordmarks(browser: Browser): Promise<void> {
 async function captureHeroes(browser: Browser): Promise<void> {
 	for (const scheme of schemes) {
 		const page = await open(browser, {
-			look: { scheme, skin: 'amber' },
+			look: { scheme, theme: 'amber' },
 			path: '/demos/tape-echo/',
 			scale: 2,
 			viewport: desktop,

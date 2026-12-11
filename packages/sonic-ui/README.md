@@ -1,6 +1,6 @@
 # @xsynaptic/sonic-ui
 
-Native custom elements for audio interfaces. Each control renders in the light DOM, skinned with `--sonic-*` tokens (CSS custom properties). No framework, no runtime dependencies.
+Native custom elements for audio interfaces. Each control renders in the light DOM, themed with `--sonic-*` tokens (CSS custom properties). No framework, no runtime dependencies.
 
 Early and unstable: any 0.x release may break the API, and the changelog is where a control's behaviour is described. This README holds setup and the contracts every control shares. For the rest, read the package:
 
@@ -23,17 +23,17 @@ import '@xsynaptic/sonic-ui/define';
 
 @import 'reset.css' layer(base);
 @import '@xsynaptic/sonic-ui/controls.css';
-@import '@xsynaptic/sonic-ui/skins/slate.css';
+@import '@xsynaptic/sonic-ui/themes/slate.css';
 ```
 
 ```html
-<body class="sonic-skin-slate">
+<body class="sonic-theme-slate">
 	<sonic-dial aria-label="Cutoff" value="40"></sonic-dial>
 </body>
 ```
 
 - Every sheet sits in the `sonic` layer. A rule outside any layer beats every layered one, so an unlayered reset strips padding, borders and type from the controls: import a reset into a layer declared before `sonic`, and keep your own rules in one declared after.
-- A skin sheet does nothing until its class, `sonic-skin-<name>`, is on an ancestor. The skins are `slate`, `amber`, `ivory`, `lime` and `flat`. With no skin a control is bare, drawn in the text colour around it.
+- A theme sheet does nothing until its class, `sonic-theme-<name>`, is on an ancestor. The themes are `slate`, `amber`, `ivory`, `lime` and `flat`. With no theme a control is bare, drawn in the text colour around it.
 - `./define` registers every control and `./define/<control>` registers one. A waveform or wave strip registered on its own draws without its tint until you also import `./define/wave-tint`. `.` exports the classes and registers nothing.
 - Under a bundler that sets the `development` condition, as Vite's dev server does, the controls warn in the console about a missing sheet, a reset, a box property on a host and a child they do not use. Read the console before debugging.
 - jsdom is unsupported: it has no `slot.assign()` (checked on 31.0.1), so most controls throw as they connect. Test in happy-dom or a real browser.
@@ -56,9 +56,9 @@ import '@xsynaptic/sonic-ui/define';
 - A state a control sets itself is an attribute on its drawn part, `data-sonic-<state>`, selected as `.sonic-slider[data-sonic-dragging]`.
 - The LED, the panel, the ring and the screen have no behaviour, so they are classes on your own elements (`sonic-led`, `sonic-panel`, `sonic-ring`, `sonic-screen`). A control draws no glass of its own: wrap one in a screen for the encased look.
 
-## Skinning
+## Theming
 
-A skin is one rule that sets tokens on a class; copy `dist/skins/flat.css` to start one. Tokens, hook classes (`.sonic-dial`), `data-sonic-*` attributes and states are the public surface. Anything starting `--_sonic-` is private and changes without notice.
+A theme is one rule that sets tokens on a class; copy `dist/themes/flat.css` to start one. Tokens, hook classes (`.sonic-dial`), `data-sonic-*` attributes and states are the public surface. Anything starting `--_sonic-` is private and changes without notice.
 
 - Set tokens, not rules on hook classes. If a look needs a hook-class rule, a token is missing.
 - A token ending in `-ratio` is a unitless share of the control's size, so one size token scales the whole control. A length token takes any CSS length except a percentage.

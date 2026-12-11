@@ -109,6 +109,17 @@ test('a hovered or latched cap keeps to system colours, and a disabled latched c
 	];
 	const button = page.locator('#mute .sonic-button');
 
+	await page.evaluate(() => {
+		const loud = {
+			'--sonic-cap': 'rgb(255, 0, 0)',
+			'--sonic-cap-disabled': 'rgb(0, 255, 0)',
+			'--sonic-cap-hover': 'rgb(255, 0, 255)',
+			'--sonic-cap-lit': 'rgb(0, 0, 255)',
+			'--sonic-cap-lit-hover': 'rgb(255, 255, 0)',
+		};
+
+		for (const [name, value] of Object.entries(loud)) document.body.style.setProperty(name, value);
+	});
 	await page.locator('#level .sonic-dial').hover();
 	const dial = await paintOf(page, '#level .sonic-dial-cap');
 
@@ -144,10 +155,17 @@ test('a hovered or latched cap keeps to system colours, and a disabled latched c
 	);
 
 	expect(inks).toEqual([buttonFace, buttonFace]);
+
+	const grayText = await systemColour(page, 'GrayText');
+
+	const disabledButton = await paintOf(page, '#mute .sonic-button-cap');
+	const disabledOption = await paintOf(page, '#mode [aria-checked="true"] .sonic-segmented-cap');
+
+	expect([disabledButton.colour, disabledOption.colour]).toEqual([grayText, grayText]);
 });
 
 test('a bare blank cap is edged by its rim alone', async ({ page }) => {
-	await page.goto('/fixtures/no-skin/');
+	await page.goto('/fixtures/no-theme/');
 
 	const buttonText = await systemColour(page, 'ButtonText');
 	const [, rim, edge] = await page
@@ -340,6 +358,16 @@ test('each part at rest paints in its system colours', async ({ page }) => {
 		expect.soft(arc.image).toContain(grayText);
 		expect.soft(arc.image).toContain(highlight);
 		expect.soft(button).toBe('auto');
+	});
+
+	await test.step('a busy spinner runs its light in Highlight', async () => {
+		const head = await page
+			.locator('#loading-spinner .sonic-button-spinner-glow:last-child')
+			.evaluate((head) => getComputedStyle(head, '::before').backgroundImage);
+
+		expect
+			.soft(head)
+			.toContain(await systemColour(page, 'color-mix(in oklab, Highlight 80%, transparent)'));
 	});
 
 	await test.step('a switch draws its bat in CanvasText and a panel keeps its edge', async () => {

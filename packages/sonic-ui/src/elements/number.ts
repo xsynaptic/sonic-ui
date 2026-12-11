@@ -1,5 +1,6 @@
 import { SonicValueElement } from '#elements/value-element.ts';
 import { requireChild, template } from '#lib/render.ts';
+import { writeText } from '#lib/write-text.ts';
 
 declare global {
 	interface HTMLElementTagNameMap {
@@ -71,7 +72,7 @@ export class SonicNumber extends SonicValueElement {
 	}
 
 	protected draw(): void {
-		this.#digits.textContent = this.valueText;
+		writeText(this.#digits, this.valueText);
 	}
 
 	protected override tapTarget(): number | undefined {

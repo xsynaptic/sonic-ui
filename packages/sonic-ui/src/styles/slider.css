@@ -42,6 +42,7 @@
 		--_sonic-slider-length: var(--sonic-slider-length, 8rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-slider):not([hidden]) {
 		display: contents;
 	}
@@ -55,6 +56,7 @@
 		overflow: hidden;
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
 	sonic-slider[orientation='vertical']:not(:defined, [hidden]) {
 		inline-size: var(--_sonic-slider-size);
 		block-size: var(--_sonic-slider-length);
@@ -124,13 +126,13 @@
 		}
 	}
 
-	:where(:not(:disabled)) > .sonic-slider:focus-visible,
+	.sonic-slider:focus-visible,
 	.sonic-slider[data-sonic-dragging] {
 		--_sonic-slider-groove-held: 1;
 	}
 
 	@media (hover: hover) {
-		:where(:not(:disabled)) > .sonic-slider:hover {
+		.sonic-slider:hover {
 			--_sonic-slider-groove-hovered: 1;
 			--_sonic-slider-groove-hover-delay: var(--sonic-slider-groove-hover-delay, 0s);
 		}
@@ -138,23 +140,11 @@
 
 	.sonic-slider::before {
 		position: absolute;
-		inset: min(0px, calc((100% - var(--sonic-target-size, 100%)) / 2)) 0;
+		inset: var(
+			--_sonic-slider-target-inset,
+			min(0px, calc((100% - var(--sonic-target-size, 100%)) / 2)) 0
+		);
 		content: '';
-	}
-
-	[orientation='vertical'] > .sonic-slider::before {
-		inset: 0 min(0px, calc((100% - var(--sonic-target-size, 100%)) / 2));
-	}
-
-	[orientation='vertical'] > .sonic-slider {
-		--_sonic-slider-toward: to top;
-		--_sonic-slider-across: to right;
-		--_sonic-slider-cursor: ns-resize;
-		--_sonic-slider-travel: calc(100cqb - var(--_sonic-slider-cap));
-
-		inline-size: var(--_sonic-slider-size);
-		block-size: var(--_sonic-slider-length);
-		touch-action: var(--sonic-touch-action, pan-x);
 	}
 
 	.sonic-slider[data-sonic-dragging] {
@@ -213,21 +203,9 @@
 		}
 	}
 
-	[dimmed] > .sonic-slider {
-		--_sonic-slider-lit: var(--_sonic-lit-off);
-	}
-
-	:disabled > .sonic-slider {
-		--_sonic-slider-lit: var(--_sonic-lit-disabled);
-		--_sonic-slider-cursor: default;
-	}
-
+	/* fallow-ignore-next-line css-selector-complexity -- gates on the consumer's value labels, which may sit on either side of the drawn control */
 	.sonic-slider:is([data-sonic-value] ~ *, :has(~ [data-sonic-value])) {
 		--_sonic-slider-scale-band: calc(var(--_sonic-slider-size) * var(--_sonic-slider-scale-ratio));
-	}
-
-	[groove-press='none'] > .sonic-slider:not([data-sonic-dragging]) {
-		cursor: default;
 	}
 
 	.sonic-slider-notches {
@@ -259,13 +237,10 @@
 		);
 	}
 
-	[orientation='vertical'] > .sonic-slider > .sonic-slider-notches {
-		inset: calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) 0
-			calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) var(--_sonic-slider-scale-band);
-	}
-
-	:not([notched]) > .sonic-slider > .sonic-slider-notches {
-		display: none;
+	:not([notched]) > .sonic-slider {
+		& > .sonic-slider-notches {
+			display: none;
+		}
 	}
 
 	.sonic-slider-scale {
@@ -285,20 +260,6 @@
 			inset-inline-start: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
 			inline-size: var(--_sonic-hairline);
 			block-size: calc(var(--_sonic-slider-scale-band) * 0.4);
-			translate: none;
-		}
-	}
-
-	[orientation='vertical'] > .sonic-slider > .sonic-slider-scale {
-		& > * {
-			inset: auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along) auto;
-			translate: 0 50%;
-		}
-
-		& > .sonic-scale-tick {
-			inset-block-end: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
-			inline-size: calc(var(--_sonic-slider-scale-band) * 0.4);
-			block-size: var(--_sonic-hairline);
 			translate: none;
 		}
 	}
@@ -334,13 +295,6 @@
 		box-shadow: var(--_sonic-groove), var(--_sonic-focus-shadow);
 	}
 
-	[orientation='vertical'] > .sonic-slider > .sonic-slider-groove {
-		inset: calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
-			calc(100% - var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2)
-			calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
-			calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2);
-	}
-
 	.sonic-slider-modulation {
 		--_sonic-slider-modulation: var(
 			--sonic-modulation,
@@ -365,15 +319,10 @@
 		border-radius: calc(var(--_sonic-slider-modulation-band) / 2);
 	}
 
-	[orientation='vertical'] > .sonic-slider > .sonic-slider-modulation {
-		inset: auto auto var(--_sonic-slider-modulation-start)
-			calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-modulation-band) / 2);
-		inline-size: var(--_sonic-slider-modulation-band);
-		block-size: var(--_sonic-slider-modulation-length);
-	}
-
-	:not([modulation]) > .sonic-slider > .sonic-slider-modulation {
-		display: none;
+	:not([modulation]) > .sonic-slider {
+		& > .sonic-slider-modulation {
+			display: none;
+		}
 	}
 
 	.sonic-slider[data-sonic-modulated] > .sonic-slider-modulation {
@@ -429,19 +378,19 @@
 		}
 	}
 
-	:where([orientation='vertical'])
-		> .sonic-slider[data-sonic-modulated]
-		> .sonic-slider-modulation {
-		&::before {
-			inset: auto 0 var(--_sonic-slider-live-start);
-			inline-size: auto;
-			block-size: var(--_sonic-slider-live-length);
-		}
+	:where([orientation='vertical']) > .sonic-slider {
+		&[data-sonic-modulated] > .sonic-slider-modulation {
+			&::before {
+				inset: auto 0 var(--_sonic-slider-live-start);
+				inline-size: auto;
+				block-size: var(--_sonic-slider-live-length);
+			}
 
-		&::after {
-			inset: auto var(--_sonic-slider-tick-overhang) var(--_sonic-slider-tick-start);
-			inline-size: auto;
-			block-size: var(--_sonic-hairline);
+			&::after {
+				inset: auto var(--_sonic-slider-tick-overhang) var(--_sonic-slider-tick-start);
+				inline-size: auto;
+				block-size: var(--_sonic-hairline);
+			}
 		}
 	}
 
@@ -496,37 +445,104 @@
 		}
 	}
 
-	[orientation='vertical'] > .sonic-slider > .sonic-slider-cap {
-		inset: auto 0 0 var(--_sonic-slider-scale-band);
-		inline-size: auto;
-		block-size: var(--_sonic-slider-cap);
-		translate: 0 calc(-1 * var(--_sonic-slider-offset));
+	[orientation='vertical'] > .sonic-slider {
+		--_sonic-slider-toward: to top;
+		--_sonic-slider-across: to right;
+		--_sonic-slider-cursor: ns-resize;
+		--_sonic-slider-travel: calc(100cqb - var(--_sonic-slider-cap));
+		--_sonic-slider-target-inset: 0 min(0px, calc((100% - var(--sonic-target-size, 100%)) / 2));
 
-		&::after {
-			inset: calc(50% - var(--_sonic-slider-indicator-width) / 2)
-				var(--_sonic-slider-indicator-inset);
+		inline-size: var(--_sonic-slider-size);
+		block-size: var(--_sonic-slider-length);
+		touch-action: var(--sonic-touch-action, pan-x);
+
+		& > .sonic-slider-notches {
+			inset: calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) 0
+				calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) var(--_sonic-slider-scale-band);
+		}
+
+		& > .sonic-slider-scale {
+			& > * {
+				inset: auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along) auto;
+				translate: 0 50%;
+			}
+
+			& > .sonic-scale-tick {
+				inset-block-end: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
+				inline-size: calc(var(--_sonic-slider-scale-band) * 0.4);
+				block-size: var(--_sonic-hairline);
+				translate: none;
+			}
+		}
+
+		& > .sonic-slider-groove {
+			inset: calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
+				calc(100% - var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2)
+				calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
+				calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2);
+		}
+
+		& > .sonic-slider-modulation {
+			inset: auto auto var(--_sonic-slider-modulation-start)
+				calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-modulation-band) / 2);
+			inline-size: var(--_sonic-slider-modulation-band);
+			block-size: var(--_sonic-slider-modulation-length);
+		}
+
+		& > .sonic-slider-cap {
+			inset: auto 0 0 var(--_sonic-slider-scale-band);
+			inline-size: auto;
+			block-size: var(--_sonic-slider-cap);
+			translate: 0 calc(-1 * var(--_sonic-slider-offset));
+
+			&::after {
+				inset: calc(50% - var(--_sonic-slider-indicator-width) / 2)
+					var(--_sonic-slider-indicator-inset);
+			}
 		}
 	}
 
-	:disabled > .sonic-slider > .sonic-slider-cap::after {
-		background: var(--_sonic-ink-disabled);
+	[dimmed] > .sonic-slider {
+		--_sonic-slider-lit: var(--_sonic-lit-off);
 	}
 
-	[groove-press='none'] > .sonic-slider > .sonic-slider-cap {
-		cursor: var(--_sonic-slider-cursor);
+	:disabled > .sonic-slider {
+		--_sonic-slider-lit: var(--_sonic-lit-disabled);
+		--_sonic-slider-cursor: default;
+		--_sonic-slider-groove-held: 0;
+		--_sonic-slider-groove-hovered: 0;
+		--_sonic-slider-groove-hover-delay: 0s;
+
+		& > .sonic-slider-cap {
+			&::after {
+				background: var(--_sonic-ink-disabled);
+			}
+		}
+	}
+
+	[groove-press='none'] > .sonic-slider {
+		&:not([data-sonic-dragging]) {
+			cursor: default;
+		}
+
+		& > .sonic-slider-cap {
+			cursor: var(--_sonic-slider-cursor);
+		}
 	}
 
 	/* Bare `block-start` spans the viewport; `translate` belongs to the open transition */
-	:not([orientation='vertical']) > .sonic-slider > .sonic-slider-readout {
-		--_sonic-slider-readout-at: calc(
-			var(--_sonic-slider-cap) / 2 +
-				var(--_sonic-slider-readout-value, var(--_sonic-slider-value, 0)) *
-				var(--_sonic-slider-travel)
-		);
+	:not([orientation='vertical']) > .sonic-slider {
+		& > .sonic-slider-readout {
+			--_sonic-slider-readout-at: calc(
+				var(--_sonic-slider-cap) / 2 +
+					var(--_sonic-slider-readout-value, var(--_sonic-slider-value, 0)) *
+					var(--_sonic-slider-travel)
+			);
 
-		inset-inline: var(--_sonic-slider-readout-at) calc(100cqi - var(--_sonic-slider-readout-at));
-		justify-self: center;
-		position-area: block-start center;
+			inset-inline: var(--_sonic-slider-readout-at) calc(100cqi - var(--_sonic-slider-readout-at));
+			justify-self: center;
+			position-area: block-start center;
+		}
 	}
 
 	@media (forced-colors: active) {

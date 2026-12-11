@@ -86,8 +86,10 @@
 			}
 
 			@media (prefers-reduced-motion: no-preference) {
-				&:is(:focus-visible, :focus-within)::before,
-				&:has([data-sonic-dragging])::before {
+				/* fallow-ignore-next-line css-selector-complexity -- the glass breathes while a control inside it is dragged, which only `:has()` sees */
+				&:has([data-sonic-dragging])::before,
+				&:focus-visible::before,
+				&:focus-within::before {
 					animation: sonic-glass-breathe 3s ease-in-out infinite alternate;
 				}
 

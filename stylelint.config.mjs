@@ -26,6 +26,8 @@ const aboveFloor = {
 		'/^position-(area|try-fallbacks)$/': anyValue,
 		// Nothing is lost; the number box only undoes the value sheet's guarded `content`
 		'field-sizing': ['fixed'],
+		// A button's stacked legend centers on its line box rather than its ink, a little off its characters
+		'text-box': anyValue,
 		// Set on each canvas by script; without it, changing only the tint hue, the tint dynamics or the palette's stop count shows at the next repaint
 		'transition-behavior': ['allow-discrete'],
 	},
@@ -74,8 +76,8 @@ export default {
 			},
 		},
 		{
-			// A skin sets public tokens and nothing else
-			files: ['packages/sonic-ui/src/skins/**/*.css'],
+			// A theme sets public tokens and nothing else
+			files: ['packages/sonic-ui/src/themes/**/*.css'],
 			rules: {
 				'custom-property-pattern': '^sonic-[a-z0-9]+(-[a-z0-9]+)*$',
 				'property-disallowed-list': ['/^--_/'],
@@ -86,4 +88,15 @@ export default {
 	reportInvalidScopeDisables: true,
 	reportNeedlessDisables: true,
 	reportUnscopedDisables: true,
+	rules: {
+		// A fallow suppression sits directly under the comment explaining its rule, as stylelint's own commands may
+		'comment-empty-line-before': [
+			'always',
+			{
+				except: ['first-nested'],
+				ignore: ['stylelint-commands'],
+				ignoreComments: ['/^fallow-ignore/'],
+			},
+		],
+	},
 };

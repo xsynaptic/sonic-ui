@@ -1,0 +1,19 @@
+[
+	{
+		"name": "sonic-ui, every export",
+		"path": "packages/sonic-ui/dist/default/index.js",
+		"import": "*",
+		"limit": "47.5 kB"
+	},
+	{
+		"name": "sonic-ui, the button defined alone",
+		"path": "packages/sonic-ui/dist/default/define/button.js",
+		"limit": "5 kB"
+	},
+	{
+		"name": "sonic-ui, every stylesheet",
+		"path": "packages/sonic-ui/dist/styles/**/*.css",
+		"disablePlugins": ["@size-limit/rolldown"],
+		"limit": "46 kB"
+	}
+]

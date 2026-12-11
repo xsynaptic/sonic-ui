@@ -21,6 +21,7 @@
 		);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-keyboard):not([hidden]) {
 		display: contents;
 	}
@@ -340,7 +341,7 @@
 
 	.sonic-keyboard-key:focus-visible {
 		outline: 2px solid transparent;
-		outline-offset: var(--sonic-focus-outline-offset, -2px);
+		outline-offset: var(--_sonic-focus-offset);
 
 		&:not([data-sonic-pointer-focus]) {
 			--_sonic-focus-shadow: var(--_sonic-focus-glow);
@@ -352,9 +353,11 @@
 			opacity: var(--sonic-disabled-opacity, 0.5);
 		}
 
-		.sonic-keyboard-key:focus-visible:not([data-sonic-pointer-focus]) > .sonic-keyboard-cap {
-			outline: var(--sonic-focus-outline, 2px solid transparent);
-			outline-offset: var(--sonic-focus-outline-offset, -2px);
+		.sonic-keyboard-key:focus-visible:not([data-sonic-pointer-focus]) {
+			& > .sonic-keyboard-cap {
+				outline: var(--_sonic-focus-outline);
+				outline-offset: var(--_sonic-focus-offset);
+			}
 		}
 	}
 

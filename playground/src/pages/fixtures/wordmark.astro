@@ -1,7 +1,6 @@
 ---
-import Document from '#components/document.astro';
+import FixturePage from '#components/fixtures/fixture-page.astro';
 import Wordmark from '#components/wordmark.astro';
-import '#styles/playground.css';
 
 const grounds = [
 	{ name: 'light', style: 'color-scheme:light;background:#fff;color:#09090b' },
@@ -9,18 +8,28 @@ const grounds = [
 ];
 ---
 
-<Document title="sonic-ui fixtures, wordmark">
-	<main>
-		<h1 class="sr-only">Wordmark</h1>
-		{grounds.map((ground) => (
-			<div class="p-16" data-ground={true} style={ground.style}>
-				<div class="inline-flex p-[0.12em] text-[6rem] leading-none" data-wordmark={ground.name}>
-					<Wordmark />
-				</div>
+<FixturePage hasOwnLayout={true} heading="Wordmark" title="sonic-ui fixtures, wordmark">
+	{grounds.map((ground) => (
+		<div class="ground" data-ground={true} style={ground.style}>
+			<div class="mark" data-wordmark={ground.name}>
+				<Wordmark />
 			</div>
-		))}
-	</main>
+		</div>
+	))}
 	<script>
 		import '@xsynaptic/sonic-ui/define/dial';
 	</script>
-</Document>
+</FixturePage>
+
+<style>
+	.ground {
+		padding: 4rem;
+	}
+
+	.mark {
+		display: inline-flex;
+		padding: 0.12em;
+		font-size: 6rem;
+		line-height: 1;
+	}
+</style>

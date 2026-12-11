@@ -2,14 +2,13 @@
 import { Font } from 'astro:assets';
 
 interface Props {
-	bodyClass?: string;
 	description?: string;
 	scheme?: 'dark' | 'light';
-	skin?: string;
+	theme?: string;
 	title: string;
 }
 
-const { bodyClass, description, scheme, skin, title } = Astro.props;
+const { description, scheme, theme, title } = Astro.props;
 
 // `og:image` must be absolute; only the Pages build passes a site
 const preview = Astro.site
@@ -23,7 +22,7 @@ const favicon = `data:image/svg+xml,${encodeURIComponent(
 ---
 
 <!doctype html>
-<html class={skin ? `sonic-skin-${skin}` : undefined} data-scheme={scheme} lang="en">
+<html class={theme ? `sonic-theme-${theme}` : undefined} data-scheme={scheme} lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta content="width=device-width, initial-scale=1" name="viewport" />
@@ -45,7 +44,7 @@ const favicon = `data:image/svg+xml,${encodeURIComponent(
 		) : undefined}
 		<slot name="head" />
 	</head>
-	<body class={bodyClass}>
+	<body>
 		<slot />
 	</body>
 </html>

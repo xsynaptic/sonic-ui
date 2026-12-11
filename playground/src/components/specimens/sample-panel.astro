@@ -1,0 +1,50 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+import PanelTitle from '#components/panel-title.astro';
+
+interface Props {
+	id: string;
+	style?: HTMLAttributes<'section'>['style'];
+	title: string;
+}
+
+const { id, style, title } = Astro.props;
+---
+
+<section aria-labelledby={id} class="sonic-panel panel" style={style}>
+	<PanelTitle as="h3" id={id}>
+		{title}
+	</PanelTitle>
+	<div class="controls">
+		<sonic-dial aria-label={`${title} level`} value="60"></sonic-dial>
+		<sonic-button aria-label={`${title} on`} latching={true}>
+			<span class="sonic-led"></span>
+		</sonic-button>
+	</div>
+	<hr class="sonic-panel-rule" />
+	<div class="sync">
+		<sonic-switch aria-label={`${title} sync`}></sonic-switch>
+	</div>
+</section>
+
+<style>
+	.panel {
+		display: grid;
+		gap: 0.75rem;
+		inline-size: 100%;
+		padding: 1rem;
+	}
+
+	.controls {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.sync {
+		display: flex;
+		justify-content: center;
+	}
+</style>

@@ -56,6 +56,8 @@
 	}
 
 	/* Before the lit rule, which a latched button's LED also matches */
+
+	/* fallow-ignore-next-line css-selector-complexity -- an LED reads idle from its own state or from an armed or busy enabled button around it */
 	.sonic-led:is(
 		[data-sonic-lit='idle'],
 		:where(:is([armed], [busy]) > .sonic-button:not(:disabled, [aria-disabled='true'])) *
@@ -74,6 +76,7 @@
 		}
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- an LED reads lit from its own state, a latched button or option, a toggle position, or sitting beside a control at its origin */
 	.sonic-led:is(
 		[data-sonic-lit]:where(:not([data-sonic-lit='idle'])),
 		:where(
@@ -123,8 +126,9 @@
 		}
 	}
 
-	:is(.sonic-button:is(:disabled, [aria-disabled='true']), .sonic-segmented-option:disabled)
-		.sonic-led {
+	.sonic-button:disabled .sonic-led,
+	.sonic-button[aria-disabled='true'] .sonic-led,
+	.sonic-segmented-option:disabled .sonic-led {
 		--_sonic-lit: inherit;
 	}
 }

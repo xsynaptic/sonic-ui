@@ -1,5 +1,5 @@
 @layer sonic {
-	.sonic-skin-slate {
+	.sonic-theme-slate {
 		--sonic-relief: 1;
 		--sonic-lit: oklch(79.7% 0.134 212deg);
 		--sonic-unlit: oklch(27.9% 0.037 260deg);

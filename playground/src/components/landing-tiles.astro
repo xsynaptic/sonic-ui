@@ -3,8 +3,11 @@ import Repeat from '@lucide/astro/icons/repeat';
 
 import type { Slug } from '#scripts/controls.ts';
 
+import MeterPair from '#components/meter-pair.astro';
+import NumberScreen from '#components/number-screen.astro';
 import Cell from '#components/specimens/cell.astro';
 import FilterModes from '#components/specimens/filter-modes.astro';
+import SamplePanel from '#components/specimens/sample-panel.astro';
 import Section from '#components/specimens/section.astro';
 import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 import { categories, controls } from '#scripts/controls.ts';
@@ -45,7 +48,7 @@ const shares = [
 		<Cell {...tile('dial')} span="wide">
 			<sonic-dial
 				aria-labelledby="tile-dial"
-				class="[--sonic-dial-size:4rem] [--sonic-dial-scale-font-ratio:0.16]"
+				class="master"
 				default="7"
 				max="10"
 				readout={true}
@@ -60,7 +63,7 @@ const shares = [
 		<Cell {...tile('slider')}>
 			<sonic-slider
 				aria-labelledby="tile-slider"
-				class="[--sonic-slider-length:8rem] [--sonic-slider-size:3.25rem]"
+				class="fader"
 				data-format="db-kill"
 				default="0"
 				max="10"
@@ -81,7 +84,7 @@ const shares = [
 				<sonic-button
 					aria-label={`Hot cue ${String(index + 1)}`}
 					armed={true}
-					class="font-mono"
+					class="hot-cue"
 					latching={true}
 					pressed={index === 1 || undefined}
 					style={{ '--sonic-lit': colour }}
@@ -93,7 +96,7 @@ const shares = [
 		<Cell {...tile('switch')}>
 			<sonic-switch
 				aria-labelledby="tile-switch"
-				class="font-mono text-text uppercase"
+				class="positions"
 				orientation="horizontal"
 				value="off"
 			>
@@ -103,7 +106,7 @@ const shares = [
 			</sonic-switch>
 		</Cell>
 		<Cell {...tile('toggle')}>
-			<sonic-toggle aria-labelledby="tile-toggle" class="font-mono uppercase" value="a">
+			<sonic-toggle aria-labelledby="tile-toggle" class="assign" value="a">
 				<span data-sonic-lit="" data-sonic-value="a">
 					A
 				</span>
@@ -114,12 +117,12 @@ const shares = [
 			</sonic-toggle>
 		</Cell>
 		<Cell {...tile('segmented')} span="wide">
-			<sonic-segmented aria-labelledby="tile-segmented" class="font-mono" value="lp">
+			<sonic-segmented aria-labelledby="tile-segmented" class="mode" value="lp">
 				<FilterModes hasNotch={true} />
 			</sonic-segmented>
 		</Cell>
 		<Cell {...tile('number')}>
-			<div class="sonic-screen w-fit [font-family:var(--sonic-glass-font,var(--font-mono))] [--sonic-screen-inset-ratio:0] [--sonic-screen-size:1.75rem]">
+			<NumberScreen>
 				<sonic-number
 					aria-labelledby="tile-number"
 					data-format="bpm"
@@ -129,7 +132,7 @@ const shares = [
 					step="0.1"
 					value="120"
 				></sonic-number>
-			</div>
+			</NumberScreen>
 		</Cell>
 		<Cell {...tile('xy')} span="wide">
 			<div class="sonic-screen">
@@ -168,11 +171,11 @@ const shares = [
 			></sonic-keyboard>
 		</Cell>
 		<Cell {...tile('split')} span="wide">
-			<sonic-split aria-labelledby="tile-split" class="contents">
+			<sonic-split aria-labelledby="tile-split" class="split">
 				{shares.map((share) => (
 					<sonic-slider
 						aria-label={`Share ${share.label}`}
-						class="[--sonic-slider-length:7rem]"
+						class="share"
 						orientation="vertical"
 						readout={true}
 						value={share.value}
@@ -185,35 +188,26 @@ const shares = [
 <Section title={categories[1].label}>
 	<SpecimenGrid>
 		<Cell {...tile('led')}>
-			<sonic-button
-				aria-labelledby="tile-led"
-				class="font-mono [--sonic-button-font-ratio:0.25]"
-				data-two-colour={true}
-				latching={true}
-			>
+			<sonic-button aria-labelledby="tile-led" class="phase" data-two-colour={true} latching={true}>
 				<span class="sonic-led" data-sonic-lit="ok"></span>
 				<span aria-hidden="true">PH</span>
 			</sonic-button>
 		</Cell>
 		<Cell {...tile('meter')}>
-			<div aria-labelledby="tile-meter" class="flex gap-1" role="group">
+			<MeterPair aria-labelledby="tile-meter" role="group">
 				<sonic-meter></sonic-meter>
 				<sonic-meter></sonic-meter>
-			</div>
+			</MeterPair>
 		</Cell>
 		<Cell {...tile('screen')} span="wide">
-			<div
-				aria-labelledby="tile-screen"
-				class="sonic-screen min-w-30 font-mono text-sm"
-				role="group"
-			>
+			<div aria-labelledby="tile-screen" class="sonic-screen reading" role="group">
 				440 Hz
 			</div>
 		</Cell>
 	</SpecimenGrid>
 	<SpecimenGrid size="wide">
 		<Cell {...tile('ticker')}>
-			<div class="sonic-screen w-64 max-w-full font-mono text-sm">
+			<div class="sonic-screen marquee">
 				<sonic-ticker data-ticker={true}>
 					A long title that runs well past the end of the box it sits in
 				</sonic-ticker>
@@ -223,7 +217,7 @@ const shares = [
 			<sonic-wavestrip
 				aria-labelledby="tile-wavestrip"
 				cancellable={true}
-				class="[--sonic-marker-hot:oklch(78%_0.15_85deg)] [--sonic-wavestrip-length:20rem] [--sonic-wavestrip-marker-ratio:0.28]"
+				class="strip"
 				data-format="clock"
 				data-marker-shapes={true}
 				data-markers="30:hot=A 60..95:intro 96:hot=B 150:hot=C 156:hot=D 215:hot=E 260:hot=F~"
@@ -237,7 +231,7 @@ const shares = [
 		<Cell {...tile('waveform')}>
 			<sonic-waveform
 				aria-labelledby="tile-waveform"
-				class="[--sonic-waveform-length:20rem]"
+				class="wave"
 				data-bands="3"
 				data-format="clock-tenths"
 				data-markers="146=Intro 151.5=Second_track 158=Outro~"
@@ -257,38 +251,18 @@ const shares = [
 		</Cell>
 		<Cell {...tile('spectrum')}>
 			<div aria-labelledby="tile-spectrum" class="sonic-screen" role="group">
-				<sonic-spectrum
-					class="[--sonic-spectrum-length:20rem]"
-					data-spectrum-shape="2"
-				></sonic-spectrum>
+				<sonic-spectrum class="spectrum" data-spectrum-shape="2"></sonic-spectrum>
 			</div>
 		</Cell>
 		<Cell {...tile('panel')}>
-			<section aria-labelledby="tile-panel-title" class="sonic-panel grid w-full gap-3 p-4">
-				<h3
-					class="sonic-panel-title font-mono text-[0.625rem] tracking-[0.14em] uppercase"
-					id="tile-panel-title"
-				>
-					Filter
-				</h3>
-				<div class="flex items-center justify-center gap-4">
-					<sonic-dial aria-label="Filter level" value="60"></sonic-dial>
-					<sonic-button aria-label="Filter on" latching={true}>
-						<span class="sonic-led"></span>
-					</sonic-button>
-				</div>
-				<hr class="sonic-panel-rule" />
-				<div class="flex justify-center">
-					<sonic-switch aria-label="Filter sync"></sonic-switch>
-				</div>
-			</section>
+			<SamplePanel id="tile-panel-title" title="Filter" />
 		</Cell>
 	</SpecimenGrid>
 </Section>
 <Section title={categories[2].label}>
 	<SpecimenGrid>
 		<Cell {...tile('ring')}>
-			<span class="sonic-ring [--sonic-ring-size:calc(2rem/0.75)]" data-ring-loop={true}>
+			<span class="sonic-ring loop" data-ring-loop={true}>
 				<sonic-button aria-labelledby="tile-ring" latching={true} pressed={true}>
 					<Repeat aria-hidden="true" />
 				</sonic-button>
@@ -306,3 +280,79 @@ const shares = [
 	import '#scripts/spectrum-frames.ts';
 	import '#scripts/two-colour.ts';
 </script>
+
+<style>
+	.master {
+		--sonic-dial-scale-font-ratio: 0.16;
+		--sonic-dial-size: 4rem;
+	}
+
+	.fader {
+		--sonic-slider-length: 8rem;
+		--sonic-slider-size: 3.25rem;
+	}
+
+	.hot-cue,
+	.mode {
+		font-family: var(--font-mono);
+	}
+
+	.positions {
+		font-family: var(--font-mono);
+		color: var(--text);
+		text-transform: uppercase;
+	}
+
+	.assign {
+		font-family: var(--font-mono);
+		text-transform: uppercase;
+	}
+
+	.split {
+		display: contents;
+	}
+
+	.share {
+		--sonic-slider-length: 7rem;
+	}
+
+	.phase {
+		--sonic-button-font-ratio: 0.25;
+
+		font-family: var(--font-mono);
+	}
+
+	.reading,
+	.marquee {
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+	}
+
+	.reading {
+		min-inline-size: 7.5rem;
+	}
+
+	.marquee {
+		inline-size: 16rem;
+		max-inline-size: 100%;
+	}
+
+	.strip {
+		--sonic-marker-hot: oklch(78% 0.15 85deg);
+		--sonic-wavestrip-length: 20rem;
+		--sonic-wavestrip-marker-ratio: 0.28;
+	}
+
+	.wave {
+		--sonic-waveform-length: 20rem;
+	}
+
+	.spectrum {
+		--sonic-spectrum-length: 20rem;
+	}
+
+	.loop {
+		--sonic-ring-size: calc(2rem / 0.75);
+	}
+</style>

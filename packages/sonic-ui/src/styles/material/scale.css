@@ -22,7 +22,8 @@
 	}
 
 	@media (forced-colors: active) {
-		:is(.sonic-dial-scale, .sonic-slider-scale) > .sonic-scale-tick {
+		.sonic-dial-scale > .sonic-scale-tick,
+		.sonic-slider-scale > .sonic-scale-tick {
 			forced-color-adjust: none;
 			background: var(--_sonic-etch);
 		}

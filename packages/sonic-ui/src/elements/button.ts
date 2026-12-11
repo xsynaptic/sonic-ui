@@ -25,6 +25,30 @@ const renderButton = template(
 
 const holdKeys = new Set([' ', 'Enter']);
 
+const spinnerGlows = 11;
+
+// The head is index 0 and goes last, so it paints over its trail
+function renderSpinner(): HTMLSpanElement {
+	const spinner = document.createElement('span');
+	const path = document.createElement('span');
+
+	spinner.className = 'sonic-button-spinner';
+	spinner.setAttribute('aria-hidden', 'true');
+	// The head breathes on this child under reduced motion, so a host's reset must spare it too
+	path.dataset.sonicEssentialMotion = '';
+	spinner.append(path);
+
+	for (let index = spinnerGlows - 1; index >= 0; index -= 1) {
+		const glow = document.createElement('span');
+
+		glow.className = 'sonic-button-spinner-glow';
+		glow.style.setProperty('--_sonic-button-spinner-index', String(index));
+		path.append(glow);
+	}
+
+	return spinner;
+}
+
 const popupAttributes = {
 	controls: 'aria-controls',
 	expanded: 'aria-expanded',
@@ -125,7 +149,8 @@ export class SonicButton extends SonicFormElement {
 	protected override readonly boxProbe: BoxProbe = {
 		property: 'padding-inline-start',
 		ratio: '--_sonic-button-padding-ratio',
-		selector: '.sonic-button-cap > :not(svg, .sonic-led, [data-sonic-overlay])',
+		selector:
+			'.sonic-button-cap > :not(svg, .sonic-led, .sonic-button-spinner, [data-sonic-stacked])',
 	};
 
 	protected override readonly control = renderButton();
@@ -137,6 +162,8 @@ export class SonicButton extends SonicFormElement {
 	#isDirty = false;
 
 	#pressed = false;
+
+	#spinner: HTMLSpanElement | undefined;
 
 	attributeChangedCallback(name: string): void {
 		if (name === 'pressed') this.#isDirty = false;
@@ -173,7 +200,7 @@ export class SonicButton extends SonicFormElement {
 				control: button,
 				copy: copyNode,
 				place: (copies) => {
-					placeChildren(cap, copies);
+					placeChildren(cap, this.#spinner ? [...copies, this.#spinner] : copies);
 					this.#showLegend();
 				},
 			},
@@ -213,6 +240,7 @@ export class SonicButton extends SonicFormElement {
 		writeAttribute(button, 'disabled', this.isDisabled() ? '' : undefined);
 		writeAttribute(button, 'aria-disabled', this.#isSoftDisabled() ? 'true' : undefined);
 		writeAttribute(button, 'aria-busy', this.busy ? 'true' : undefined);
+		this.#drawSpinner(button);
 		writeAttribute(button, 'aria-pressed', this.latching ? String(this.pressed) : undefined);
 		this.toggleState('pressed', this.pressed);
 		this.forwardNaming(button, true);
@@ -266,6 +294,19 @@ export class SonicButton extends SonicFormElement {
 			},
 			{ signal },
 		);
+	}
+
+	#drawSpinner(button: HTMLButtonElement): void {
+		const isLoading = this.busy && !this.isDisabled() && !this.#isSoftDisabled();
+
+		if (!isLoading && !this.#spinner) return;
+
+		if (!this.#spinner) {
+			this.#spinner = renderSpinner();
+			requireChild(button, '.sonic-button-cap', HTMLSpanElement).append(this.#spinner);
+		}
+
+		this.#spinner.toggleAttribute('data-sonic-essential-motion', isLoading);
 	}
 
 	#forwardPopup(button: HTMLButtonElement): void {

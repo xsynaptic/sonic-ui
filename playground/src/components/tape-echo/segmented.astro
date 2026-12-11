@@ -1,0 +1,36 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Option {
+	label: string;
+	value: string;
+}
+
+interface Props extends HTMLAttributes<'div'> {
+	options: ReadonlyArray<Option>;
+	value: string;
+}
+
+const { class: className, options, value, ...attributes } = Astro.props;
+---
+
+<sonic-segmented class:list={['segmented', className]} value={value} {...attributes}>
+	{options.map((option) => (
+		<span class="option" data-sonic-value={option.value}>
+			{option.label}
+		</span>
+	))}
+</sonic-segmented>
+
+<style>
+	.segmented {
+		--sonic-segmented-size: 1.25rem;
+
+		font-family: var(--font-mono);
+	}
+
+	.option {
+		font-size: 0.5rem;
+		text-transform: uppercase;
+	}
+</style>

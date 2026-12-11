@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.41.0
+
+### Minor Changes
+
+- Renamed skins to themes (`./themes/*.css`, `.sonic-theme-*`), `data-sonic-overlay` to `data-sonic-stacked`, `--sonic-button-overlay-font-ratio` to `--sonic-button-stacked-font-ratio`, `--sonic-focus-outline-offset` to `--sonic-focus-offset` and `--sonic-focus-outline` to `--sonic-focus-width` (a length); removed `--sonic-button-face-radius-ratio`; a reduced-motion reset should spare `[data-sonic-essential-motion]` (the busy spinner).
+
 ## 0.40.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 import type { SonicSegmented } from '@xsynaptic/sonic-ui';
 
-const skinStorageKey = 'sonic-playground-skin';
+const themeStorageKey = 'sonic-playground-theme';
 const schemeStorageKey = 'sonic-playground-scheme';
 
 function read(key: string, fallback: string): string {
@@ -31,15 +31,15 @@ function applyScheme(scheme: string): void {
 	else document.documentElement.dataset.scheme = scheme;
 }
 
-function applySkin(skin: string): void {
+function applyTheme(theme: string): void {
 	const root = document.documentElement;
 
 	for (const name of root.classList) {
-		if (name.startsWith('sonic-skin-')) root.classList.remove(name);
+		if (name.startsWith('sonic-theme-')) root.classList.remove(name);
 	}
-	if (skin !== 'default') root.classList.add(`sonic-skin-${skin}`);
+	if (theme !== 'default') root.classList.add(`sonic-theme-${theme}`);
 
-	const scheme = homeSchemes[skin];
+	const scheme = homeSchemes[theme];
 	const choice = document.querySelector<SonicSegmented>('[data-scheme-choice]');
 	if (!scheme || !choice) return;
 
@@ -67,15 +67,15 @@ function bindChoice({ apply, fallback, key, selector }: Choice): void {
 	choice.addEventListener('change', () => {
 		apply(choice.value);
 		store(key, choice.value);
-		document.dispatchEvent(new Event('playground-skin'));
+		document.dispatchEvent(new Event('playground-theme'));
 	});
 }
 
 bindChoice({
-	apply: applySkin,
+	apply: applyTheme,
 	fallback: 'default',
-	key: skinStorageKey,
-	selector: '[data-skin-choice]',
+	key: themeStorageKey,
+	selector: '[data-theme-choice]',
 });
 bindChoice({
 	apply: applyScheme,

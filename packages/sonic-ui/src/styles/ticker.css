@@ -37,11 +37,13 @@
 }
 
 @layer sonic.control {
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-ticker):not([hidden]) {
 		display: contents;
 	}
 
-	:is(sonic-ticker:not(:defined, [hidden]), .sonic-ticker) {
+	sonic-ticker:not(:defined, [hidden]),
+	.sonic-ticker {
 		display: block;
 		min-inline-size: 0;
 		max-inline-size: 100%;
@@ -59,22 +61,25 @@
 		user-select: none;
 	}
 
-	.sonic-ticker[data-sonic-overflowing]:not([disabled] > *) {
-		text-overflow: clip;
-		touch-action: var(--sonic-touch-action, pan-y);
-		mask: linear-gradient(
-			to right,
-			transparent,
-			#000 var(--_sonic-ticker-fade-start),
-			#000 calc(100% - var(--_sonic-ticker-fade-end)),
-			transparent
-		);
+	:not([disabled]) > .sonic-ticker {
+		&[data-sonic-overflowing] {
+			text-overflow: clip;
+			touch-action: var(--sonic-touch-action, pan-y);
+			mask: linear-gradient(
+				to right,
+				transparent,
+				#000 var(--_sonic-ticker-fade-start),
+				#000 calc(100% - var(--_sonic-ticker-fade-end)),
+				transparent
+			);
 
-		& > .sonic-ticker-tape {
-			display: inline-block;
+			& > .sonic-ticker-tape {
+				display: inline-block;
+			}
 		}
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- gates on the consumer's link around the ticker as well as the host's disabled state */
 	.sonic-ticker[data-sonic-overflowing]:not(:any-link *, [disabled] > *) {
 		cursor: grab;
 	}
@@ -85,15 +90,14 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.sonic-ticker[data-sonic-overflowing]:not(
-				[data-sonic-clipped~='start'],
-				[data-sonic-dragging]
-			) {
-			text-overflow: ellipsis;
-			mask: none;
+		.sonic-ticker[data-sonic-overflowing] {
+			&:not([data-sonic-clipped~='start'], [data-sonic-dragging]) {
+				text-overflow: ellipsis;
+				mask: none;
 
-			& > .sonic-ticker-tape {
-				display: inline;
+				& > .sonic-ticker-tape {
+					display: inline;
+				}
 			}
 		}
 	}

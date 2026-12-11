@@ -14,10 +14,10 @@ Everything tracked is public and stands alone. Name no person and none of our ot
 
 ## Public surface
 
-Tokens, hook classes, attributes, events and state names are the API. Renaming one, or nesting a hook class differently, breaks someone's skin; call it out in the changeset.
+Tokens, hook classes, attributes, events and state names are the API. Renaming one, or nesting a hook class differently, breaks someone's theme; call it out in the changeset.
 
 - Every public name carries the `sonic` prefix, data attributes and the layer included.
-- Skins set public tokens only. When a skin needs a hook-class rule, add the missing token instead.
+- Themes set public tokens only. When a theme needs a hook-class rule, add the missing token instead.
 - Geometry is a ratio of the control's size, so a control scales as one piece; the few absolute lengths are deliberate.
 - One light: every directional gradient or shadow derives from `--sonic-light-tilt`. What turns with a control or is radially symmetric stays evenly shaded.
 - `.` exports the classes with no side effects; registration lives only in `./define` and `./define/<control>`.
@@ -38,7 +38,7 @@ Tokens, hook classes, attributes, events and state names are the API. Renaming o
 - Material sheets (`styles/material/`) sit in `sonic.material` and control sheets in `sonic.control`. Every control sheet opens with `@layer sonic.material, sonic.control;`, so sheets load in any order.
 - Sheets never import each other, because bundlers duplicate a shared import. Only `material.css` and `controls.css` are import lists.
 - Two material sheets never set the same private property on the same class. When one needs a say in another's, it sets a property of its own that the other reads (see `--_sonic-glass-own`).
-- A control's material sheets are listed in `sheetMaterial` (`playground/src/scripts/solos.ts`) and in the README table; `solo.spec.ts` fails if the list is short or the two differ.
+- A control's material sheets are listed in `sheetMaterial` (`playground/src/scripts/solos.ts`) and in the README table; `solo.spec.ts` fails if the list is short, and `playground/test/sheet-material.test.ts` if the two differ.
 - `sideEffects` lists `./src/define*`; without it the built `define` entries come out empty.
 - `unbundle: true` in `tsdown.config.ts` emits each module once. The module-level `link` in `value-element.ts` and `region.ts`, the tint slot in `wave-tint-slot.ts`, and every `instanceof SonicValueElement` break if two entries each carry a copy.
 - Development-only code sits behind `__DEV__`, never `process.env.NODE_ENV`.
@@ -48,6 +48,8 @@ Tokens, hook classes, attributes, events and state names are the API. Renaming o
 Run `pnpm fix` after a chunk of work; it autofixes, then runs the rest of `pnpm check`. `check` is green on main, so anything it reports is yours.
 
 Run `pnpm test-e2e` after changing a gesture, a control's naming, or its drawn parts; reach for `pnpm test-e2e-full` when a change is engine-specific.
+
+`pnpm check-perf` runs on pre-push: the `.size-limit.json` budgets and the `@trace` Playwright specs, which assert counts from a Chrome trace, never durations. Raise a budget in the change that grows it.
 
 Library changes get a changeset (`pnpm changeset`). Until 1.0, keep changesets short and grouped. The operator commits the version bump and publishes, through `pnpm release`.
 

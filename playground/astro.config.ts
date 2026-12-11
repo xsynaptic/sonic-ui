@@ -1,5 +1,4 @@
 import react from '@astrojs/react';
-import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, fontProviders } from 'astro/config';
 import { fileURLToPath } from 'node:url';
 
@@ -13,8 +12,8 @@ const librarySource = {
 		resolve: {
 			alias: [
 				{
-					find: new RegExp(String.raw`^${library}/skins/(.+\.css)$`),
-					replacement: `${source}/skins/$1`,
+					find: new RegExp(String.raw`^${library}/themes/(.+\.css)$`),
+					replacement: `${source}/themes/$1`,
 				},
 				{
 					find: new RegExp(String.raw`^${library}/(.+\.css)$`),
@@ -47,7 +46,8 @@ export default defineConfig({
 		},
 	],
 	integrations: [react()],
+	scopedStyleStrategy: 'class',
 	vite: {
-		plugins: [tailwindcss(), librarySource],
+		plugins: [librarySource],
 	},
 });

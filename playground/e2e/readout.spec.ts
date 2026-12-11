@@ -115,6 +115,25 @@ test.describe('reveal', () => {
 			expect(await readOpen(readout)).toBe(false);
 		});
 	});
+
+	test('a mouse press keeps a hover readout open before the reveal delay, and a release off the control closes it', async ({
+		page,
+	}) => {
+		const wavestrip = page.locator('#wavestrip');
+		const readout = wavestrip.locator('.sonic-wavestrip-readout');
+		const { x, y } = await centerOf(wavestrip.locator('.sonic-wavestrip-canvas'));
+
+		await page.mouse.move(x, y);
+		expect(await readOpen(readout)).toBe(true);
+
+		await page.mouse.down();
+		expect(await readOpen(readout)).toBe(true);
+		await expect(wavestrip.locator('.sonic-wavestrip')).not.toHaveAttribute('data-sonic-revealed');
+
+		await page.mouse.move(x + 300, y);
+		await page.mouse.up();
+		expect(await readOpen(readout)).toBe(false);
+	});
 });
 
 test.describe('placement', () => {

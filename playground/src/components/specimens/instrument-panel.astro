@@ -2,22 +2,22 @@
 import Repeat from '@lucide/astro/icons/repeat';
 import Square from '@lucide/astro/icons/square';
 
+import MeterPair from '#components/meter-pair.astro';
+import NumberScreen from '#components/number-screen.astro';
+import PanelTitle from '#components/panel-title.astro';
 import Cell from '#components/specimens/cell.astro';
 import FilterModes from '#components/specimens/filter-modes.astro';
 import MuteButton from '#components/specimens/mute-button.astro';
+import Surface from '#components/surface.astro';
 import { tonalTint } from '#scripts/specimens/tonal-tint.ts';
-
-const groupClass = 'sonic-panel flex flex-col gap-4 p-4';
-const titleClass =
-	'sonic-panel-title font-mono text-[0.625rem] tracking-[0.16em] text-text-muted uppercase';
 ---
 
-<div class="flex flex-wrap gap-3 surface p-3" data-screen-scope={true}>
-	<div class={groupClass}>
-		<p class={titleClass}>Filter</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+<Surface class="panel" data-screen-scope={true}>
+	<div class="sonic-panel group">
+		<PanelTitle as="p">Filter</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-mode" label="Mode">
-				<sonic-segmented aria-labelledby="panel-mode" class="font-mono" value="lp">
+				<sonic-segmented aria-labelledby="panel-mode" class="mode" value="lp">
 					<FilterModes hasNotch={false} />
 				</sonic-segmented>
 			</Cell>
@@ -59,7 +59,7 @@ const titleClass =
 			<Cell id="panel-pad" label="Cutoff × Res">
 				<sonic-xy
 					aria-labelledby="panel-pad"
-					class="[--sonic-xy-aspect-ratio:1.5] [--sonic-xy-size:4.5rem]"
+					class="pad"
 					data-xy-format="hertz percent"
 					data-xy-x="#panel-cutoff-dial"
 					data-xy-y="#panel-resonance-dial"
@@ -76,13 +76,13 @@ const titleClass =
 			</Cell>
 		</div>
 	</div>
-	<div class={groupClass}>
-		<p class={titleClass}>Envelope</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+	<div class="sonic-panel group">
+		<PanelTitle as="p">Envelope</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-shape" label="Shape">
 				<sonic-envelope
 					attack="panel-attack-dial"
-					class="[--sonic-envelope-aspect-ratio:2] [--sonic-envelope-size:4.5rem]"
+					class="shape"
 					release="panel-release-dial"
 				></sonic-envelope>
 			</Cell>
@@ -110,9 +110,9 @@ const titleClass =
 			</Cell>
 		</div>
 	</div>
-	<div class={groupClass}>
-		<p class={titleClass}>Auto-pan</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+	<div class="sonic-panel group">
+		<PanelTitle as="p">Auto-pan</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-rate" label="Rate">
 				<sonic-dial
 					aria-labelledby="panel-rate"
@@ -137,9 +137,9 @@ const titleClass =
 			</Cell>
 		</div>
 	</div>
-	<div class={groupClass} data-strip={true}>
-		<p class={titleClass}>Channel</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+	<div class="sonic-panel group" data-strip={true}>
+		<PanelTitle as="p">Channel</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-pan" label="Pan">
 				<sonic-dial
 					aria-labelledby="panel-pan"
@@ -173,18 +173,18 @@ const titleClass =
 					step="0.5"
 					value="0"
 				></sonic-slider>
-				<div class="flex gap-1">
+				<MeterPair>
 					<sonic-meter></sonic-meter>
 					<sonic-meter></sonic-meter>
-				</div>
+				</MeterPair>
 			</Cell>
 		</div>
 	</div>
-	<div class={groupClass}>
-		<p class={titleClass}>Transport</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+	<div class="sonic-panel group">
+		<PanelTitle as="p">Transport</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-tempo" label="Tempo">
-				<div class="sonic-screen w-fit [font-family:var(--sonic-glass-font,var(--font-mono))] [--sonic-screen-inset-ratio:0] [--sonic-screen-size:1.75rem]">
+				<NumberScreen>
 					<sonic-number
 						aria-labelledby="panel-tempo"
 						data-format="bpm"
@@ -195,10 +195,10 @@ const titleClass =
 						step="0.1"
 						value="125"
 					></sonic-number>
-				</div>
+				</NumberScreen>
 			</Cell>
 			<Cell id="panel-loop" label="Loop">
-				<span class="sonic-ring [--sonic-ring-size:calc(2rem/0.75)]" data-ring-loop={true}>
+				<span class="sonic-ring loop" data-ring-loop={true}>
 					<sonic-button aria-labelledby="panel-loop" latching={true} pressed={true}>
 						<span class="sonic-led"></span>
 						<Repeat aria-hidden="true" />
@@ -206,11 +206,7 @@ const titleClass =
 				</span>
 			</Cell>
 			<Cell id="panel-stop" label="Stop">
-				<sonic-button
-					aria-labelledby="panel-stop"
-					class="[--sonic-button-face-radius-ratio:0.5] [--sonic-button-radius-ratio:0.5]"
-					data-stop={true}
-				>
+				<sonic-button aria-labelledby="panel-stop" class="stop" data-stop={true}>
 					<Square aria-hidden="true" />
 				</sonic-button>
 			</Cell>
@@ -218,7 +214,7 @@ const titleClass =
 				<sonic-switch aria-labelledby="panel-sync"></sonic-switch>
 			</Cell>
 			<Cell id="panel-assign" label="Assign">
-				<sonic-toggle aria-labelledby="panel-assign" class="font-mono" value="off">
+				<sonic-toggle aria-labelledby="panel-assign" class="assign" value="off">
 					<span data-sonic-value="a">A</span>
 					<span data-sonic-value="off">Off</span>
 					<span data-sonic-value="b">B</span>
@@ -227,7 +223,7 @@ const titleClass =
 			<Cell id="panel-position" label="Position">
 				<sonic-wavestrip
 					aria-labelledby="panel-position"
-					class="[--sonic-wavestrip-length:12rem]"
+					class="position"
 					data-markers="40 95 180"
 					data-peaks="6"
 					max="240"
@@ -238,7 +234,7 @@ const titleClass =
 			<Cell id="panel-detail" label="Waveform">
 				<sonic-waveform
 					aria-labelledby="panel-detail"
-					class="[--sonic-waveform-length:12rem] [--sonic-waveform-size:4rem]"
+					class="detail"
 					data-bands="3"
 					data-markers="40 95 180"
 					data-rms={true}
@@ -251,15 +247,15 @@ const titleClass =
 				></sonic-waveform>
 			</Cell>
 			<Cell id="panel-screen" label="Screen">
-				<div class="sonic-screen min-w-30 font-mono text-xs" data-screen-follow={true}>
+				<div class="sonic-screen reading" data-screen-follow={true}>
 					sonic-ui
 				</div>
 			</Cell>
 		</div>
 	</div>
-	<div class={groupClass}>
-		<p class={titleClass}>Keyboard</p>
-		<div class="flex flex-1 flex-wrap items-stretch gap-6">
+	<div class="sonic-panel group">
+		<PanelTitle as="p">Keyboard</PanelTitle>
+		<div class="controls">
 			<Cell id="panel-chord" label="Chord">
 				<sonic-keyboard
 					accented="60"
@@ -270,4 +266,67 @@ const titleClass =
 			</Cell>
 		</div>
 	</div>
-</div>
+</Surface>
+
+<style>
+	.panel {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		padding: 0.75rem;
+	}
+
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		padding: 1rem;
+	}
+
+	.controls {
+		display: flex;
+		flex: 1;
+		flex-wrap: wrap;
+		gap: 1.5rem;
+		align-items: stretch;
+	}
+
+	.mode,
+	.assign {
+		font-family: var(--font-mono);
+	}
+
+	.pad {
+		--sonic-xy-aspect-ratio: 1.5;
+		--sonic-xy-size: 4.5rem;
+	}
+
+	.shape {
+		--sonic-envelope-aspect-ratio: 2;
+		--sonic-envelope-size: 4.5rem;
+	}
+
+	.loop {
+		--sonic-ring-size: calc(2rem / 0.75);
+	}
+
+	.stop {
+		--sonic-button-radius-ratio: 0.5;
+	}
+
+	.position {
+		--sonic-wavestrip-length: 12rem;
+	}
+
+	.detail {
+		--sonic-waveform-length: 12rem;
+		--sonic-waveform-size: 4rem;
+	}
+
+	.reading {
+		min-inline-size: 7.5rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		line-height: 1rem;
+	}
+</style>

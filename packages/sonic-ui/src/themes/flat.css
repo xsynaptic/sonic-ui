@@ -1,5 +1,5 @@
 @layer sonic {
-	.sonic-skin-flat {
+	.sonic-theme-flat {
 		--sonic-relief: 0;
 		--sonic-lit: oklch(58% 0.19 255deg);
 		--sonic-unlit: oklch(84% 0.006 255deg);

@@ -27,7 +27,7 @@ const lamps = [
 		<Cell id="led-input" label="Phono or line">
 			<sonic-button
 				aria-labelledby="led-input"
-				class="font-mono [--sonic-button-font-ratio:0.25]"
+				class="input"
 				data-two-colour={true}
 				latching={true}
 			>
@@ -41,7 +41,7 @@ const lamps = [
 			</sonic-button>
 		</Cell>
 		<Cell id="led-sync" label="Sync">
-			<sonic-button aria-labelledby="led-sync" class="font-mono text-[0.5rem]" latching={true}>
+			<sonic-button aria-labelledby="led-sync" class="sync" latching={true}>
 				<span class="sonic-led"></span>
 				<span aria-hidden="true">SYNC</span>
 			</sonic-button>
@@ -52,3 +52,16 @@ const lamps = [
 <script>
 	import '#scripts/two-colour.ts';
 </script>
+
+<style>
+	.input {
+		--sonic-button-font-ratio: 0.25;
+
+		font-family: var(--font-mono);
+	}
+
+	.sync {
+		font-family: var(--font-mono);
+		font-size: 0.5rem;
+	}
+</style>

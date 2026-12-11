@@ -11,32 +11,30 @@
 }
 
 @layer sonic.material {
-	:is(
-		.sonic-dial,
-		.sonic-dial-readout,
-		.sonic-envelope,
-		.sonic-envelope-readout,
-		.sonic-button,
-		.sonic-keyboard,
-		.sonic-led,
-		.sonic-switch,
-		.sonic-toggle,
-		.sonic-meter,
-		.sonic-number,
-		.sonic-panel,
-		.sonic-ring,
-		.sonic-screen,
-		.sonic-segmented,
-		.sonic-slider,
-		.sonic-slider-readout,
-		.sonic-spectrum,
-		.sonic-waveform,
-		.sonic-waveform-readout,
-		.sonic-wavestrip,
-		.sonic-wavestrip-readout,
-		.sonic-xy,
-		.sonic-xy-readout
-	) {
+	.sonic-dial,
+	.sonic-dial-readout,
+	.sonic-envelope,
+	.sonic-envelope-readout,
+	.sonic-button,
+	.sonic-keyboard,
+	.sonic-led,
+	.sonic-switch,
+	.sonic-toggle,
+	.sonic-meter,
+	.sonic-number,
+	.sonic-panel,
+	.sonic-ring,
+	.sonic-screen,
+	.sonic-segmented,
+	.sonic-slider,
+	.sonic-slider-readout,
+	.sonic-spectrum,
+	.sonic-waveform,
+	.sonic-waveform-readout,
+	.sonic-wavestrip,
+	.sonic-wavestrip-readout,
+	.sonic-xy,
+	.sonic-xy-readout {
 		--_sonic-relief: var(--sonic-relief, 0);
 		--_sonic-unlit-solid: var(--sonic-unlit, oklch(27.4% 0.005 286deg));
 		--_sonic-unlit: var(
@@ -89,9 +87,63 @@
 		}
 	}
 
-	:is(
+	.sonic-dial,
+	.sonic-envelope,
+	.sonic-button,
+	.sonic-keyboard,
+	.sonic-led,
+	.sonic-meter,
+	.sonic-number,
+	.sonic-ring,
+	.sonic-segmented-option,
+	.sonic-slider,
+	.sonic-spectrum,
+	.sonic-toggle,
+	.sonic-waveform,
+	.sonic-wavestrip,
+	.sonic-xy {
+		--_sonic-lit: var(--sonic-lit, oklch(76.9% 0.165 70deg));
+	}
+
+	.sonic-keyboard,
+	.sonic-led,
+	.sonic-meter,
+	.sonic-spectrum,
+	.sonic-toggle {
+		--_sonic-lit-ok: var(--sonic-lit-ok, oklch(79% 0.2 150deg));
+		--_sonic-lit-warning: var(--sonic-lit-warning, oklch(70.5% 0.187 48deg));
+		--_sonic-lit-danger: var(--sonic-lit-danger, oklch(63.7% 0.208 25deg));
+	}
+
+	.sonic-dial,
+	.sonic-envelope,
+	.sonic-number,
+	.sonic-slider,
+	.sonic-waveform,
+	.sonic-wavestrip,
+	.sonic-xy {
+		--_sonic-reveal-delay: var(--sonic-reveal-delay, 250ms);
+	}
+
+	/* Logical insets would mirror under a right-to-left page while translates and pointer maths stay physical */
+	.sonic-dial,
+	.sonic-envelope,
+	.sonic-keyboard,
+	.sonic-meter,
+	.sonic-number,
+	.sonic-segmented,
+	.sonic-slider,
+	.sonic-spectrum,
+	.sonic-switch,
+	.sonic-toggle,
+	.sonic-waveform,
+	.sonic-wavestrip,
+	.sonic-xy {
+		direction: ltr;
+	}
+
+	@media (forced-colors: active) {
 		.sonic-dial,
-		.sonic-envelope,
 		.sonic-button,
 		.sonic-keyboard,
 		.sonic-led,
@@ -100,65 +152,7 @@
 		.sonic-ring,
 		.sonic-segmented-option,
 		.sonic-slider,
-		.sonic-spectrum,
-		.sonic-toggle,
-		.sonic-waveform,
-		.sonic-wavestrip,
-		.sonic-xy
-	) {
-		--_sonic-lit: var(--sonic-lit, oklch(76.9% 0.165 70deg));
-	}
-
-	:is(.sonic-keyboard, .sonic-led, .sonic-meter, .sonic-spectrum, .sonic-toggle) {
-		--_sonic-lit-ok: var(--sonic-lit-ok, oklch(79% 0.2 150deg));
-		--_sonic-lit-warning: var(--sonic-lit-warning, oklch(70.5% 0.187 48deg));
-		--_sonic-lit-danger: var(--sonic-lit-danger, oklch(63.7% 0.208 25deg));
-	}
-
-	:is(
-		.sonic-dial,
-		.sonic-envelope,
-		.sonic-number,
-		.sonic-slider,
-		.sonic-waveform,
-		.sonic-wavestrip,
-		.sonic-xy
-	) {
-		--_sonic-reveal-delay: var(--sonic-reveal-delay, 250ms);
-	}
-
-	/* Logical insets would mirror under a right-to-left page while translates and pointer maths stay physical */
-	:is(
-		.sonic-dial,
-		.sonic-envelope,
-		.sonic-keyboard,
-		.sonic-meter,
-		.sonic-number,
-		.sonic-segmented,
-		.sonic-slider,
-		.sonic-spectrum,
-		.sonic-switch,
-		.sonic-toggle,
-		.sonic-waveform,
-		.sonic-wavestrip,
-		.sonic-xy
-	) {
-		direction: ltr;
-	}
-
-	@media (forced-colors: active) {
-		:is(
-			.sonic-dial,
-			.sonic-button,
-			.sonic-keyboard,
-			.sonic-led,
-			.sonic-meter,
-			.sonic-number,
-			.sonic-ring,
-			.sonic-segmented-option,
-			.sonic-slider,
-			.sonic-toggle
-		) {
+		.sonic-toggle {
 			--_sonic-lit: Highlight;
 			--_sonic-unlit: GrayText;
 		}

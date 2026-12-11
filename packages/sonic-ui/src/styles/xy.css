@@ -30,6 +30,7 @@
 		--_sonic-xy-aspect-ratio: var(--sonic-xy-aspect-ratio, 1);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-xy):not([hidden]) {
 		display: contents;
 	}
@@ -189,11 +190,16 @@
 	}
 
 	@media (hover: hover) {
-		:not(:disabled) > .sonic-xy:where(:not([data-sonic-dragging])) > .sonic-xy-puck:hover {
-			--_sonic-xy-puck-fill: var(--_sonic-xy-puck-lift);
+		:not(:disabled) > .sonic-xy {
+			&:where(:not([data-sonic-dragging])) {
+				& > .sonic-xy-puck:hover {
+					--_sonic-xy-puck-fill: var(--_sonic-xy-puck-lift);
+				}
+			}
 		}
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the puck lights while one of its axis parts has keyboard focus, which only `:has()` sees */
 	.sonic-xy-puck:has(> :focus-visible:not([data-sonic-pointer-focus])) {
 		--_sonic-xy-puck-fill: var(--_sonic-xy-puck-lift);
 		--_sonic-xy-puck-ring: var(--_sonic-focus);

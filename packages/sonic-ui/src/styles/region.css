@@ -29,8 +29,14 @@
 		box-shadow: var(--_sonic-focus-shadow);
 	}
 
-	:is(.sonic-region[aria-disabled='true'], [dimmed] > .sonic-wavestrip .sonic-region) {
+	.sonic-region[aria-disabled='true'] {
 		--_sonic-region-colour: color-mix(in oklab, var(--_sonic-region-paint) 45%, transparent);
+	}
+
+	[dimmed] > .sonic-wavestrip {
+		& .sonic-region {
+			--_sonic-region-colour: color-mix(in oklab, var(--_sonic-region-paint) 45%, transparent);
+		}
 	}
 
 	.sonic-region-bracket {
@@ -65,8 +71,14 @@
 			--_sonic-region-colour: CanvasText;
 		}
 
-		:is(.sonic-region[aria-disabled='true'], [dimmed] > .sonic-wavestrip .sonic-region) {
+		.sonic-region[aria-disabled='true'] {
 			--_sonic-region-colour: GrayText;
+		}
+
+		[dimmed] > .sonic-wavestrip {
+			& .sonic-region {
+				--_sonic-region-colour: GrayText;
+			}
 		}
 
 		.sonic-region-bracket {

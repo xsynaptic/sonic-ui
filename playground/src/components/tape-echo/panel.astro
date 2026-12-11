@@ -1,27 +1,22 @@
 ---
-// Rows sit on the instrument's grid so they line up across panels
+import Panel from '#components/panel.astro';
+
 interface Props {
-	class?: string;
 	id: string;
 	title: string;
 }
 
-const { class: className, id, title } = Astro.props;
+const { id, title } = Astro.props;
 ---
 
-<div
-	aria-labelledby={id}
-	class:list={[
-		'sonic-panel row-span-4 grid grid-rows-subgrid gap-y-5 p-4 [--sonic-panel-radius:1.5rem]',
-		className,
-	]}
-	role="group"
->
-	<span
-		class="sonic-panel-title font-mono text-[0.625rem] font-bold tracking-widest text-text uppercase"
-		id={id}
-	>
-		{title}
-	</span>
+<Panel class="panel" id={id} title={title}>
 	<slot />
-</div>
+</Panel>
+
+<style>
+	.panel {
+		grid-template-rows: subgrid;
+		grid-row: span 4;
+		row-gap: 1.25rem;
+	}
+</style>

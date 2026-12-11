@@ -9,7 +9,7 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 <Section title="Rings">
 	<SpecimenGrid>
 		<Cell id="ring-loop" label="Loop">
-			<span class="sonic-ring [--sonic-ring-size:calc(2rem/0.75)]" data-ring-loop={true}>
+			<span class="sonic-ring button-ring" data-ring-loop={true}>
 				<sonic-button aria-labelledby="ring-loop" latching={true} pressed={true}>
 					<Repeat aria-hidden="true" />
 				</sonic-button>
@@ -25,20 +25,13 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 			></span>
 		</Cell>
 		<Cell id="ring-dial" label="Send">
-			<span
-				class="sonic-ring [--sonic-lit:#22c55e] [--sonic-ring-size:calc(2.5rem/0.75)] [--sonic-ring-start:210deg] [--sonic-ring-sweep:300deg]"
-				style={{ '--sonic-ring-to': '0.45' }}
-			>
-				<sonic-dial
-					aria-labelledby="ring-dial"
-					class="[--sonic-lit:initial]"
-					value="70"
-				></sonic-dial>
+			<span class="sonic-ring send" style={{ '--sonic-ring-to': '0.45' }}>
+				<sonic-dial aria-labelledby="ring-dial" class="send-dial" value="70"></sonic-dial>
 			</span>
 		</Cell>
 		<Cell id="ring-from-to" label="Range">
 			<span
-				class="sonic-ring [--sonic-ring-size:calc(2rem/0.75)]"
+				class="sonic-ring button-ring"
 				style={{ '--sonic-ring-from': '0.25', '--sonic-ring-to': '0.6' }}
 			>
 				<sonic-button aria-labelledby="ring-from-to" latching={true}>
@@ -52,3 +45,20 @@ import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 <script>
 	import '#scripts/specimens/motion.ts';
 </script>
+
+<style>
+	.button-ring {
+		--sonic-ring-size: calc(2rem / 0.75);
+	}
+
+	.send {
+		--sonic-lit: #22c55e;
+		--sonic-ring-size: calc(2.5rem / 0.75);
+		--sonic-ring-start: 210deg;
+		--sonic-ring-sweep: 300deg;
+	}
+
+	.send-dial {
+		--sonic-lit: initial;
+	}
+</style>

@@ -23,6 +23,7 @@
 		--_sonic-dial-size: var(--sonic-dial-size, 2.5rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-dial):not([hidden]) {
 		display: contents;
 	}
@@ -91,15 +92,11 @@
 		--_sonic-cap: var(--_sonic-cap-hover);
 	}
 
-	[endless] > .sonic-dial {
-		--_sonic-dial-sweep: 1turn;
-		--_sonic-dial-notch-ends: 0;
-	}
-
 	[notched] > .sonic-dial {
 		--_sonic-dial-notch-band: calc(var(--_sonic-dial-size) * var(--_sonic-dial-notch-ratio));
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- gates on the consumer's value labels, which may sit on either side of the drawn control */
 	.sonic-dial:is([data-sonic-value] ~ *, :has(~ [data-sonic-value])) {
 		--_sonic-dial-scale-band: calc(var(--_sonic-dial-size) * var(--_sonic-dial-scale-ratio));
 	}
@@ -107,12 +104,6 @@
 	/* Set on `--_sonic-dial-lit`, since `--_sonic-lit` cannot reference itself */
 	[dimmed] > .sonic-dial {
 		--_sonic-dial-lit: var(--_sonic-lit-off);
-	}
-
-	:disabled > .sonic-dial {
-		--_sonic-dial-lit: var(--_sonic-lit-disabled);
-
-		cursor: default;
 	}
 
 	.sonic-dial-notches {
@@ -212,14 +203,20 @@
 			);
 	}
 
-	[endless] > .sonic-dial > .sonic-dial-ring {
-		background:
-			var(--_sonic-arc-shade),
-			conic-gradient(
-				from calc(var(--_sonic-dial-start) + var(--_sonic-dial-angle) - var(--_sonic-dial-dot) / 2),
-				var(--_sonic-dial-lit) var(--_sonic-dial-dot),
-				var(--_sonic-unlit) 0
-			);
+	[endless] > .sonic-dial {
+		--_sonic-dial-sweep: 1turn;
+		--_sonic-dial-notch-ends: 0;
+
+		& > .sonic-dial-ring {
+			background:
+				var(--_sonic-arc-shade),
+				conic-gradient(
+					from
+						calc(var(--_sonic-dial-start) + var(--_sonic-dial-angle) - var(--_sonic-dial-dot) / 2),
+					var(--_sonic-dial-lit) var(--_sonic-dial-dot),
+					var(--_sonic-unlit) 0
+				);
+		}
 	}
 
 	.sonic-dial-modulation {
@@ -238,9 +235,16 @@
 		);
 	}
 
-	:not([notched]) > .sonic-dial > .sonic-dial-notches,
-	:not([modulation]) > .sonic-dial > .sonic-dial-modulation {
-		display: none;
+	:not([notched]) > .sonic-dial {
+		& > .sonic-dial-notches {
+			display: none;
+		}
+	}
+
+	:not([modulation]) > .sonic-dial {
+		& > .sonic-dial-modulation {
+			display: none;
+		}
 	}
 
 	.sonic-dial[data-sonic-modulated] > .sonic-dial-modulation {
@@ -335,7 +339,8 @@
 				conic-gradient(
 					from
 						calc(
-							var(--_sonic-dial-face-drift) * var(--_sonic-dial-angle) - var(--_sonic-light-tilt)
+							var(--_sonic-dial-face-drift) * var(--_sonic-dial-angle) - var(--_sonic-light-tilt) +
+								var(--_sonic-sheen-turn)
 						),
 					color-mix(
 						in srgb,
@@ -412,12 +417,23 @@
 		}
 	}
 
-	:disabled > .sonic-dial > .sonic-dial-indicator::before {
-		background: var(--_sonic-ink-disabled);
+	:disabled > .sonic-dial {
+		--_sonic-dial-lit: var(--_sonic-lit-disabled);
+
+		cursor: default;
+
+		& > .sonic-dial-indicator {
+			&::before {
+				background: var(--_sonic-ink-disabled);
+			}
+		}
 	}
 
 	@media (forced-colors: active) {
-		:is(.sonic-dial-notches, .sonic-dial-ring, .sonic-dial-modulation, .sonic-dial-indicator) {
+		.sonic-dial-notches,
+		.sonic-dial-ring,
+		.sonic-dial-modulation,
+		.sonic-dial-indicator {
 			forced-color-adjust: none;
 		}
 

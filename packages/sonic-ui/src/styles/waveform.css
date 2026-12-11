@@ -300,6 +300,7 @@
 		--_sonic-waveform-length: var(--sonic-waveform-length, 20rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-waveform):not([hidden]) {
 		display: contents;
 	}
@@ -320,7 +321,7 @@
 		);
 		--_sonic-waveform-lit: var(--_sonic-lit);
 
-		/* Mixed into the solid unlit, because without a skin the unlit is translucent */
+		/* Mixed into the solid unlit, because without a theme the unlit is translucent */
 		--_sonic-waveform-peaks-default: color-mix(
 			in oklab,
 			var(--_sonic-waveform-lit) 50%,
@@ -402,6 +403,7 @@
 		box-shadow: var(--_sonic-focus-shadow);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
 	[fill] > .sonic-waveform,
 	sonic-waveform[fill]:not(:defined, [hidden]) {
 		block-size: 100%;
@@ -412,7 +414,8 @@
 	}
 
 	/* States change only the defaults, so a consumer's token applies in every state */
-	:is([dimmed], :disabled) > .sonic-waveform {
+	[dimmed] > .sonic-waveform,
+	:disabled > .sonic-waveform {
 		--_sonic-waveform-peaks-default: var(--_sonic-waveform-lit);
 		--_sonic-waveform-tint-off: 1;
 	}

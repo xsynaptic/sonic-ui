@@ -12,8 +12,6 @@ import Section from '#components/specimens/section.astro';
 import SpecimenGrid from '#components/specimens/specimen-grid.astro';
 
 const hotCues = ['oklch(76.9% 0.165 70deg)', '#22c55e', '#38bdf8', '#e879f9'];
-const pill =
-	'[--sonic-button-face-radius-ratio:0.5] [--sonic-button-font-ratio:0.6] [--sonic-button-padding-ratio:0.5] [--sonic-button-radius-ratio:0.5] [--sonic-button-size:1.25rem]';
 ---
 
 <Section title="Legends">
@@ -40,10 +38,10 @@ const pill =
 			<sonic-button>
 				<span>Clear</span>
 			</sonic-button>
-			<sonic-button class={pill} latching={true}>
+			<sonic-button class="pill" latching={true}>
 				<span>Shuffle</span>
 			</sonic-button>
-			<sonic-button class={pill}>
+			<sonic-button class="pill">
 				<span>Clear</span>
 			</sonic-button>
 		</Cell>
@@ -64,7 +62,7 @@ const pill =
 				<sonic-button
 					aria-label={`Hot cue ${String(index + 1)}`}
 					armed={true}
-					class="font-mono"
+					class="hot-cue"
 					latching={true}
 					pressed={index === 1 || undefined}
 					style={{ '--sonic-lit': colour }}
@@ -79,6 +77,11 @@ const pill =
 	<SpecimenGrid>
 		<Cell id="button-loading" label="Loading">
 			<sonic-button aria-labelledby="button-loading" busy={true}>
+				<Play aria-hidden="true" />
+			</sonic-button>
+		</Cell>
+		<Cell id="button-spinner" label="Spinner">
+			<sonic-button aria-labelledby="button-spinner" busy={true} class="spinner">
 				<Play aria-hidden="true" />
 			</sonic-button>
 		</Cell>
@@ -98,3 +101,20 @@ const pill =
 <script>
 	import '#scripts/specimens/legend.ts';
 </script>
+
+<style>
+	.pill {
+		--sonic-button-font-ratio: 0.6;
+		--sonic-button-padding-ratio: 0.5;
+		--sonic-button-radius-ratio: 0.5;
+		--sonic-button-size: 1.25rem;
+	}
+
+	.hot-cue {
+		font-family: var(--font-mono);
+	}
+
+	.spinner {
+		--sonic-button-spinner: currentcolor;
+	}
+</style>

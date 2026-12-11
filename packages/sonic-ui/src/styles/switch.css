@@ -23,6 +23,7 @@
 		--_sonic-switch-size: var(--sonic-switch-size, 2rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-switch):not([hidden]) {
 		display: contents;
 	}
@@ -62,6 +63,12 @@
 		);
 		--_sonic-switch-ease: cubic-bezier(0.34, 1.3, 0.64, 1);
 		--_sonic-switch-duration: 120ms;
+		--_sonic-switch-hardware-area: 1 / 1;
+		--_sonic-switch-position-area: 1 / 1;
+		--_sonic-switch-last-area: var(--_sonic-switch-position-area);
+		--_sonic-switch-middle-area: var(--_sonic-switch-last-area);
+		--_sonic-switch-last-label: auto;
+		--_sonic-switch-middle-label: var(--_sonic-switch-last-label);
 
 		display: inline-grid;
 		flex-shrink: 0;
@@ -89,6 +96,7 @@
 	.sonic-switch-position {
 		position: relative;
 		display: grid;
+		grid-area: var(--_sonic-switch-position-area);
 		place-items: center;
 		place-self: stretch;
 		padding: 0;
@@ -113,8 +121,8 @@
 		}
 
 		&:focus-visible {
-			outline: var(--sonic-focus-outline, 2px solid transparent);
-			outline-offset: var(--sonic-focus-outline-offset, -2px);
+			outline: var(--_sonic-focus-outline);
+			outline-offset: var(--_sonic-focus-offset);
 		}
 
 		&:has([data-sonic-momentary]) {
@@ -122,18 +130,29 @@
 		}
 	}
 
-	.sonic-switch[data-sonic-position-count] > .sonic-switch-position::after {
-		inset-block: 0;
+	.sonic-switch-position:last-child {
+		--_sonic-switch-label-area: var(--_sonic-switch-last-label);
+
+		grid-area: var(--_sonic-switch-last-area);
 	}
 
-	[orientation='horizontal']
-		> .sonic-switch[data-sonic-position-count]
-		> .sonic-switch-position::after {
-		inset-block: var(--_sonic-target-outset);
-		inset-inline: 0;
+	.sonic-switch-position:nth-child(2 of .sonic-switch-position) {
+		--_sonic-switch-label-area: var(--_sonic-switch-middle-label);
+
+		grid-area: var(--_sonic-switch-middle-area);
+	}
+
+	.sonic-switch-position::after {
+		inset-block: var(--_sonic-switch-target-block, var(--_sonic-target-outset));
+		inset-inline: var(--_sonic-switch-target-inline, var(--_sonic-target-outset));
+	}
+
+	:is(.sonic-switch-bushing, .sonic-switch-bat) {
+		grid-area: var(--_sonic-switch-hardware-area);
 	}
 
 	.sonic-switch-label {
+		grid-area: var(--_sonic-switch-label-area, auto);
 		padding: calc(var(--_sonic-switch-size) * 0.12);
 		white-space: nowrap;
 
@@ -149,9 +168,8 @@
 	}
 
 	.sonic-switch[data-sonic-position-count] {
-		& > :is(.sonic-switch-bushing, .sonic-switch-bat) {
-			grid-area: 2 / 1 / -2 / 2;
-		}
+		--_sonic-switch-hardware-area: 2 / 1 / -2 / 2;
+		--_sonic-switch-target-block: 0;
 
 		& > .sonic-switch-position {
 			grid-template: subgrid / subgrid;
@@ -159,97 +177,53 @@
 	}
 
 	.sonic-switch[data-sonic-position-count='2'] {
+		--_sonic-switch-position-area: 1 / 1 / 3 / 2;
+		--_sonic-switch-last-area: 3 / 1 / 5 / 2;
+		--_sonic-switch-last-label: 2 / auto;
+
 		grid-template:
 			auto repeat(2, calc(var(--_sonic-switch-size) / 2)) auto /
 			minmax(var(--_sonic-switch-size), auto);
-
-		& > .sonic-switch-position {
-			grid-area: 1 / 1 / 3 / 2;
-
-			&:last-child {
-				grid-area: 3 / 1 / 5 / 2;
-
-				& > .sonic-switch-label {
-					grid-row: 2;
-				}
-			}
-		}
 	}
 
 	.sonic-switch[data-sonic-position-count='3'] {
+		--_sonic-switch-position-area: 1 / 1 / 3 / 2;
+		--_sonic-switch-last-area: 4 / 1 / 6 / 2;
+		--_sonic-switch-middle-area: 3 / 1 / 4 / 3;
+		--_sonic-switch-last-label: 2 / auto;
+		--_sonic-switch-middle-label: auto / 2;
+
 		grid-template:
 			auto repeat(3, calc(var(--_sonic-switch-size) / 3)) auto /
 			minmax(var(--_sonic-switch-size), auto) auto;
-
-		& > .sonic-switch-position {
-			grid-area: 1 / 1 / 3 / 2;
-
-			&:last-child {
-				grid-area: 4 / 1 / 6 / 2;
-
-				& > .sonic-switch-label {
-					grid-row: 2;
-				}
-			}
-
-			&:nth-child(2 of .sonic-switch-position) {
-				grid-area: 3 / 1 / 4 / 3;
-
-				& > .sonic-switch-label {
-					grid-column: 2;
-				}
-			}
-		}
 	}
 
-	[orientation='horizontal']
-		> .sonic-switch[data-sonic-position-count]
-		> :is(.sonic-switch-bushing, .sonic-switch-bat) {
-		grid-area: 1 / 2 / 2 / -2;
+	[orientation='horizontal'] > .sonic-switch[data-sonic-position-count] {
+		--_sonic-switch-hardware-area: 1 / 2 / 2 / -2;
+		--_sonic-switch-target-block: initial;
+		--_sonic-switch-target-inline: 0;
 	}
 
 	[orientation='horizontal'] > .sonic-switch[data-sonic-position-count='2'] {
+		--_sonic-switch-position-area: 1 / 1 / 2 / 3;
+		--_sonic-switch-last-area: 1 / 3 / 2 / 5;
+		--_sonic-switch-last-label: 1 / 2;
+
 		grid-template:
 			minmax(var(--_sonic-switch-size), auto) /
 			auto repeat(2, calc(var(--_sonic-switch-size) / 2)) auto;
-
-		& > .sonic-switch-position {
-			grid-area: 1 / 1 / 2 / 3;
-
-			&:last-child {
-				grid-area: 1 / 3 / 2 / 5;
-
-				& > .sonic-switch-label {
-					grid-area: 1 / 2;
-				}
-			}
-		}
 	}
 
 	[orientation='horizontal'] > .sonic-switch[data-sonic-position-count='3'] {
+		--_sonic-switch-position-area: 1 / 1 / 2 / 3;
+		--_sonic-switch-last-area: 1 / 4 / 2 / 6;
+		--_sonic-switch-middle-area: 1 / 3 / 3 / 4;
+		--_sonic-switch-last-label: 1 / 2;
+		--_sonic-switch-middle-label: 2 / 1;
+
 		grid-template:
 			minmax(var(--_sonic-switch-size), auto) auto /
 			auto repeat(3, calc(var(--_sonic-switch-size) / 3)) auto;
-
-		& > .sonic-switch-position {
-			grid-area: 1 / 1 / 2 / 3;
-
-			&:last-child {
-				grid-area: 1 / 4 / 2 / 6;
-
-				& > .sonic-switch-label {
-					grid-area: 1 / 2;
-				}
-			}
-
-			&:nth-child(2 of .sonic-switch-position) {
-				grid-area: 1 / 3 / 3 / 4;
-
-				& > .sonic-switch-label {
-					grid-area: 2 / 1;
-				}
-			}
-		}
 	}
 
 	.sonic-switch-bushing {
@@ -388,11 +362,11 @@
 		}
 	}
 
-	.sonic-switch:has(> .sonic-switch-position:focus-visible) {
+	.sonic-switch:has(:focus-visible) {
 		--_sonic-focus-shadow: var(--_sonic-focus-glow);
 	}
 
-	.sonic-switch:not(:has(> .sonic-switch-position:not(:disabled))) {
+	.sonic-switch:not(:has(:enabled)) {
 		--_sonic-switch-disabled: color-mix(
 			in oklab,
 			var(--_sonic-ink) 30%,
@@ -413,7 +387,7 @@
 			--_sonic-switch-metal-shade: CanvasText;
 		}
 
-		.sonic-switch:not(:has(> .sonic-switch-position:not(:disabled))) {
+		.sonic-switch:not(:has(:enabled)) {
 			--_sonic-switch-metal: GrayText;
 			--_sonic-switch-metal-shade: GrayText;
 		}

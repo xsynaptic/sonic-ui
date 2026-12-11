@@ -12,6 +12,8 @@ pre-push:
     # The gate has already built the library
     - name: e2e
       run: pnpm -F @playground/sonic-ui test-e2e
+    - name: perf
+      run: size-limit --silent && pnpm -F @playground/sonic-ui test-trace
 
 check:
   piped: true

@@ -1,6 +1,7 @@
 ---
-import Label from '#components/replica/label.astro';
+import Labelled from '#components/replica/labelled.astro';
 import PanelDial from '#components/replica/panel-dial.astro';
+import PanelRow from '#components/tape-echo/panel-row.astro';
 import Panel from '#components/tape-echo/panel.astro';
 import { tapeStyles } from '#scripts/stop-names.ts';
 
@@ -11,7 +12,7 @@ const cutTicks = {
 ---
 
 <Panel id="echo-tone-title" title="Tone">
-	<div class="flex items-end justify-center gap-6">
+	<PanelRow>
 		<PanelDial
 			data={{ 'data-echo-feedback': '' }}
 			format="percent"
@@ -32,8 +33,8 @@ const cutTicks = {
 			size="large"
 			value={30}
 		/>
-	</div>
-	<div class="flex items-end justify-center gap-6">
+	</PanelRow>
+	<PanelRow>
 		<PanelDial
 			data={{ 'data-echo-low-cut': '' }}
 			format="hertz"
@@ -58,14 +59,14 @@ const cutTicks = {
 			ticks={cutTicks.high}
 			value={6000}
 		/>
-	</div>
-	<div class="flex items-end justify-center gap-6">
-		<div class="grid justify-items-center gap-1">
-			<div class="sonic-screen w-fit [font-family:var(--sonic-glass-font,var(--font-mono))] [--sonic-screen-inset-ratio:0] [--sonic-screen-size:1.5rem]">
+	</PanelRow>
+	<PanelRow>
+		<Labelled id="echo-style" label="Style">
+			<div class="sonic-screen style-screen">
 				<sonic-number
 					aria-labelledby="echo-style"
 					arrows={true}
-					class="[--sonic-number-aspect-ratio:4.5] [--sonic-number-size:1.5rem]"
+					class="style-number"
 					data-echo-style={true}
 					data-format="tape-style"
 					positions={tapeStyles.positions}
@@ -73,7 +74,21 @@ const cutTicks = {
 					value="1"
 				></sonic-number>
 			</div>
-			<Label id="echo-style" text="Style" />
-		</div>
-	</div>
+		</Labelled>
+	</PanelRow>
 </Panel>
+
+<style>
+	.style-screen {
+		--sonic-screen-inset-ratio: 0;
+		--sonic-screen-size: 1.5rem;
+
+		inline-size: fit-content;
+		font-family: var(--sonic-glass-font, var(--font-mono));
+	}
+
+	.style-number {
+		--sonic-number-aspect-ratio: 4.5;
+		--sonic-number-size: 1.5rem;
+	}
+</style>

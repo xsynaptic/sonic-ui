@@ -5,17 +5,19 @@
 }
 
 @layer sonic.material {
-	:is(.sonic-dial, .sonic-number, .sonic-slider, .sonic-waveform, .sonic-wavestrip) {
+	.sonic-dial,
+	.sonic-number,
+	.sonic-slider,
+	.sonic-waveform,
+	.sonic-wavestrip {
 		--_sonic-detent-zone: var(--sonic-detent-zone, 8px);
 	}
 
-	:is(
-		.sonic-dial-entry,
-		.sonic-number-entry,
-		.sonic-slider-entry,
-		.sonic-waveform-entry,
-		.sonic-wavestrip-entry
-	) {
+	.sonic-dial-entry,
+	.sonic-number-entry,
+	.sonic-slider-entry,
+	.sonic-waveform-entry,
+	.sonic-wavestrip-entry {
 		inline-size: 6ch;
 		padding: 0;
 		font: inherit;

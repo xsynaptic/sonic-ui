@@ -24,6 +24,7 @@
 		--_sonic-meter-length: var(--sonic-meter-length, 8rem);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-meter):not([hidden]) {
 		display: contents;
 	}
@@ -35,6 +36,7 @@
 		block-size: var(--_sonic-meter-length);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
 	sonic-meter[orientation='horizontal']:not(:defined, [hidden]) {
 		inline-size: var(--_sonic-meter-length);
 		block-size: var(--_sonic-meter-size);
@@ -77,19 +79,9 @@
 		}
 	}
 
-	[orientation='horizontal'] > .sonic-meter {
-		--_sonic-meter-toward: to right;
-
-		inline-size: var(--_sonic-meter-length);
-		block-size: var(--_sonic-meter-size);
-	}
-
-	:is([value] > .sonic-meter, .sonic-meter[data-sonic-ladder]) {
-		--_sonic-meter-clip-space: 0px;
-	}
-
+	[value] > .sonic-meter,
 	.sonic-meter[data-sonic-ladder] {
-		--_sonic-meter-gap: 0px;
+		--_sonic-meter-clip-space: 0px;
 	}
 
 	/* A percentage length means the parent only on the meter's own box; its parts measure the box */
@@ -156,119 +148,6 @@
 		block-size: calc(var(--_sonic-meter-segments) - var(--_sonic-meter-gap));
 		mask: var(--_sonic-meter-segment-mask);
 		mask-composite: add;
-	}
-
-	.sonic-meter[data-sonic-ladder] > :is(.sonic-meter-segments, .sonic-meter-bar) {
-		--_sonic-meter-pitch: calc(
-			(var(--_sonic-meter-length) - 2 * var(--_sonic-meter-inset)) / var(--_sonic-meter-count, 1)
-		);
-		--_sonic-meter-segments: calc(var(--_sonic-meter-length) - 2 * var(--_sonic-meter-inset));
-		--_sonic-meter-ladder-radius: calc(
-			min(
-					var(--_sonic-meter-lens),
-					var(--_sonic-meter-pitch) * (1 - var(--_sonic-meter-gap-ratio))
-				) /
-				2
-		);
-		--_sonic-meter-hot-at: calc(var(--_sonic-meter-hot-segments, 0) * var(--_sonic-meter-pitch));
-		--_sonic-meter-clip-at: calc(var(--_sonic-meter-clip-segments, 0) * var(--_sonic-meter-pitch));
-		--_sonic-meter-segment-mask: radial-gradient(
-				circle var(--_sonic-meter-ladder-radius),
-				#000 calc(100% - var(--_sonic-feather)),
-				transparent
-			)
-			0 100% / 100% var(--_sonic-meter-pitch) no-repeat repeat;
-	}
-
-	[value] > .sonic-meter > :is(.sonic-meter-segments, .sonic-meter-bar) {
-		--_sonic-meter-hot-at: var(--_sonic-meter-segments);
-		--_sonic-meter-clip-at: var(--_sonic-meter-segments);
-	}
-
-	[orientation='horizontal'] > .sonic-meter > :is(.sonic-meter-segments, .sonic-meter-bar) {
-		--_sonic-meter-length: 100cqi;
-		--_sonic-meter-segment-mask:
-			linear-gradient(to right, #000 var(--_sonic-meter-segment), transparent 0) 0
-				var(--_sonic-meter-segment-radius) / var(--_sonic-meter-pitch)
-				calc(100% - 2 * var(--_sonic-meter-segment-radius)) repeat no-repeat,
-			linear-gradient(
-					to right,
-					transparent var(--_sonic-meter-segment-radius),
-					#000 0 calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)),
-					transparent 0
-				)
-				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
-			radial-gradient(
-					circle var(--_sonic-meter-segment-radius) at left var(--_sonic-meter-segment-radius) top
-						var(--_sonic-meter-segment-radius),
-					#000 calc(100% - var(--_sonic-feather)),
-					transparent
-				)
-				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
-			radial-gradient(
-					circle var(--_sonic-meter-segment-radius) at left var(--_sonic-meter-segment-radius)
-						/* fallow-ignore-next-line code-duplication -- one gradient per segment corner is geometry, not copied logic */
-						bottom var(--_sonic-meter-segment-radius),
-					#000 calc(100% - var(--_sonic-feather)),
-					transparent
-				)
-				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
-			radial-gradient(
-					circle var(--_sonic-meter-segment-radius) at left
-						calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)) top
-						/* fallow-ignore-next-line code-duplication -- one gradient per segment corner is geometry, not copied logic */
-						var(--_sonic-meter-segment-radius),
-					#000 calc(100% - var(--_sonic-feather)),
-					transparent
-				)
-				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
-			radial-gradient(
-					circle var(--_sonic-meter-segment-radius) at left
-						calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)) bottom
-						var(--_sonic-meter-segment-radius),
-					#000 calc(100% - var(--_sonic-feather)),
-					transparent
-				)
-				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat;
-
-		inset: var(--_sonic-meter-inset) auto var(--_sonic-meter-inset) var(--_sonic-meter-inset);
-		inline-size: calc(var(--_sonic-meter-segments) - var(--_sonic-meter-gap));
-		block-size: auto;
-	}
-
-	[orientation='horizontal']
-		> .sonic-meter[data-sonic-ladder]
-		> :is(.sonic-meter-segments, .sonic-meter-bar) {
-		--_sonic-meter-segment-mask: radial-gradient(
-				circle var(--_sonic-meter-ladder-radius),
-				#000 calc(100% - var(--_sonic-feather)),
-				transparent
-			)
-			0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat;
-	}
-
-	.sonic-meter[data-sonic-ladder] > :is(.sonic-meter-segments, .sonic-meter-bar)::after {
-		position: absolute;
-		inset: 0;
-		content: '';
-		background: var(--_sonic-lens-glint) 0 100% / 100% var(--_sonic-meter-pitch) repeat-y;
-	}
-
-	.sonic-meter[data-sonic-ladder] > .sonic-meter-bar::after {
-		background: radial-gradient(
-				circle var(--_sonic-meter-ladder-radius),
-				color-mix(in srgb, var(--_sonic-shine) calc(45% * var(--_sonic-relief)), transparent),
-				transparent
-			)
-			0 100% / 100% var(--_sonic-meter-pitch) repeat-y;
-	}
-
-	[orientation='horizontal']
-		> .sonic-meter[data-sonic-ladder]
-		> :is(.sonic-meter-segments, .sonic-meter-bar)::after {
-		background-repeat: repeat-x;
-		background-position: 0 0;
-		background-size: var(--_sonic-meter-pitch) 100%;
 	}
 
 	.sonic-meter-segments {
@@ -342,14 +221,148 @@
 		}
 	}
 
-	:is([value] > .sonic-meter, .sonic-meter[data-sonic-ladder]) > .sonic-meter-clip {
-		display: none;
+	.sonic-meter[data-sonic-ladder] {
+		--_sonic-meter-gap: 0px;
+
+		& > .sonic-meter-segments,
+		& > .sonic-meter-bar {
+			--_sonic-meter-pitch: calc(
+				(var(--_sonic-meter-length) - 2 * var(--_sonic-meter-inset)) / var(--_sonic-meter-count, 1)
+			);
+			--_sonic-meter-segments: calc(var(--_sonic-meter-length) - 2 * var(--_sonic-meter-inset));
+			--_sonic-meter-ladder-radius: calc(
+				min(
+						var(--_sonic-meter-lens),
+						var(--_sonic-meter-pitch) * (1 - var(--_sonic-meter-gap-ratio))
+					) /
+					2
+			);
+			--_sonic-meter-hot-at: calc(var(--_sonic-meter-hot-segments, 0) * var(--_sonic-meter-pitch));
+			--_sonic-meter-clip-at: calc(
+				var(--_sonic-meter-clip-segments, 0) * var(--_sonic-meter-pitch)
+			);
+			--_sonic-meter-segment-mask: radial-gradient(
+					circle var(--_sonic-meter-ladder-radius),
+					#000 calc(100% - var(--_sonic-feather)),
+					transparent
+				)
+				0 100% / 100% var(--_sonic-meter-pitch) no-repeat repeat;
+
+			&::after {
+				position: absolute;
+				inset: 0;
+				content: '';
+				background: var(--_sonic-lens-glint) 0 100% / 100% var(--_sonic-meter-pitch) repeat-y;
+			}
+		}
+
+		& > .sonic-meter-bar {
+			&::after {
+				background: radial-gradient(
+						circle var(--_sonic-meter-ladder-radius),
+						color-mix(in srgb, var(--_sonic-shine) calc(45% * var(--_sonic-relief)), transparent),
+						transparent
+					)
+					0 100% / 100% var(--_sonic-meter-pitch) repeat-y;
+			}
+		}
+
+		& > .sonic-meter-clip {
+			display: none;
+		}
 	}
 
-	[orientation='horizontal'] > .sonic-meter > .sonic-meter-clip {
-		inset: var(--_sonic-meter-inset) var(--_sonic-meter-inset) var(--_sonic-meter-inset) auto;
-		inline-size: var(--_sonic-meter-lens);
-		block-size: auto;
+	[value] > .sonic-meter {
+		& > .sonic-meter-segments,
+		& > .sonic-meter-bar {
+			--_sonic-meter-hot-at: var(--_sonic-meter-segments);
+			--_sonic-meter-clip-at: var(--_sonic-meter-segments);
+		}
+
+		& > .sonic-meter-clip {
+			display: none;
+		}
+	}
+
+	[orientation='horizontal'] > .sonic-meter {
+		--_sonic-meter-toward: to right;
+
+		inline-size: var(--_sonic-meter-length);
+		block-size: var(--_sonic-meter-size);
+
+		& > .sonic-meter-segments,
+		& > .sonic-meter-bar {
+			--_sonic-meter-length: 100cqi;
+			--_sonic-meter-segment-mask:
+				linear-gradient(to right, #000 var(--_sonic-meter-segment), transparent 0) 0
+					var(--_sonic-meter-segment-radius) / var(--_sonic-meter-pitch)
+					calc(100% - 2 * var(--_sonic-meter-segment-radius)) repeat no-repeat,
+				linear-gradient(
+						to right,
+						transparent var(--_sonic-meter-segment-radius),
+						#000 0 calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)),
+						transparent 0
+					)
+					0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
+				radial-gradient(
+						circle var(--_sonic-meter-segment-radius) at left var(--_sonic-meter-segment-radius) top
+							var(--_sonic-meter-segment-radius),
+						#000 calc(100% - var(--_sonic-feather)),
+						transparent
+					)
+					0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
+				radial-gradient(
+						circle var(--_sonic-meter-segment-radius) at left var(--_sonic-meter-segment-radius)
+							/* fallow-ignore-next-line code-duplication -- one gradient per segment corner is geometry, not copied logic */
+							bottom var(--_sonic-meter-segment-radius),
+						#000 calc(100% - var(--_sonic-feather)),
+						transparent
+					)
+					0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
+				radial-gradient(
+						circle var(--_sonic-meter-segment-radius) at left
+							calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)) top
+							/* fallow-ignore-next-line code-duplication -- one gradient per segment corner is geometry, not copied logic */
+							var(--_sonic-meter-segment-radius),
+						#000 calc(100% - var(--_sonic-feather)),
+						transparent
+					)
+					0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat,
+				radial-gradient(
+						circle var(--_sonic-meter-segment-radius) at left
+							calc(var(--_sonic-meter-segment) - var(--_sonic-meter-segment-radius)) bottom
+							var(--_sonic-meter-segment-radius),
+						#000 calc(100% - var(--_sonic-feather)),
+						transparent
+					)
+					0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat;
+
+			inset: var(--_sonic-meter-inset) auto var(--_sonic-meter-inset) var(--_sonic-meter-inset);
+			inline-size: calc(var(--_sonic-meter-segments) - var(--_sonic-meter-gap));
+			block-size: auto;
+		}
+
+		&[data-sonic-ladder] > .sonic-meter-segments,
+		&[data-sonic-ladder] > .sonic-meter-bar {
+			--_sonic-meter-segment-mask: radial-gradient(
+					circle var(--_sonic-meter-ladder-radius),
+					#000 calc(100% - var(--_sonic-feather)),
+					transparent
+				)
+				0 0 / var(--_sonic-meter-pitch) 100% repeat no-repeat;
+
+			&::after {
+				background-repeat: repeat-x;
+				background-position: 0 0;
+				background-size: var(--_sonic-meter-pitch) 100%;
+			}
+		}
+
+		& > .sonic-meter-clip {
+			inset: var(--_sonic-meter-inset) var(--_sonic-meter-inset) var(--_sonic-meter-inset) auto;
+			inline-size: var(--_sonic-meter-lens);
+			block-size: auto;
+		}
 	}
 
 	/* Takes no focus, so the whole meter opts out */
@@ -376,8 +389,13 @@
 			background: Mark;
 		}
 
-		.sonic-meter[data-sonic-ladder] > :is(.sonic-meter-segments, .sonic-meter-bar)::after {
-			display: none;
+		.sonic-meter[data-sonic-ladder] {
+			& > .sonic-meter-segments,
+			& > .sonic-meter-bar {
+				&::after {
+					display: none;
+				}
+			}
 		}
 	}
 }

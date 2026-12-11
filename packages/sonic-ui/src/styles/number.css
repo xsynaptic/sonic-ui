@@ -18,6 +18,7 @@
 		--_sonic-number-aspect-ratio: var(--sonic-number-aspect-ratio, 3);
 	}
 
+	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
 	:has(> .sonic-number):not([hidden]) {
 		display: contents;
 	}
@@ -56,8 +57,14 @@
 	}
 
 	:disabled > .sonic-number {
+		--_sonic-number-arrow-cursor: default;
+
 		color: var(--_sonic-ink-disabled);
 		cursor: default;
+
+		@media (forced-colors: active) {
+			--_sonic-number-forced-ink: GrayText;
+		}
 	}
 
 	:is(.sonic-number-value, .sonic-number-entry) {
@@ -93,17 +100,20 @@
 			'decrement value increment' minmax(0, 1fr)
 			/ var(--_sonic-number-arrow-size) minmax(0, 1fr) var(--_sonic-number-arrow-size);
 
-		> :is(.sonic-number-value, .sonic-number-entry) {
+		> .sonic-number-value,
+		> .sonic-number-entry {
 			grid-area: value;
 		}
 
-		> :is(.sonic-number-decrement, .sonic-number-increment) {
-			--_sonic-number-arrow-ink: color-mix(in oklab, currentcolor 55%, transparent);
+		> .sonic-number-decrement,
+		> .sonic-number-increment {
+			--_sonic-number-arrow-rest: color-mix(in oklab, currentcolor 55%, transparent);
+			--_sonic-number-arrow-ink: var(--_sonic-number-arrow-hover, var(--_sonic-number-arrow-rest));
 
 			display: grid;
 			place-items: center;
 			place-self: stretch;
-			cursor: pointer;
+			cursor: var(--_sonic-number-arrow-cursor, pointer);
 			-webkit-touch-callout: none;
 
 			&::before {
@@ -116,7 +126,25 @@
 			}
 
 			&[data-sonic-pressed] {
-				--_sonic-number-arrow-ink: var(--_sonic-lit);
+				--_sonic-number-arrow-rest: var(--_sonic-lit);
+			}
+
+			@media (hover: hover) {
+				&:hover {
+					--_sonic-number-arrow-hover: var(--_sonic-number-hover-ink);
+				}
+			}
+
+			@media (forced-colors: active) {
+				--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, ButtonText);
+
+				&::before {
+					forced-color-adjust: none;
+				}
+
+				&[data-sonic-pressed] {
+					--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, Highlight);
+				}
 			}
 		}
 
@@ -133,42 +161,14 @@
 		}
 	}
 
-	@media (hover: hover) {
-		[arrows]:not(:disabled)
-			> .sonic-number
-			> :is(.sonic-number-decrement, .sonic-number-increment):hover {
-			--_sonic-number-arrow-ink: currentcolor;
-		}
-	}
-
-	:disabled > .sonic-number > :is(.sonic-number-decrement, .sonic-number-increment) {
-		cursor: default;
+	:enabled > .sonic-number {
+		--_sonic-number-hover-ink: currentcolor;
 	}
 
 	@media (forced-colors: active) {
 		.sonic-number-value {
-			color: CanvasText;
+			color: var(--_sonic-number-forced-ink, CanvasText);
 			forced-color-adjust: none;
-		}
-
-		:disabled > .sonic-number > .sonic-number-value {
-			color: GrayText;
-		}
-
-		[arrows] > .sonic-number > :is(.sonic-number-decrement, .sonic-number-increment) {
-			--_sonic-number-arrow-ink: ButtonText;
-
-			&::before {
-				forced-color-adjust: none;
-			}
-
-			&[data-sonic-pressed] {
-				--_sonic-number-arrow-ink: Highlight;
-			}
-		}
-
-		[arrows]:disabled > .sonic-number > :is(.sonic-number-decrement, .sonic-number-increment) {
-			--_sonic-number-arrow-ink: GrayText;
 		}
 	}
 }

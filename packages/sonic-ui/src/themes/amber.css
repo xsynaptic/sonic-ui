@@ -1,5 +1,5 @@
 @layer sonic {
-	.sonic-skin-amber {
+	.sonic-theme-amber {
 		--sonic-relief: 1;
 		--sonic-cap: oklch(37% 0.012 286deg);
 		--sonic-cap-hover: oklch(44.2% 0.015 286deg);

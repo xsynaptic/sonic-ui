@@ -24,13 +24,27 @@
 		"css-token-drift": "error",
 		"css-duplicate-block": "error",
 		"css-broken-reference": "error",
-		// Light DOM chains of host attribute, control and part start at its threshold
-		"css-selector-complexity": "off",
-		// Blind to script reads of the `@property` values AGENTS.md requires, and to Tailwind's layers
-		"css-dead-surface": "off",
+		"css-dead-surface": "error",
+		"css-selector-complexity": "error",
 		"stale-suppressions": "error",
 		"require-suppression-reason": "error",
 	},
+	"overrides": [
+		{
+			// These sheets register `@property` values that only script reads, through `getComputedStyle`, which css-dead-surface cannot see
+			"files": [
+				"packages/sonic-ui/src/styles/dial.css",
+				"packages/sonic-ui/src/styles/material/core.css",
+				"packages/sonic-ui/src/styles/material/value.css",
+				"packages/sonic-ui/src/styles/number.css",
+				"packages/sonic-ui/src/styles/spectrum.css",
+				"packages/sonic-ui/src/styles/ticker.css",
+				"packages/sonic-ui/src/styles/waveform.css",
+				"packages/sonic-ui/src/styles/wavestrip.css",
+			],
+			"rules": { "css-dead-surface": "off" },
+		},
+	],
 	"health": {
 		// ESLint scores neither cognitive complexity nor a template, so this is the one ceiling on either
 		"maxCognitive": 10,
