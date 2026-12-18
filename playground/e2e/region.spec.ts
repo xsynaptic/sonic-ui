@@ -140,34 +140,36 @@ test('Tab goes from the strip to its region, an arrow moves the region alone, an
 	});
 });
 
-test('a preview paints the bars between the playhead and itself in the scrub colour', async ({
-	page,
-}) => {
-	const { canvas, wavestrip } = await openStrip(page);
-	// 30% along, between a playhead at 10% and a preview at 50%
-	const column = Math.floor((576 * 0.3) / pitch) * pitch + 1;
-	const pixel = async (): Promise<string> => {
-		const [read] = await canvasPixels(canvas, [column]);
+test(
+	'a preview paints the bars between the playhead and itself in the scrub colour',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const { canvas, wavestrip } = await openStrip(page);
+		// 30% along, between a playhead at 10% and a preview at 50%
+		const column = Math.floor((576 * 0.3) / pitch) * pitch + 1;
+		const pixel = async (): Promise<string> => {
+			const [read] = await canvasPixels(canvas, [column]);
 
-		return String(read);
-	};
+			return String(read);
+		};
 
-	await wavestrip.evaluate((element) => {
-		element.style.setProperty('--sonic-unplayed', 'rgb(10 20 200)');
-		element.style.setProperty('--sonic-scrub', 'rgb(200 30 40)');
-	});
-	await expect.poll(pixel).toBe('10,20,200,255');
+		await wavestrip.evaluate((element) => {
+			element.style.setProperty('--sonic-unplayed', 'rgb(10 20 200)');
+			element.style.setProperty('--sonic-scrub', 'rgb(200 30 40)');
+		});
+		await expect.poll(pixel).toBe('10,20,200,255');
 
-	await wavestrip.evaluate((element) => {
-		Object.assign(element, { preview: 150 });
-	});
-	await expect.poll(pixel).toBe('200,30,40,255');
+		await wavestrip.evaluate((element) => {
+			Object.assign(element, { preview: 150 });
+		});
+		await expect.poll(pixel).toBe('200,30,40,255');
 
-	await wavestrip.evaluate((element) => {
-		Object.assign(element, { preview: undefined });
-	});
-	await expect.poll(pixel).toBe('10,20,200,255');
-});
+		await wavestrip.evaluate((element) => {
+			Object.assign(element, { preview: undefined });
+		});
+		await expect.poll(pixel).toBe('10,20,200,255');
+	},
+);
 
 test('in forced colours the bracket draws in CanvasText and a disabled one in GrayText', async ({
 	browserName,

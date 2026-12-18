@@ -145,7 +145,7 @@ async function addToColumn(page: Page): Promise<Locator> {
 	return page.locator('#column .sonic-button');
 }
 
-test('a label button in a column keeps its own width', { tag: '@mobile' }, async ({ page }) => {
+test('a label button in a column keeps its own width', async ({ page }) => {
 	const button = await addToColumn(page);
 	const box = await boxOf(button);
 
@@ -170,7 +170,7 @@ test('a label fits inside a small cap', { tag: '@mobile' }, async ({ page }) => 
 	expect(legend.x + legend.width).toBeLessThanOrEqual(cap.x + cap.width);
 });
 
-test('a latched label takes the lit legend glow', { tag: '@mobile' }, async ({ page }) => {
+test('a latched label takes the lit legend glow', async ({ page }) => {
 	const host = page.locator('#mute');
 	const legend = host.locator('.sonic-button-cap > span');
 

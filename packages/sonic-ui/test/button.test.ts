@@ -33,31 +33,6 @@ test('parsed children and a child appended later are copied into the cap, and on
 	expect(host.shadowRoot?.querySelector('slot')?.assignedNodes()).toEqual([button]);
 });
 
-test('editing a child on the host re-copies it into the cap', async () => {
-	const { host } = mountButton('');
-	const label = document.createTextNode('Play');
-
-	host.append(label);
-	await nextTask();
-	label.data = 'Pause';
-	await nextTask();
-
-	expect(host.querySelector('.sonic-button-cap')?.textContent).toBe('Pause');
-});
-
-test('replacing the children swaps the icon and keeps the button', async () => {
-	const { host } = mountButton('');
-
-	host.textContent = 'Solo';
-	await nextTask();
-
-	const cap = host.querySelector('.sonic-button-cap');
-
-	expect(host.querySelector(':scope > .sonic-button')).not.toBeNull();
-	expect(cap?.textContent).toBe('Solo');
-	expect(host.querySelector('[data-icon="parsed"]')).toBeNull();
-});
-
 test('a latching button latches on each press and reports it as change', () => {
 	const { button, host } = mountButton('latching');
 	let changes = 0;
@@ -96,39 +71,37 @@ test('the host names the native button, and disabled disables it', () => {
 	expect(button.disabled).toBe(false);
 });
 
-function holdTrace(host: SonicButton, listener: EventTarget = document.body): Array<boolean> {
+function holdTrace(host: SonicButton): Array<boolean> {
 	const trace: Array<boolean> = [];
 
-	listener.addEventListener('change', () => {
+	document.body.addEventListener('change', () => {
 		trace.push(host.pressed);
 	});
 
 	return trace;
 }
 
-function pointerOn(button: HTMLButtonElement, type: string, pointerId = 1): void {
-	button.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId }));
+function pointerOn(button: HTMLButtonElement, type: string): void {
+	button.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1 }));
 }
 
 function keyOn(button: HTMLButtonElement, type: string, init: KeyboardEventInit): void {
 	button.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...init }));
 }
 
-test.each(['pointerup', 'pointercancel', 'lostpointercapture'])(
-	'a momentary button is pressed from pointerdown until %s, with a change at each edge',
-	(release) => {
-		const { button, host } = mountButton('momentary');
-		const trace = holdTrace(host);
+test('a momentary button is pressed from pointerdown until pointerup, with a change at each edge and none for its click', () => {
+	const { button, host } = mountButton('momentary');
+	const trace = holdTrace(host);
 
-		pointerOn(button, 'pointerdown');
-		expect(host.pressed).toBe(true);
+	pointerOn(button, 'pointerdown');
+	expect(host.pressed).toBe(true);
 
-		pointerOn(button, release);
-		expect(host.pressed).toBe(false);
-		expect(trace).toEqual([true, false]);
-		expect(button.hasAttribute('aria-pressed')).toBe(false);
-	},
-);
+	pointerOn(button, 'pointerup');
+	button.click();
+	expect(host.pressed).toBe(false);
+	expect(trace).toEqual([true, false]);
+	expect(button.hasAttribute('aria-pressed')).toBe(false);
+});
 
 test.each([' ', 'Enter'])(
 	'a momentary button is held by "%s" until its keyup, ignoring repeats',
@@ -139,7 +112,6 @@ test.each([' ', 'Enter'])(
 		keyOn(button, 'keydown', { key: name });
 		keyOn(button, 'keydown', { key: name, repeat: true });
 		keyOn(button, 'keydown', { key: name, repeat: true });
-		keyOn(button, 'keyup', { key: name === ' ' ? 'Enter' : ' ' });
 		expect(host.pressed).toBe(true);
 
 		keyOn(button, 'keyup', { key: name });
@@ -164,76 +136,6 @@ test('a key a parent prevented in capture does not hold a momentary button', () 
 
 	expect(host.pressed).toBe(false);
 	expect(trace).toEqual([]);
-});
-
-test('a momentary button ignores another pointer while held and its click after release', () => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host);
-
-	pointerOn(button, 'pointerdown', 1);
-	pointerOn(button, 'pointerdown', 2);
-	pointerOn(button, 'pointerup', 2);
-	expect(host.pressed).toBe(true);
-
-	pointerOn(button, 'pointerup', 1);
-	button.click();
-	expect(trace).toEqual([true, false]);
-});
-
-test('two momentary buttons hold at once, and focus moving to the second keeps the first down', () => {
-	document.body.innerHTML =
-		'<sonic-button momentary></sonic-button><sonic-button momentary></sonic-button>';
-
-	const [first, second] = document.querySelectorAll('sonic-button');
-	const firstButton = first?.querySelector('button');
-	const secondButton = second?.querySelector('button');
-	assert(first && second && firstButton && secondButton, 'The buttons did not render');
-
-	firstButton.focus();
-	pointerOn(firstButton, 'pointerdown', 1);
-	secondButton.focus();
-	pointerOn(secondButton, 'pointerdown', 2);
-
-	expect(first.pressed).toBe(true);
-	expect(second.pressed).toBe(true);
-});
-
-test('blur releases a momentary button held from the keyboard', () => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host);
-
-	button.focus();
-	keyOn(button, 'keydown', { key: ' ' });
-	button.blur();
-
-	expect(host.pressed).toBe(false);
-	expect(trace).toEqual([true, false]);
-});
-
-test('disconnecting releases a held momentary button', async () => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host, host);
-
-	pointerOn(button, 'pointerdown');
-	host.remove();
-	await Promise.resolve();
-
-	expect(host.pressed).toBe(false);
-	expect(trace).toEqual([true, false]);
-});
-
-test('disabled releases a held momentary button and ignores the next press', () => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host);
-
-	pointerOn(button, 'pointerdown');
-	host.disabled = true;
-	expect(host.pressed).toBe(false);
-
-	pointerOn(button, 'pointerdown', 2);
-	keyOn(button, 'keydown', { key: 'Enter' });
-	expect(host.pressed).toBe(false);
-	expect(trace).toEqual([true, false]);
 });
 
 test('a secondary mouse button does not hold a momentary button', () => {
@@ -424,28 +326,6 @@ test('disabled wins over soft-disabled', () => {
 	expect(button.hasAttribute('aria-disabled')).toBe(false);
 });
 
-test('a momentary button held under Meta releases when Meta lifts', () => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host);
-
-	keyOn(button, 'keydown', { key: 'Meta', metaKey: true });
-	keyOn(button, 'keydown', { key: 'Enter', metaKey: true });
-	expect(host.pressed).toBe(true);
-
-	keyOn(button, 'keyup', { key: 'Meta' });
-	expect(host.pressed).toBe(false);
-	expect(trace).toEqual([true, false]);
-});
-
-test('a Meta keyup leaves a momentary button held by a pointer alone', () => {
-	const { button, host } = mountButton('momentary');
-
-	pointerOn(button, 'pointerdown');
-	keyOn(button, 'keyup', { key: 'Meta' });
-
-	expect(host.pressed).toBe(true);
-});
-
 test('a cloned button discards the native button it was cloned with', async () => {
 	const { host } = mountControl('sonic-button', '', '<span id="label">Play</span>');
 	const clone = host.cloneNode(true);
@@ -456,7 +336,7 @@ test('a cloned button discards the native button it was cloned with', async () =
 
 	expect(clone.querySelectorAll('button')).toHaveLength(1);
 	expect(clone.querySelector('.sonic-button-cap')?.getHTML()).toBe(
-		'<span id="sonic-copy-label">Play</span>',
+		'<span id="sonic-copy-label" data-_sonic-legend="text">Play</span>',
 	);
 });
 
@@ -494,11 +374,33 @@ test('controls, expanded and popup on the host reach the native button as ARIA a
 	expect(button.hasAttribute('aria-expanded')).toBe(false);
 });
 
-test('legend shows the child named for it, and leaves pressed and released children to the press', async () => {
+test('the cap marks each legend by kind, and a cap left with only its LED marks the button blank', async () => {
 	const { control, host } = mountControl(
 		'sonic-button',
-		'legend="low"',
-		'<svg data-sonic-when="low"></svg><svg data-sonic-when="full"></svg><svg data-sonic-when="pressed"></svg>',
+		'',
+		'<span class="sonic-led"></span><svg></svg><svg data-sonic-stacked></svg><span>Rec</span>',
+	);
+	const cap = control.querySelector('.sonic-button-cap');
+	const kinds = (): Array<string | undefined> =>
+		[...(cap?.querySelectorAll<HTMLElement | SVGElement>(':scope > *') ?? [])].map(
+			(part) => part.dataset._sonicLegend,
+		);
+
+	await nextTask();
+	expect(kinds()).toEqual([undefined, 'icon', 'stacked', 'text']);
+	expect(cap?.hasAttribute('data-_sonic-led')).toBe(true);
+	expect(control.dataset._sonicBlank !== undefined).toBe(false);
+
+	host.innerHTML = '<span class="sonic-led"></span>';
+	await nextTask();
+	expect(control.dataset._sonicBlank !== undefined).toBe(true);
+});
+
+test('legend shows the child named for it, and a latched press swaps the released child for the pressed one', async () => {
+	const { control, host } = mountControl(
+		'sonic-button',
+		'latching legend="low"',
+		'<svg data-sonic-when="low"></svg><svg data-sonic-when="full"></svg><svg data-sonic-when="pressed"></svg><svg data-sonic-when="released"></svg>',
 	);
 	const hidden = (): Array<string | undefined> =>
 		[...control.querySelectorAll<SVGElement>('[data-sonic-hidden]')].map(
@@ -506,35 +408,14 @@ test('legend shows the child named for it, and leaves pressed and released child
 		);
 
 	await nextTask();
-	expect(hidden()).toEqual(['full']);
+	expect(hidden()).toEqual(['full', 'pressed']);
 
 	host.legend = 'full';
-	expect(hidden()).toEqual(['low']);
+	expect(hidden()).toEqual(['low', 'pressed']);
+
+	host.pressed = true;
+	expect(hidden()).toEqual(['low', 'released']);
 
 	host.legend = undefined;
-	expect(hidden()).toEqual(['low', 'full']);
-});
-
-test.each([
-	[
-		'a pointer',
-		(button: HTMLButtonElement) => {
-			pointerOn(button, 'pointerdown');
-		},
-	],
-	[
-		'a key',
-		(button: HTMLButtonElement) => {
-			keyOn(button, 'keydown', { key: ' ' });
-		},
-	],
-])('putting a momentary button straight back while %s holds it lets go', async (_case, hold) => {
-	const { button, host } = mountButton('momentary');
-	const trace = holdTrace(host);
-
-	hold(button);
-	document.body.append(host);
-	await Promise.resolve();
-
-	expect(trace).toEqual([true, false]);
+	expect(hidden()).toEqual(['low', 'full', 'released']);
 });

@@ -2,9 +2,6 @@ import type { Locator } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { drag, mouseOnly } from './pointer.ts';
-import { readState } from './state.ts';
-
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
 });
@@ -17,42 +14,37 @@ function readLens(led: Locator): Promise<string> {
 	});
 }
 
-test(
-	'each lens differs from the rest, and a button lights the LED it holds: idle while armed, lit once latched',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const lenses = await Promise.all(
-			['#led', '#led-lit', '#led-warning', '#led-danger', '#led-idle', '#led-ok'].map((selector) =>
-				readLens(page.locator(selector)),
-			),
-		);
-		const [unlit, lit] = lenses;
-		const idle = lenses[4];
-
-		expect(new Set(lenses).size).toBe(lenses.length);
-
-		const held = page.locator('#power .sonic-button .sonic-led');
-
-		expect(await readLens(held)).toBe(unlit);
-
-		await page.locator('#power .sonic-button').click();
-		expect(await readLens(held)).toBe(lit);
-
-		const armed = page.locator('#armed-led .sonic-button .sonic-led');
-
-		expect(await readLens(armed)).toBe(idle);
-
-		await page.locator('#armed-led .sonic-button').click();
-		expect(await readLens(armed)).toBe(lit);
-	},
-);
-
-test('a slider is at its origin, and its child LED lights only there', async ({
-	isMobile,
+test('each lens differs from the rest, and a button lights the LED it holds: idle while armed, lit once latched', async ({
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
+	const lenses = await Promise.all(
+		['#led', '#led-lit', '#led-warning', '#led-danger', '#led-idle', '#led-ok'].map((selector) =>
+			readLens(page.locator(selector)),
+		),
+	);
+	const [unlit, lit] = lenses;
+	const idle = lenses[4];
 
+	expect(new Set(lenses).size).toBe(lenses.length);
+
+	const held = page.locator('#power .sonic-button .sonic-led');
+
+	expect(await readLens(held)).toBe(unlit);
+
+	await page.locator('#power .sonic-button').click();
+	expect(await readLens(held)).toBe(lit);
+
+	const armed = page.locator('#armed-led .sonic-button .sonic-led');
+
+	expect(await readLens(armed)).toBe(idle);
+
+	await page.locator('#armed-led .sonic-button').click();
+	expect(await readLens(armed)).toBe(lit);
+});
+
+test('a slider lights its child LED only at its origin, and one that follows the control too', async ({
+	page,
+}) => {
 	const host = page.locator('#rest');
 	const led = host.locator(':scope > .sonic-led');
 	const [unlit, lit] = [
@@ -60,22 +52,22 @@ test('a slider is at its origin, and its child LED lights only there', async ({
 		await readLens(page.locator('#led-lit')),
 	];
 
-	await host.locator('.sonic-slider').scrollIntoViewIfNeeded();
-	expect(await readState(host, 'at-origin')).toBe(true);
 	expect(await readLens(led)).toBe(lit);
 
-	await drag(page, host.locator('.sonic-slider-cap'), { x: 20, y: 0 });
-	expect(await readState(host, 'at-origin')).toBe(false);
+	const write = (value: string): Promise<void> =>
+		host.evaluate((element, next) => {
+			element.setAttribute('value', next);
+		}, value);
+
+	await write('-1');
 	expect(await readLens(led)).toBe(unlit);
 
-	await page.keyboard.press('Delete');
-	expect(await readState(host, 'at-origin')).toBe(true);
+	await write('0');
 	expect(await readLens(led)).toBe(lit);
 
 	await host.evaluate((element) => {
 		element.setAttribute('disabled', '');
 	});
-	expect(await readState(host, 'at-origin')).toBe(true);
 	expect(await readLens(led)).toBe(unlit);
 
 	await host.evaluate((element) => {

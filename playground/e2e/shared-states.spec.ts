@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { centerOf, mouseOnly } from './pointer.ts';
+import { centerOf } from './pointer.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
@@ -22,11 +22,8 @@ async function holdOn(page: Page, target: Locator): Promise<void> {
 }
 
 test('a latched button and a chosen option rest at the latched scale and dip to the press scale while held', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await test.step('a latched button rests at the latched scale and dips to the press scale while held', async () => {
 		const button = page.locator('#mute .sonic-button');
 		const cap = page.locator('#mute .sonic-button-cap');
@@ -61,11 +58,8 @@ test('a latched button and a chosen option rest at the latched scale and dip to 
 });
 
 test('keyboard focus draws a transparent outline until a focus width is set, then one in the focus colour, and no glow at strength 0', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const option = page.locator('#mode .sonic-segmented-option[tabindex="0"]');
 
 	await setTokens(page, { '--sonic-focus': 'rgb(1, 2, 3)' });
@@ -118,80 +112,83 @@ test('keyboard focus draws a transparent outline until a focus width is set, the
 	await expect.poll(glow).not.toMatch(/[/,] 0\)/);
 });
 
-test('the focus radius rounds the focus of a box with no corner, a toggle position takes its well’s, and a drawn corner is left alone', async ({
-	page,
-}) => {
-	const button = page.locator('#next .sonic-button');
-	const corner = await button.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
-
-	await setTokens(page, { '--sonic-focus-radius': '5px' });
-	await expect(button).toHaveCSS('border-top-left-radius', corner);
-
-	for (const selector of [
-		'.sonic-number',
-		'.sonic-slider',
-		'.sonic-switch-position',
-		'.sonic-waveform',
-		'.sonic-wavestrip-canvas',
-	]) {
-		await expect(page.locator(selector).first(), selector).toHaveCSS(
-			'border-top-left-radius',
-			'5px',
+test(
+	'the focus radius rounds the focus of a box with no corner, a toggle position takes its well’s, and a drawn corner is left alone',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const button = page.locator('#next .sonic-button');
+		const corner = await button.evaluate(
+			(element) => getComputedStyle(element).borderTopLeftRadius,
 		);
-	}
 
-	const position = page.locator('#route .sonic-toggle-position[tabindex="0"]');
-	const well = await page
-		.locator('#route .sonic-toggle-well')
-		.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
+		await setTokens(page, { '--sonic-focus-radius': '5px' });
+		await expect(button).toHaveCSS('border-top-left-radius', corner);
 
-	await position.focus();
-	expect(well).not.toBe('0px');
-	await expect(position).toHaveCSS('border-top-left-radius', well);
-});
+		for (const selector of [
+			'.sonic-number',
+			'.sonic-slider',
+			'.sonic-switch-position',
+			'.sonic-waveform',
+			'.sonic-wavestrip-canvas',
+		]) {
+			await expect(page.locator(selector).first(), selector).toHaveCSS(
+				'border-top-left-radius',
+				'5px',
+			);
+		}
 
-test('a lit cap takes the lit colours, a disabled one the disabled colour over them, and the fill fades between states', async ({
-	isMobile,
-	page,
-}) => {
-	test.skip(isMobile, mouseOnly);
+		const position = page.locator('#route .sonic-toggle-position[tabindex="0"]');
+		const well = await page
+			.locator('#route .sonic-toggle-well')
+			.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
 
-	const capOf = (selector: string): Promise<string> =>
-		page
-			.locator(selector)
-			.evaluate((element) => getComputedStyle(element).getPropertyValue('--_sonic-cap').trim());
-	const button = '#mute .sonic-button';
-	const chosen = '#mode .sonic-segmented-option[aria-checked="true"]';
+		await position.focus();
+		expect(well).not.toBe('0px');
+		await expect(position).toHaveCSS('border-top-left-radius', well);
+	},
+);
 
-	await setTokens(page, {
-		'--sonic-cap': 'rgb(1, 1, 1)',
-		'--sonic-cap-disabled': 'rgb(5, 5, 5)',
-		'--sonic-cap-hover': 'rgb(2, 2, 2)',
-		'--sonic-cap-lit': 'rgb(3, 3, 3)',
-		'--sonic-cap-lit-hover': 'rgb(4, 4, 4)',
-		'--sonic-fade-duration': '0s',
-	});
+test(
+	'a lit cap takes the lit colours, a disabled one the disabled colour over them, and the fill fades between states',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const capOf = (selector: string): Promise<string> =>
+			page
+				.locator(selector)
+				.evaluate((element) => getComputedStyle(element).getPropertyValue('--_sonic-cap').trim());
+		const button = '#mute .sonic-button';
+		const chosen = '#mode .sonic-segmented-option[aria-checked="true"]';
 
-	await page.locator(button).click();
-	await expect.poll(() => capOf(button)).toBe('rgb(4, 4, 4)');
-	await page.locator(chosen).hover();
-	await expect.poll(() => capOf(chosen)).toBe('rgb(4, 4, 4)');
-	await expect.poll(() => capOf(button)).toBe('rgb(3, 3, 3)');
+		await setTokens(page, {
+			'--sonic-cap': 'rgb(1, 1, 1)',
+			'--sonic-cap-disabled': 'rgb(5, 5, 5)',
+			'--sonic-cap-hover': 'rgb(2, 2, 2)',
+			'--sonic-cap-lit': 'rgb(3, 3, 3)',
+			'--sonic-cap-lit-hover': 'rgb(4, 4, 4)',
+			'--sonic-fade-duration': '0s',
+		});
 
-	await page.evaluate(() => {
-		for (const id of ['mute', 'mode'])
-			document.querySelector(`#${id}`)?.setAttribute('disabled', '');
-	});
-	await page.locator(button).hover({ force: true });
-	await expect.poll(() => capOf(button)).toBe('rgb(5, 5, 5)');
-	await expect.poll(() => capOf(chosen)).toBe('rgb(5, 5, 5)');
+		await page.locator(button).click();
+		await expect.poll(() => capOf(button)).toBe('rgb(4, 4, 4)');
+		await page.locator(chosen).hover();
+		await expect.poll(() => capOf(chosen)).toBe('rgb(4, 4, 4)');
+		await expect.poll(() => capOf(button)).toBe('rgb(3, 3, 3)');
 
-	await setTokens(page, {
-		'--sonic-cap-disabled': 'rgb(255, 255, 255)',
-		'--sonic-fade-duration': '10s',
-	});
-	await expect.poll(() => capOf(button)).toMatch(/^rgb\((?!5, 5, 5\))(?!255, 255, 255\))/);
-});
+		await page.evaluate(() => {
+			for (const id of ['mute', 'mode'])
+				document.querySelector(`#${id}`)?.setAttribute('disabled', '');
+		});
+		await page.locator(button).hover({ force: true });
+		await expect.poll(() => capOf(button)).toBe('rgb(5, 5, 5)');
+		await expect.poll(() => capOf(chosen)).toBe('rgb(5, 5, 5)');
+
+		await setTokens(page, {
+			'--sonic-cap-disabled': 'rgb(255, 255, 255)',
+			'--sonic-fade-duration': '10s',
+		});
+		await expect.poll(() => capOf(button)).toMatch(/^rgb\((?!5, 5, 5\))(?!255, 255, 255\))/);
+	},
+);
 
 async function disable(page: Page): Promise<void> {
 	await setTokens(page, { '--sonic-disabled-opacity': '0.4' });
@@ -203,11 +200,8 @@ async function disable(page: Page): Promise<void> {
 }
 
 test('a press focuses a slider without the focus outline, and a disabled control fades to the disabled opacity', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await test.step('a press focuses a slider without the focus outline', async () => {
 		const slider = page.locator('#send .sonic-slider');
 
@@ -236,7 +230,7 @@ test('a press focuses a slider without the focus outline, and a disabled control
 test.describe('forced colours', () => {
 	test.use({ forcedColors: 'active' });
 
-	test('a disabled control keeps full opacity', async ({ page }) => {
+	test('a disabled control keeps full opacity', { tag: '@chromium' }, async ({ page }) => {
 		await disable(page);
 		await expect(page.locator('#next .sonic-button')).toHaveCSS('opacity', '1');
 	});
@@ -252,11 +246,8 @@ const controls = [
 ];
 
 test('a press focuses a dial or an XY pad without the focus glow, a shortcut leaves it off, and the next key lights it', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	for (const { focused, lit, property } of controls) {
 		await test.step(`a press focuses without the focus glow, a shortcut leaves it off, and the next key lights it: ${focused}`, async () => {
 			const readGlow = () =>

@@ -47,7 +47,7 @@ export interface WaveformTint {
 	stripFor: (view: TintView) => TintStrip | undefined;
 }
 
-export interface WaveformTintInputs {
+export interface WaveformTinterInputs {
 	canvas: CanvasRenderingContext2D;
 	palette: Pick<TintPalette, 'stops' | 'surfaceLightness'>;
 	peaksDepth: number;
@@ -59,7 +59,7 @@ export interface WaveformTintInputs {
 }
 
 export interface WaveformTinter {
-	prepare: (ready: TintReady, inputs: WaveformTintInputs) => undefined | WaveformTint;
+	prepare: (ready: TintReady, inputs: WaveformTinterInputs) => undefined | WaveformTint;
 }
 
 export interface TintReady {
@@ -433,7 +433,7 @@ function tintStrip(
 interface CachedTable {
 	dynamics: TintCell['dynamics'];
 	hue: TintCell['hue'];
-	palette: WaveformTintInputs['palette'];
+	palette: WaveformTinterInputs['palette'];
 	peaksDepth: number;
 	steps: number;
 	table: TintTable;
@@ -441,7 +441,7 @@ interface CachedTable {
 
 function isCachedFor(
 	cached: CachedTable | undefined,
-	[cell, inputs]: [TintCell, WaveformTintInputs],
+	[cell, inputs]: [TintCell, WaveformTinterInputs],
 ): cached is CachedTable {
 	return (
 		cached?.palette === inputs.palette &&
@@ -455,7 +455,7 @@ function isCachedFor(
 export function createWaveformTinter(): WaveformTinter {
 	let cached: CachedTable | undefined;
 
-	const tableFor = (cell: TintCell, inputs: WaveformTintInputs): TintTable => {
+	const tableFor = (cell: TintCell, inputs: WaveformTinterInputs): TintTable => {
 		if (isCachedFor(cached, [cell, inputs])) return cached.table;
 
 		const { palette, peaksDepth, tintSteps: steps } = inputs;

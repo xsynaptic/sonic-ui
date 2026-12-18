@@ -1,12 +1,14 @@
+import type { Hint } from '#elements/hint.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { Hold } from '#lib/hold.ts';
 
 import { SonicFormElement } from '#elements/form-element.ts';
+import { bindHint } from '#elements/hint.ts';
 import { copyNode } from '#lib/copy-node.ts';
+import { dirtyBoolean } from '#lib/dirty-boolean.ts';
 import { bindHold } from '#lib/hold.ts';
 import { bindKeyPress } from '#lib/key-press.ts';
-import { mirrorChildren } from '#lib/mirror-children.ts';
-import { capturePointer } from '#lib/pointer-drag.ts';
+import { capturePointer } from '#lib/pointer.ts';
 import { placeChildren, requireChild, template } from '#lib/render.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
 
@@ -57,13 +59,39 @@ const popupAttributes = {
 
 const pressWhens = new Set(['pressed', 'released']);
 
+function legendKind(part: Element): 'icon' | 'stacked' | 'text' | undefined {
+	if (part.matches('.sonic-led, .sonic-button-spinner')) return undefined;
+	if (part.matches('[data-sonic-stacked]')) return 'stacked';
+
+	return part.localName === 'svg' ? 'icon' : 'text';
+}
+
+function markLegends(button: HTMLElement, cap: HTMLElement): void {
+	const parts = [...cap.children];
+	let isBlank = true;
+
+	for (const part of parts) {
+		const kind = legendKind(part);
+
+		if (kind) isBlank = false;
+		writeAttribute(part, 'data-_sonic-legend', kind);
+	}
+	button.toggleAttribute('data-_sonic-blank', isBlank);
+	cap.toggleAttribute(
+		'data-_sonic-led',
+		parts.some((part) => part.classList.contains('sonic-led')),
+	);
+}
+
 export class SonicButton extends SonicFormElement {
 	static override readonly observedAttributes = [
 		...SonicFormElement.observedAttributes,
 		...Object.keys(popupAttributes),
 		'busy',
+		'hint',
 		'legend',
 		'momentary',
+		'popovertarget',
 		'pressed',
 		'soft-disabled',
 		'latching',
@@ -94,6 +122,14 @@ export class SonicButton extends SonicFormElement {
 		this.reflect('pressed', isPressed);
 	}
 
+	get hint(): string | undefined {
+		return this.getAttribute('hint') ?? undefined;
+	}
+
+	set hint(words: string | undefined) {
+		this.reflect('hint', words);
+	}
+
 	get latching(): boolean {
 		return this.hasAttribute('latching');
 	}
@@ -119,13 +155,21 @@ export class SonicButton extends SonicFormElement {
 		this.reflect('momentary', isMomentary);
 	}
 
+	get popoverTargetElement(): Element | null {
+		return this.control.popoverTargetElement;
+	}
+
+	set popoverTargetElement(target: Element | null) {
+		this.control.popoverTargetElement = target;
+		this.#followPopover();
+	}
+
 	get pressed(): boolean {
-		return this.#isDirty ? this.#pressed : this.defaultPressed;
+		return this.#pressed.isOn;
 	}
 
 	set pressed(isPressed: boolean | undefined) {
-		this.#isDirty = true;
-		this.#pressed = isPressed === true;
+		this.#pressed.set(isPressed === true);
 		this.render();
 	}
 
@@ -149,30 +193,44 @@ export class SonicButton extends SonicFormElement {
 	protected override readonly boxProbe: BoxProbe = {
 		property: 'padding-inline-start',
 		ratio: '--_sonic-button-padding-ratio',
-		selector:
-			'.sonic-button-cap > :not(svg, .sonic-led, .sonic-button-spinner, [data-sonic-stacked])',
+		selector: ".sonic-button-cap > [data-_sonic-legend='text']",
 	};
 
 	protected override readonly control = renderButton();
 
+	protected override readonly mirror = {
+		copy: copyNode,
+		place: (copies: Array<Node>) => {
+			const cap = this.#cap;
+
+			placeChildren(cap, this.#spinner ? [...copies, this.#spinner] : copies);
+			markLegends(this.control, cap);
+			this.#showLegend();
+		},
+	};
+
 	protected override readonly sheet = 'button.css';
+
+	readonly #cap = requireChild(this.control, '.sonic-button-cap', HTMLSpanElement);
+
+	#hint: Hint | undefined;
 
 	#holding: Hold | undefined;
 
-	#isDirty = false;
-
-	#pressed = false;
+	readonly #pressed = dirtyBoolean(this, 'pressed');
 
 	#spinner: HTMLSpanElement | undefined;
 
 	attributeChangedCallback(name: string): void {
-		if (name === 'pressed') this.#isDirty = false;
-		if (this.isDisabled() || this.#isSoftDisabled()) this.#holding?.release();
+		if (name === 'pressed') this.#pressed.attributeChanged();
+		else if (name === 'popovertarget') this.#forwardPopoverTarget();
+		if (this.#isSoftDisabled()) this.#holding?.release();
 		this.render();
 	}
 
-	override formResetCallback(): void {
-		this.attributeChangedCallback('pressed');
+	// A moved button never gets `pointerleave`, so its hint is closed here
+	override connectedMoveCallback(): void {
+		this.#hint?.dismiss();
 	}
 
 	protected override activate(): void {
@@ -181,36 +239,30 @@ export class SonicButton extends SonicFormElement {
 
 	protected connect(signal: AbortSignal): void {
 		const button = this.control;
-		const cap = requireChild(button, '.sonic-button-cap', HTMLSpanElement);
 
 		this.upgradeProperties(
 			'armed',
 			'busy',
 			'defaultPressed',
+			'hint',
 			'legend',
 			'momentary',
+			'popoverTargetElement',
 			'softDisabled',
 			'latching',
 			'pressed',
 			'value',
 		);
-		mirrorChildren(
-			this,
-			{
-				control: button,
-				copy: copyNode,
-				place: (copies) => {
-					placeChildren(cap, this.#spinner ? [...copies, this.#spinner] : copies);
-					this.#showLegend();
-				},
-			},
+		this.render();
+		this.#hint = bindHint(
+			{ cap: this.#cap, element: button, name: () => this.#hintName() },
 			signal,
 		);
-		this.render();
 
 		button.addEventListener(
 			'click',
 			(event) => {
+				delete button.dataset._sonicPressedFrom;
 				// A native disabled button fires no click at all
 				if (this.#isSoftDisabled()) {
 					event.preventDefault();
@@ -224,8 +276,18 @@ export class SonicButton extends SonicFormElement {
 			},
 			{ signal },
 		);
+		this.#bindPressedFrom(button, signal);
 		this.#bindMomentary(button, signal);
 		bindKeyPress(button, signal);
+		// Listen on the document, because `toggle` doesn't bubble and the popover may be added after the button
+		document.addEventListener(
+			'toggle',
+			({ target }) => {
+				if (target === button.popoverTargetElement) this.#followPopover();
+			},
+			{ capture: true, signal },
+		);
+		this.#followPopover();
 	}
 
 	protected override focusTarget(): HTMLElement {
@@ -243,14 +305,18 @@ export class SonicButton extends SonicFormElement {
 		this.#drawSpinner(button);
 		writeAttribute(button, 'aria-pressed', this.latching ? String(this.pressed) : undefined);
 		this.toggleState('pressed', this.pressed);
-		this.forwardNaming(button, true);
-		this.#forwardPopup(button);
+		this.#forwardNames(button);
 		this.#showLegend();
 
 		// eslint-disable-next-line unicorn/no-null -- `null` submits nothing
 		const submitted = this.latching && this.pressed ? this.value : null;
 
 		this.writeFormValue(submitted, String(this.pressed));
+	}
+
+	protected reset(): void {
+		this.#pressed.reset();
+		this.render();
 	}
 
 	protected restoreState(state: string): void {
@@ -296,6 +362,24 @@ export class SonicButton extends SonicFormElement {
 		);
 	}
 
+	// Remember the state a press started from, because the host may change it mid-press and Chrome keeps `:active` for a while after a tap's click
+	#bindPressedFrom(button: HTMLButtonElement, signal: AbortSignal): void {
+		const press = (): void => {
+			if (!button.matches('[aria-pressed], [aria-expanded]')) return;
+
+			button.dataset._sonicPressedFrom = this.#isOn(button) ? 'on' : 'off';
+		};
+
+		button.addEventListener('pointerdown', press, { signal });
+		button.addEventListener(
+			'keydown',
+			(event) => {
+				if (event.key === ' ' && !event.repeat) press();
+			},
+			{ signal },
+		);
+	}
+
 	#drawSpinner(button: HTMLButtonElement): void {
 		const isLoading = this.busy && !this.isDisabled() && !this.#isSoftDisabled();
 
@@ -309,14 +393,48 @@ export class SonicButton extends SonicFormElement {
 		this.#spinner.toggleAttribute('data-sonic-essential-motion', isLoading);
 	}
 
-	#forwardPopup(button: HTMLButtonElement): void {
+	// The browser doesn't write `aria-expanded` for an open popover, and the lit look and the hint both read it
+	#followPopover(): void {
+		const target = this.control.popoverTargetElement;
+		if (!target || !this.isBound()) return;
+
+		const expanded = String(target.matches(':popover-open'));
+
+		if (this.getAttribute('expanded') !== expanded) this.setAttribute('expanded', expanded);
+	}
+
+	#forwardNames(button: HTMLButtonElement): void {
+		this.forwardNaming(button, true);
 		for (const [name, aria] of Object.entries(popupAttributes)) {
 			writeAttribute(button, aria, this.getAttribute(name) ?? undefined);
 		}
+		this.#hint?.refresh();
+	}
+
+	// Forward the attribute only when it changes, because writing it in `render` would clear a target set through the property
+	#forwardPopoverTarget(): void {
+		writeAttribute(this.control, 'popovertarget', this.getAttribute('popovertarget') ?? undefined);
+		this.#followPopover();
+	}
+
+	#hintName(): string | undefined {
+		if (this.getAttribute('expanded') === 'true') return undefined;
+
+		const words = this.hint?.trim();
+
+		return words === '' ? undefined : words;
 	}
 
 	#isMomentary(): boolean {
 		return this.momentary && !this.latching;
+	}
+
+	#isOn(button: HTMLButtonElement): boolean {
+		return (
+			button.getAttribute('aria-pressed') === 'true' ||
+			button.getAttribute('aria-expanded') === 'true' ||
+			(this.momentary && this.pressed)
+		);
 	}
 
 	#isSoftDisabled(): boolean {
@@ -329,14 +447,17 @@ export class SonicButton extends SonicFormElement {
 	}
 
 	#showLegend(): void {
+		const button = this.control;
 		const legend = this.legend;
+		const pressed = this.#isOn(button) ? 'pressed' : 'released';
 
-		for (const part of this.control.querySelectorAll<HTMLElement | SVGElement>(
+		for (const part of button.querySelectorAll<HTMLElement | SVGElement>(
 			':scope > .sonic-button-cap > [data-sonic-when]',
 		)) {
 			const when = part.dataset.sonicWhen ?? '';
+			const isShown = pressWhens.has(when) ? when === pressed : when === legend;
 
-			part.toggleAttribute('data-sonic-hidden', !pressWhens.has(when) && when !== legend);
+			part.toggleAttribute('data-sonic-hidden', !isShown);
 		}
 	}
 }

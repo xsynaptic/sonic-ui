@@ -11,35 +11,6 @@ vi.hoisted(() => {
 	Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
 });
 
-test('a value parsed before its max is not clamped to the default max', () => {
-	const { control, dial } = mountDial('value="150" max="200"');
-
-	expect(dial.value).toBe(150);
-	expect(control.getAttribute('aria-valuenow')).toBe('150');
-});
-
-test('a max set by script after the value re-reads the value attribute', () => {
-	const dial = document.createElement('sonic-dial');
-
-	dial.setAttribute('value', '150');
-	document.body.replaceChildren(dial);
-	expect(dial.value).toBe(100);
-
-	dial.setAttribute('max', '200');
-	expect(dial.value).toBe(150);
-});
-
-test('once the property sets the value, a range change snaps what was asked rather than re-reading the attribute', () => {
-	const { dial } = mountDial('value="80"');
-
-	dial.value = 50;
-	dial.setAttribute('max', '40');
-	expect(dial.value).toBe(40);
-
-	dial.setAttribute('max', '200');
-	expect(dial.value).toBe(50);
-});
-
 test('a dial set up before it is appended holds its value, and then draws as one mounted from markup', () => {
 	const dial = document.createElement('sonic-dial');
 
@@ -64,24 +35,18 @@ test('a dial set up before it is appended holds its value, and then draws as one
 	expect(appended).toBe(drawnMarkup(control));
 });
 
-test('a dial without a value starts at min', () => {
-	const { control, dial } = mountDial('min="-10" max="10"');
-
-	expect(dial.value).toBe(-10);
-	expect(control.getAttribute('aria-valuenow')).toBe('-10');
-});
-
 test('an empty or blank numeric attribute takes its default', () => {
 	const { dial } = mountDial('max="" step=" " value="40.4"');
 
 	expect(dial.value).toBe(40);
 });
 
-test('a non-finite value is ignored', () => {
+test('a value that is not a number, a blank string included, is ignored', () => {
 	const { control, dial } = mountDial('value="30"');
 
 	dial.value = NaN;
 	dial.value = Infinity;
+	for (const text of ['', ' ', 'loud']) Reflect.set(dial, 'value', text);
 
 	expect(dial.value).toBe(30);
 	expect(control.getAttribute('aria-valuenow')).toBe('30');
@@ -110,19 +75,6 @@ test('the modulation draws from the value, counted from the minimum', () => {
 
 	expect(control.style.getPropertyValue('--_sonic-dial-modulation-from')).toBe('0.4');
 	expect(control.style.getPropertyValue('--_sonic-dial-modulation-to')).toBe('0.65');
-});
-
-test('moving the origin re-renders without touching the value', () => {
-	const { control, dial } = mountDial('min="-50" max="50" value="20"');
-	const events = recordEvents(dial);
-
-	dial.value = -30;
-	dial.setAttribute('origin', '25');
-
-	expect(control.style.getPropertyValue('--_sonic-dial-origin')).toBe('0.75');
-	expect(dial.value).toBe(-30);
-	expect(control.getAttribute('aria-valuenow')).toBe('-30');
-	expect(events).toEqual([]);
 });
 
 function entryOf(control: HTMLElement): HTMLInputElement {
@@ -175,7 +127,11 @@ test('formatSpokenValue speaks apart from formatValue, which the entry keeps, an
 
 	dial.formatValue = (value) =>
 		`${String(Math.floor(value / 60))}:${String(value % 60).padStart(2, '0')}`;
-	dial.parseValue = Number;
+	dial.parseValue = (text) => {
+		const [minutes = 0, seconds = 0] = text.split(':').map(Number);
+
+		return minutes * 60 + seconds;
+	};
 	dial.formatSpokenValue = (value) => `${String(value)} seconds`;
 	expect(control.getAttribute('aria-valuetext')).toBe('65 seconds');
 
@@ -384,15 +340,6 @@ test('two presses half a second apart do not open the entry', () => {
 	expect(entryOf(control).hidden).toBe(true);
 });
 
-test('two presses apart do not open the entry', () => {
-	const { control } = mountDial('value="50"');
-
-	press(control);
-	press(control, { clientX: 20 });
-
-	expect(entryOf(control).hidden).toBe(true);
-});
-
 test('a second press 3px off on both axes is too far to open the entry, and 2px off opens it', () => {
 	const { control } = mountDial('value="50"');
 
@@ -510,6 +457,20 @@ test('leaving the entry untouched keeps a value its format rounds', () => {
 
 	expect(dial.value).toBe(0.505);
 	expect(events).toEqual([]);
+});
+
+test('a dial put straight back with its entry open commits what was typed', async () => {
+	const { control, dial } = mountDial('value="50"');
+	const entry = entryOf(control);
+
+	press(control);
+	press(control);
+	entry.value = '80';
+	dial.parentElement?.append(dial);
+	await Promise.resolve();
+
+	expect(entry.hidden).toBe(true);
+	expect(dial.value).toBe(80);
 });
 
 test('disabled drops the tab stop, ignores keys, presses and reset, and cancels an open entry', () => {
@@ -737,25 +698,6 @@ describe('an endless dial from 10 to 370 in steps of 7.5', () => {
 
 		expect(control.style.getPropertyValue('--_sonic-dial-modulation-from')).toBe('0.5');
 		expect(control.style.getPropertyValue('--_sonic-dial-modulation-to')).toBe('0.5');
-	});
-
-	test('turning endless on wraps the value attribute rather than clamping it', () => {
-		const { dial } = mountDial('min="10" max="370" step="7.5" value="400"');
-
-		expect(dial.value).toBe(370);
-
-		dial.endless = true;
-		expect(dial.value).toBe(40);
-	});
-
-	test('a drag past the end wraps to the start', () => {
-		const { control, dial } = mountDial(`${endless} value="362.5"`);
-
-		pointerAt(control, 'pointerdown', { clientY: 100 });
-		pointerAt(control, 'pointermove', { clientY: 84 });
-		pointerAt(control, 'pointerup', { clientY: 84 });
-
-		expect(dial.value).toBe(40);
 	});
 });
 

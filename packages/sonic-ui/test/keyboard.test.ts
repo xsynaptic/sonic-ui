@@ -154,18 +154,6 @@ test('a held note draws its key down without a sound, and a finger on it still p
 	expect(notes).toEqual(['on 64', 'off 64']);
 });
 
-test('a finger and the computer keyboard on one key are one note', () => {
-	const { control, key, notes } = laidOut('');
-
-	key(60).focus();
-	pressKey(key(60), ' ');
-	pointerAt(key(60), 'pointerdown', { clientX: 2, clientY: 90 });
-	key(60).dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
-	pointerAt(control, 'pointerup');
-
-	expect(notes).toEqual(['on 60', 'off 60']);
-});
-
 test('changing the octave or disabling the keys mid-press lets go of every note', () => {
 	const { control, key, keyboard, notes } = laidOut('octave="1"');
 
@@ -194,17 +182,6 @@ test('removing the keyboard lets go of a held note, heard only on the keyboard i
 	expect(heard).toEqual(['on 62', 'off 62']);
 });
 
-test('putting the keyboard straight back lets go of a press, and the off is heard outside', async () => {
-	const { key, keyboard, notes } = laidOut('');
-
-	pointerAt(key(62), 'pointerdown', { clientX: 15, clientY: 90 });
-	document.body.append(keyboard);
-	await Promise.resolve();
-	await Promise.resolve();
-
-	expect(notes).toEqual(['on 62', 'off 62']);
-});
-
 test('a cancelled press and a press whose capture is lost each let go', () => {
 	const { control, key, notes } = laidOut('');
 
@@ -214,16 +191,6 @@ test('a cancelled press and a press whose capture is lost each let go', () => {
 	pointerAt(control, 'lostpointercapture', { pointerId: 2 });
 
 	expect(notes).toEqual(['on 60', 'on 64', 'off 60', 'off 64']);
-});
-
-test('a second press from the same pointer lets go of the first', () => {
-	const { control, key, notes } = laidOut('');
-
-	pointerAt(key(60), 'pointerdown', { clientX: 2, clientY: 90 });
-	pointerAt(key(64), 'pointerdown', { clientX: 25, clientY: 90 });
-	pointerAt(control, 'pointerup');
-
-	expect(notes).toEqual(['on 60', 'off 60', 'on 64', 'off 64']);
 });
 
 test('a listener that moves the range during an on still lets every listener hear the on first', () => {

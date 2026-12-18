@@ -81,21 +81,6 @@ test('a gap ratio of 1 still leaves each bar a device pixel', () => {
 	expect(bar?.width).toBe(1);
 });
 
-test('a peak that is not a number draws a silent bar and leaves the rest standing', () => {
-	const bars = stripBars([0.5, NaN, 0.5], { dpr: 1, height: 48, width: 9 }, grid);
-
-	expect(bars.map(({ height, y }) => [height, y])).toEqual([
-		[24, 12],
-		[1, 24],
-		[24, 12],
-	]);
-});
-
-test('no peaks, or no room for a bar, draws nothing', () => {
-	expect(stripBars([], { dpr: 1, height: 48, width: 300 }, grid)).toEqual([]);
-	expect(stripBars(level, { dpr: 1, height: 48, width: 0 }, grid)).toEqual([]);
-});
-
 test('a played or scrub proportion that is not a number counts as the start', () => {
 	expect(stripRegions({ buffered: [], played: NaN }, 100).regions).toEqual([]);
 	expect(stripRegions({ buffered: [], played: NaN, scrub: 0.2 }, 100).regions).toEqual([

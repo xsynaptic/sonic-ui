@@ -1,4 +1,6 @@
 ---
+import VolumeX from '@lucide/astro/icons/volume-x';
+
 import Cell from '#components/specimens/cell.astro';
 import Section from '#components/specimens/section.astro';
 import SpecimenGrid from '#components/specimens/specimen-grid.astro';
@@ -16,6 +18,16 @@ const masterStops = Array.from({ length: 11 }, (_stop, index) => index);
 				default="70"
 				readout={true}
 				value="70"
+			></sonic-dial>
+		</Cell>
+		<Cell id="dial-send" label="Send">
+			<sonic-dial
+				aria-labelledby="dial-send"
+				class="brightening"
+				data-format="percent"
+				default="50"
+				readout={true}
+				value="80"
 			></sonic-dial>
 		</Cell>
 		<Cell id="dial-pan" label="Pan">
@@ -73,6 +85,28 @@ const masterStops = Array.from({ length: 11 }, (_stop, index) => index);
 				readout={true}
 				value="40"
 			></sonic-dial>
+		</Cell>
+	</SpecimenGrid>
+</Section>
+<Section title="Wells">
+	<SpecimenGrid>
+		<Cell id="dial-monitor" label="Monitor" span="wide">
+			<sonic-button aria-label="Mute the monitor" class="in-well" latching={true} pressed={true}>
+				<VolumeX aria-hidden="true" />
+			</sonic-button>
+			<sonic-dial
+				aria-labelledby="dial-monitor"
+				class="in-well"
+				data-format="percent"
+				readout={true}
+				value="60"
+			></sonic-dial>
+		</Cell>
+		<Cell id="dial-pads" label="Pads">
+			<div class="pads sonic-well">
+				<sonic-button aria-label="Pad 1" momentary={true}></sonic-button>
+				<sonic-button aria-label="Pad 2" momentary={true}></sonic-button>
+			</div>
 		</Cell>
 	</SpecimenGrid>
 </Section>
@@ -150,6 +184,26 @@ const masterStops = Array.from({ length: 11 }, (_stop, index) => index);
 </script>
 
 <style>
+	.brightening {
+		--sonic-dial-ring-start-lit: 0.12;
+	}
+
+	.pads {
+		display: flex;
+		gap: 0.375rem;
+		padding: 0.375rem;
+		border-radius: 0.5rem;
+	}
+
+	.in-well {
+		--sonic-button-gap-ratio: 0.08;
+		--sonic-button-radius-ratio: 0.5;
+		--sonic-button-size: 2.5rem;
+		--sonic-dial-gap-ratio: 0.03;
+		--sonic-dial-ring-inset-ratio: 0.03;
+		--sonic-dial-ring-ratio: 0.05;
+	}
+
 	.master {
 		--sonic-dial-scale-font-ratio: 0.16;
 		--sonic-dial-size: 4rem;

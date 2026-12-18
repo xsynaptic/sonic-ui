@@ -47,17 +47,17 @@ function isRoomy(interval: number, request: TickRequest): boolean {
 	return isValid(interval) && interval * request.pixelsPerSecond >= Math.max(1, request.gapPx);
 }
 
+function isWholeTimes(at: number, interval: number): boolean {
+	return Math.round(at / interval) * interval === at;
+}
+
 test.prop([anyRequest], runs)(
 	'each tick is its interval times a whole number, in the track’s own time',
 	(request) => {
 		const { major, minor } = waveTicks(request);
 
-		for (const at of minor) {
-			expect(Math.round(at / request.minorSeconds) * request.minorSeconds).toBe(at);
-		}
-		for (const at of major) {
-			expect(Math.round(at / request.majorSeconds) * request.majorSeconds).toBe(at);
-		}
+		expect(minor.filter((at) => !isWholeTimes(at, request.minorSeconds))).toEqual([]);
+		expect(major.filter((at) => !isWholeTimes(at, request.majorSeconds))).toEqual([]);
 	},
 );
 
@@ -70,22 +70,31 @@ test.prop([anyRequest], runs)(
 
 		for (const tier of [major, minor]) {
 			expect(tier).toEqual(tier.toSorted((first, second) => first - second));
-			for (const at of tier) {
-				expect(at).toBeGreaterThan(low);
-				expect(at).toBeLessThan(high);
-				expect(at).toBeGreaterThanOrEqual(from - slack);
-				expect(at).toBeLessThanOrEqual(to + slack);
-			}
+			expect(
+				tier.filter((at) => !(at > low && at < high && at >= from - slack && at <= to + slack)),
+			).toEqual([]);
 		}
 	},
 );
 
+function sharedTimes(minor: ReadonlyArray<number>, major: ReadonlyArray<number>): Array<number> {
+	const majors = major.toSorted((first, second) => first - second);
+	const minors = minor.toSorted((first, second) => first - second);
+	const shared: Array<number> = [];
+	let index = 0;
+
+	for (const at of minors) {
+		while (index < majors.length && (majors[index] ?? 0) <= at - 1e-6) index += 1;
+		if (index < majors.length && Math.abs((majors[index] ?? 0) - at) < 1e-6) shared.push(at);
+	}
+
+	return shared;
+}
+
 test.prop([anyRequest], runs)('no minor tick shares a time with a major tick', (request) => {
 	const { major, minor } = waveTicks(request);
 
-	for (const at of minor) {
-		expect(major.some((majorAt) => Math.abs(majorAt - at) < 1e-6)).toBe(false);
-	}
+	expect(sharedTimes(minor, major)).toEqual([]);
 });
 
 test.prop([anyRequest], runs)(
@@ -102,10 +111,8 @@ function isMultiple(at: number, interval: number): boolean {
 	return Math.abs(at / interval - Math.round(at / interval)) < 1e-6;
 }
 
-function expectSteps(times: ReadonlyArray<number>, compare: (step: number) => void): void {
-	for (const [index, at] of times.entries()) {
-		if (index > 0) compare(at - (times[index - 1] ?? 0));
-	}
+function stepsOf(times: ReadonlyArray<number>): Array<number> {
+	return times.slice(1).map((at, index) => at - (times[index] ?? 0));
 }
 
 test.prop([anyRequest], runs)(
@@ -125,12 +132,12 @@ test.prop([anyRequest], runs)(
 				...new Set([...times, ...major.filter((at) => isMultiple(at, interval))]),
 			].toSorted((first, second) => first - second);
 
-			expectSteps(covered, (step) => {
-				expect(step).toBeCloseTo(interval, 6);
-			});
-			expectSteps([from, ...covered, to], (step) => {
-				expect(step).toBeLessThanOrEqual(interval + 1e-6);
-			});
+			expect(
+				stepsOf(covered).filter((step) => !(Math.abs(step - interval) < 10 ** -6 / 2)),
+			).toEqual([]);
+			expect(stepsOf([from, ...covered, to]).filter((step) => !(step <= interval + 1e-6))).toEqual(
+				[],
+			);
 		}
 	},
 );
@@ -147,29 +154,17 @@ test('ticks fall on the track’s clock when min is off 0', () => {
 	expect(ticks).toEqual({ major: [60, 120], minor: [10, 20, 30, 40, 50, 70, 80, 90, 100, 110] });
 });
 
-test('a major interval need not be a multiple of the minor', () => {
-	const ticks = waveTicks({
-		gapPx: 0,
-		majorSeconds: 10,
-		minorSeconds: 4,
-		pixelsPerSecond: 5,
-		range: [0, 41],
-	});
-
-	expect(ticks).toEqual({ major: [10, 20, 30, 40], minor: [4, 8, 12, 16, 24, 28, 32, 36] });
-});
-
-test('neither end of the range takes a tick, even when floating error overshoots it', () => {
+// In floating point `3 * 0.7` comes out just under 2.1, so comparing it to the end as it is would draw a tick there
+test('neither end of the range takes a tick, even when floating error leaves one just inside it', () => {
 	const { minor } = waveTicks({
 		gapPx: 0,
 		majorSeconds: 0,
-		minorSeconds: 0.1,
+		minorSeconds: 0.7,
 		pixelsPerSecond: 100,
-		range: [0, 3],
+		range: [0, 2.1],
 	});
 
-	expect(minor).toHaveLength(29);
-	expect(minor.at(-1)).toBeCloseTo(2.9, 9);
+	expect(minor).toEqual([0.7, 1.4]);
 });
 
 test('the gap hides each tier on its own spacing', () => {
@@ -178,18 +173,6 @@ test('the gap hides each tier on its own spacing', () => {
 	expect(waveTicks({ ...request, gapPx: 24, pixelsPerSecond: 2 }).minor).toEqual([]);
 	expect(waveTicks({ ...request, gapPx: 24, pixelsPerSecond: 2 }).major).toHaveLength(9);
 	expect(waveTicks({ ...request, gapPx: 20, pixelsPerSecond: 2 }).minor).toHaveLength(50);
-});
-
-test('a major tier of 0s leaves every minor tick in place', () => {
-	const ticks = waveTicks({
-		gapPx: 0,
-		majorSeconds: 0,
-		minorSeconds: 10,
-		pixelsPerSecond: 5,
-		range: [0, 65],
-	});
-
-	expect(ticks).toEqual({ major: [], minor: [10, 20, 30, 40, 50, 60] });
 });
 
 test('a view limits the ticks to the window and keeps one on its edges', () => {

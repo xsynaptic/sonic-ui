@@ -16,10 +16,12 @@
 	.sonic-envelope,
 	.sonic-envelope-readout,
 	.sonic-button,
+	.sonic-button-hint,
 	.sonic-keyboard,
 	.sonic-led,
 	.sonic-switch,
 	.sonic-toggle,
+	.sonic-well,
 	.sonic-meter,
 	.sonic-number,
 	.sonic-panel,
@@ -47,6 +49,7 @@
 		);
 		--_sonic-shade: var(--sonic-shade, #000);
 		--_sonic-shine: var(--sonic-shine, #fff);
+		--_sonic-corner-shape: var(--sonic-corner-shape, round);
 		--_sonic-press-duration: var(--sonic-press-duration, 60ms);
 		--_sonic-fade-duration: var(--sonic-fade-duration, 120ms);
 		--_sonic-ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -123,6 +126,22 @@
 	.sonic-wavestrip,
 	.sonic-xy {
 		--_sonic-reveal-delay: var(--sonic-reveal-delay, 250ms);
+	}
+
+	[data-sonic-element]:not([hidden]) {
+		display: contents;
+	}
+
+	.sonic-envelope,
+	.sonic-number,
+	.sonic-spectrum,
+	.sonic-waveform,
+	.sonic-wavestrip,
+	.sonic-xy {
+		position: relative;
+		display: grid;
+		flex-shrink: 0;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	}
 
 	/* Logical insets would mirror under a right-to-left page while translates and pointer maths stay physical */

@@ -1,4 +1,5 @@
 @layer sonic.material {
+	.sonic-button-hint,
 	.sonic-dial-readout,
 	.sonic-envelope-readout,
 	.sonic-screen,
@@ -20,7 +21,7 @@
 				closest-side,
 				color-mix(
 					in oklab,
-					var(--_sonic-glass) calc(100% - 12% * var(--_sonic-glass-depth, var(--_sonic-relief))),
+					var(--_sonic-glass) calc(100% - 12% * var(--_sonic-glass-bloom, var(--_sonic-relief))),
 					var(--_sonic-shine)
 				),
 				var(--_sonic-glass)

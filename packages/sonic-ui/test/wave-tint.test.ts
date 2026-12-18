@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { fc, test } from '@fast-check/vitest';
+import { expect } from 'vitest';
 
 import type { Oklch } from '#lib/oklch.ts';
 import type { TintCell, TintPalette } from '#lib/wave-tint.ts';
@@ -41,16 +42,16 @@ function hueDistance(first: number, second: number): number {
 	return Math.abs(((first - second + 540) % 360) - 180);
 }
 
-test('sRGB survives the trip through OKLCH, and red lands where CSS puts it', () => {
-	for (const channels of [
-		[255, 0, 0],
-		[12, 200, 37],
-		[250, 240, 230],
-		[3, 4, 5],
-	] as const) {
-		expect(rgbOf(oklchOf(channels))).toEqual(channels);
-	}
+const channel = fc.nat({ max: 255 });
 
+test.prop([fc.tuple(channel, channel, channel)])(
+	'sRGB survives the trip through OKLCH',
+	(channels) => {
+		expect(rgbOf(oklchOf(channels))).toEqual(channels);
+	},
+);
+
+test('red lands in OKLCH where CSS puts it', () => {
 	const red = oklchOf([255, 0, 0]);
 
 	expect(red.lightness).toBeCloseTo(0.628, 3);
@@ -190,37 +191,36 @@ test('with no hue source energy travels the palette, and the peaks zone moves it
 	expect(peaks.hue).toBe(base.hue);
 });
 
-test('the peaks zone always lands between its colour and the surface, on a dark surface or a light one', () => {
-	const cells: Array<TintCell> = [
-		{ dynamics: 'energy' },
-		{ hue: 'spectral' },
-		{ dynamics: 'energy', hue: 'spectral' },
-	];
-	const stops = [colour(0.66, 0.2, 28), colour(0.3, 0.05, 250), colour(0.9, 0.1, 90)];
+const proportion = fc.double({ max: 1, min: 0, noNaN: true });
 
-	for (const surfaceLightness of [0.274, 0.97]) {
-		for (const cell of cells) {
-			for (const reading of [0, 0.3, 1]) {
-				const atReading = { balance: reading, dynamics: reading };
-				const { base, peaks } = zoneColours(cell, atReading, {
-					...palette,
-					stops,
-					surfaceLightness,
-				});
-				const [low = 0, high = 1] = [base.lightness, surfaceLightness].toSorted(
-					(first, second) => first - second,
-				);
+test.prop([
+	fc.record({
+		balance: proportion,
+		cell: fc.constantFrom<TintCell>(
+			{ dynamics: 'energy' },
+			{ hue: 'spectral' },
+			{ dynamics: 'energy', hue: 'spectral' },
+		),
+		dynamics: proportion,
+		peaksDepth: proportion,
+		surfaceLightness: proportion,
+	}),
+])(
+	'the peaks zone lands its depth of the way from its colour to the surface, whatever the reading',
+	({ balance, cell, dynamics, peaksDepth, surfaceLightness }) => {
+		const stops = [colour(0.66, 0.2, 28), colour(0.3, 0.05, 250), colour(0.9, 0.1, 90)];
+		const { base, peaks } = zoneColours(
+			cell,
+			{ balance, dynamics },
+			{ ...palette, peaksDepth, stops, surfaceLightness },
+		);
 
-				expect(peaks.lightness).toBeGreaterThanOrEqual(low - 1e-9);
-				expect(peaks.lightness).toBeLessThanOrEqual(high + 1e-9);
-				expect(Math.abs(peaks.lightness - base.lightness)).toBeCloseTo(
-					0.6 * Math.abs(surfaceLightness - base.lightness),
-					9,
-				);
-			}
-		}
-	}
-});
+		expect(peaks.lightness).toBeCloseTo(
+			base.lightness + peaksDepth * (surfaceLightness - base.lightness),
+			9,
+		);
+	},
+);
 
 test('transients flash the body from the resting colour while the peaks zone stays at rest', () => {
 	const quiet = zoneColours({ dynamics: 'onsets' }, { balance: 0, dynamics: 0 }, palette);

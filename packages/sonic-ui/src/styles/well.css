@@ -1,0 +1,9 @@
+@layer sonic.material, sonic.control;
+
+@layer sonic.control {
+	.sonic-well {
+		--_sonic-unit: var(--sonic-well-unit, 1px);
+
+		box-shadow: var(--_sonic-well);
+	}
+}

@@ -58,6 +58,7 @@ export class SonicMeter extends SonicElement {
 		'disabled',
 		'max',
 		'min',
+		'orientation',
 		'origin',
 		'segments',
 		'taper',
@@ -203,6 +204,7 @@ export class SonicMeter extends SonicElement {
 		this.#segments = this.segments;
 		if (name === 'segments') this.#renderSegments();
 		else if (zoneAttributes.has(name)) this.#renderZones();
+		this.#renderLayout();
 		this.#render(now);
 		this.#schedule(now);
 	}
@@ -225,9 +227,9 @@ export class SonicMeter extends SonicElement {
 			'value',
 			'level',
 		);
-		this.keepControl(signal);
 		this.#renderSegments();
 		this.#renderZones();
+		this.#renderLayout();
 		this.#render(now);
 		this.#schedule(now);
 		signal.addEventListener(
@@ -302,6 +304,13 @@ export class SonicMeter extends SonicElement {
 		meter.style.setProperty('--_sonic-meter-bar', String(this.#proportionOf(this.#bar)));
 		meter.style.setProperty('--_sonic-meter-peak-hold', String(peakHold));
 		meter.style.setProperty('--_sonic-meter-clipped', now - this.#clipAt < holdMs ? '1' : '0');
+	}
+
+	#renderLayout(): void {
+		if (!this.isBound()) return;
+
+		this.control.toggleAttribute('data-_sonic-horizontal', this.orientation === 'horizontal');
+		this.control.toggleAttribute('data-_sonic-value-shown', this.value !== undefined);
 	}
 
 	#renderSegments(): void {

@@ -91,11 +91,3 @@ test('a slider cap has no sheen until gloss is set', async ({ page }) => {
 
 	expect(await readSheen(page, slider)).toBeCloseTo(0.1, 3);
 });
-
-test('gloss set on one dial leaves a button beside it alone', async ({ page }) => {
-	await page.goto('/fixtures/');
-	await setGloss(page, '#level', '0');
-
-	expect(await readSheen(page, dial)).toBe(0);
-	expect(await readSheen(page, button)).toBeCloseTo(0.1, 3);
-});

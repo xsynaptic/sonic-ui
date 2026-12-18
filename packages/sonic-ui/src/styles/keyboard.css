@@ -21,11 +21,6 @@
 		);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-keyboard):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-keyboard:not(:defined, [hidden]) {
 		--_sonic-keyboard-octaves: 2;
 
@@ -211,6 +206,7 @@
 			pointer-events: none;
 			content: '';
 			border-radius: 0 0 var(--_sonic-keyboard-corner) var(--_sonic-keyboard-corner);
+			corner-shape: var(--_sonic-corner-shape);
 			box-shadow:
 				calc(0.4 * var(--_sonic-keyboard-cast) * var(--_sonic-cast-x))
 					calc(0.4 * var(--_sonic-keyboard-cast) * var(--_sonic-cast-y))
@@ -294,6 +290,7 @@
 			)
 		);
 		border-radius: 0 0 var(--_sonic-keyboard-corner) var(--_sonic-keyboard-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow:
 			inset 0 0 0 var(--_sonic-hairline) var(--_sonic-keyboard-edge),
 			var(--_sonic-focus-shadow);
@@ -322,7 +319,8 @@
 				),
 				linear-gradient(transparent 40%, var(--_sonic-keyboard-shade)), var(--_sonic-sheen),
 				var(--_sonic-face);
-			border-radius: 0 0 var(--_sonic-keyboard-corner) var(--_sonic-keyboard-corner);
+			border-radius: inherit;
+			corner-shape: inherit;
 			box-shadow:
 				inset 0 0 0 var(--_sonic-hairline) var(--_sonic-keyboard-edge),
 				inset 0 calc(-1 * var(--_sonic-unit)) var(--_sonic-unit)
@@ -339,6 +337,7 @@
 		inset: 0;
 	}
 
+	/* stylelint-disable-next-line a11y/no-outline-none -- focus draws through `--_sonic-focus-shadow`; forced colours paint the outline */
 	.sonic-keyboard-key:focus-visible {
 		outline: 2px solid transparent;
 		outline-offset: var(--_sonic-focus-offset);
@@ -354,10 +353,12 @@
 		}
 
 		.sonic-keyboard-key:focus-visible:not([data-sonic-pointer-focus]) {
-			& > .sonic-keyboard-cap {
-				outline: var(--_sonic-focus-outline);
-				outline-offset: var(--_sonic-focus-offset);
-			}
+			--_sonic-keyboard-cap-outline: var(--_sonic-focus-outline);
+		}
+
+		.sonic-keyboard-cap {
+			outline: var(--_sonic-keyboard-cap-outline, none);
+			outline-offset: var(--_sonic-focus-offset);
 		}
 	}
 

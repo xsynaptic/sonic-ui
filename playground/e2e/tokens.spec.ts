@@ -2,11 +2,6 @@ import { expect, test } from '@playwright/test';
 
 import { resolvedProperty, tokenGroups } from '../src/scripts/specimens/token-groups.ts';
 
-test.skip(
-	({ browserName }) => browserName !== 'chromium',
-	'The tokens page is the playground’s own',
-);
-
 test('every tokens page baseline resolves on its part', async ({ page }) => {
 	await page.goto('/tokens/');
 

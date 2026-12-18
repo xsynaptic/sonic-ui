@@ -6,6 +6,7 @@ import ZoomOut from '@lucide/astro/icons/zoom-out';
 import Cell from '#components/specimens/cell.astro';
 import Section from '#components/specimens/section.astro';
 import SpecimenGrid from '#components/specimens/specimen-grid.astro';
+import { tintedStyle, tintPalette } from '#scripts/specimens/wave-tint.ts';
 
 const markers = '30 60..95:intro 140 150 215 260~';
 
@@ -13,6 +14,7 @@ interface Strip {
 	bands?: number;
 	dynamics?: 'energy';
 	hasGlass?: boolean;
+	hasLaneReadout?: boolean;
 	hasShapes?: boolean;
 	hue?: 'spectral';
 	id: string;
@@ -26,29 +28,17 @@ interface Strip {
 	variant?: 'hot-cues';
 }
 
-function tintedStyle({ dynamics, hue, style }: Strip): string | undefined {
-	const declarations = [
-		style,
-		hue && `--sonic-wavestrip-tint-hue: ${hue}`,
-		dynamics && `--sonic-wavestrip-tint-dynamics: ${dynamics}`,
-	].filter(Boolean);
-
-	return declarations.length > 0 ? declarations.join('; ') : undefined;
-}
-
-function palette(...stops: Array<string>): string {
-	return `--sonic-wavestrip-tint-palette: ${stops.join(', ')}`;
-}
-
-const spectrum = palette('oklch(0.66 0.2 28)', 'oklch(0.8 0.17 85)', 'oklch(0.74 0.13 210)');
-const amber = palette('oklch(0.46 0.14 48)', 'oklch(0.72 0.17 58)', 'oklch(0.93 0.06 70)');
+const spectrum = tintPalette('wavestrip', 'spectrum');
+const amber = tintPalette('wavestrip', 'amber');
 
 const tracks: Array<Strip> = [
 	{ id: 'wavestrip-default', label: 'Track', seed: 1 },
 	{
+		hasLaneReadout: true,
 		id: 'wavestrip-stacked',
 		label: 'Mix',
-		markers: '30 32 34 36 60..95:intro 140 142 215 216 217 260~',
+		markers:
+			'0=Tidal_Engines 30=Nightwalk 32=Supernova 34=Prismatic 60=Lucid 140=Stellar_Drift 142=Cyclic_Rotation 215=Return_to_Source',
 		seed: 6,
 	},
 	{
@@ -162,13 +152,15 @@ const regionCells: Array<RegionCell> = [
 							data-bands={strip.bands}
 							data-buffered="0 150 190 230"
 							data-format="clock"
+							data-lane-readout={strip.hasLaneReadout}
 							data-marker-shapes={strip.hasShapes}
 							data-markers={strip.markers ?? markers}
 							data-peaks={strip.seed}
 							key-step="5"
 							max={strip.max ?? 300}
 							readout={true}
-							style={tintedStyle(strip)}
+							readout-placement={strip.hasLaneReadout ? 'lane' : undefined}
+							style={tintedStyle('wavestrip', strip)}
 							value="120"
 						></sonic-wavestrip>
 					</div>
@@ -215,6 +207,8 @@ const regionCells: Array<RegionCell> = [
 					readout={true}
 					step="0"
 					value="120"
+					zoom-steps="20 30 45 70 105 160 240"
+					zoomable={true}
 				></sonic-waveform>
 				<Cell id="region-window-zoom" label="Zoom">
 					<sonic-button aria-label="Zoom in" data-zoom="1">
@@ -286,7 +280,7 @@ const regionCells: Array<RegionCell> = [
 					key-step="5"
 					max="300"
 					readout={true}
-					style={tintedStyle(strip)}
+					style={tintedStyle('wavestrip', strip)}
 					value="120"
 				></sonic-wavestrip>
 			</Cell>

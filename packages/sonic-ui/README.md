@@ -34,15 +34,15 @@ import '@xsynaptic/sonic-ui/define';
 
 - Every sheet sits in the `sonic` layer. A rule outside any layer beats every layered one, so an unlayered reset strips padding, borders and type from the controls: import a reset into a layer declared before `sonic`, and keep your own rules in one declared after.
 - A theme sheet does nothing until its class, `sonic-theme-<name>`, is on an ancestor. The themes are `slate`, `amber`, `ivory`, `lime` and `flat`. With no theme a control is bare, drawn in the text colour around it.
-- `./define` registers every control and `./define/<control>` registers one. A waveform or wave strip registered on its own draws without its tint until you also import `./define/wave-tint`. `.` exports the classes and registers nothing.
+- `./define` registers every control and `./define/<control>` registers one. A waveform or wave strip registered on its own draws without its tint until you also import `./define/wave-tint`. `.` exports the classes and registers nothing. `./clock` holds `formatClock` and `parseClock` and loads without a DOM.
 - Under a bundler that sets the `development` condition, as Vite's dev server does, the controls warn in the console about a missing sheet, a reset, a box property on a host and a child they do not use. Read the console before debugging.
 - jsdom is unsupported: it has no `slot.assign()` (checked on 31.0.1), so most controls throw as they connect. Test in happy-dom or a real browser.
 
 ## Contracts
 
-- The host is `display: contents` and the control is an element inside it. A width, margin or transform on the host does nothing: size a control with its token (`--sonic-dial-size`, `--sonic-slider-length`), set on the host or any ancestor, and place it with its parent's layout.
+- The host is `display: contents` and the control is an element inside it. Each host that draws a control writes `data-sonic-element` as it connects, naming its control (`dial`, `meter`), so a style can find a host whatever its tag. A width, margin or transform on the host does nothing: size a control with its token (`--sonic-dial-size`, `--sonic-slider-length`), set on the host or any ancestor, and place it with its parent's layout.
 - The split is the one host with a box: `<sonic-split>` is inline until given a display, and laying it out is yours.
-- Register the classes under their stock tag names (`sonic-dial`, `sonic-split`). The sheets and the split key on them, so a split under another tag finds no members.
+- Register the classes under their stock tag names (`sonic-dial`, `sonic-split`). The split finds its members by them, so a split under another tag finds none, and the sheets size a control by its tag until it is defined.
 - Name every control with `aria-label` or `aria-labelledby` on the host, or with a `<label>` for a form-associated one.
 - Every control that holds a value the user sets is form-associated, as a native input is, and that is deliberate: given a `name` it submits, a form reset returns it to its attributes, a disabled `<fieldset>` disables it, and a `<label>` names it. With no `name` it submits nothing. A value control submits its number and a segmented control its value; a latching button, and a switch or toggle with two positions, submit their `value` only while on, as a checkbox does; an XY pad and a region submit two fields (`name.x` and `name.y`, `name.start` and `name.end`). A momentary button and the keyboard are form-associated only so a disabled `<fieldset>` and a `<label>` reach them, and submit nothing; neither do the displays, the envelope or the split.
 - A boolean attribute is on when present, whatever its value, so `pressed="false"` latches a button. From a framework pass `undefined`, never `false`.
@@ -54,7 +54,8 @@ import '@xsynaptic/sonic-ui/define';
 - To show a control without taking input, set `inert` on the host. It leaves the tab order and the accessibility tree and ignores presses, and it keeps its colours and keeps drawing; `disabled` dims it and is announced as disabled.
 - A display takes its signal as data, and nothing in the library fetches, decodes or opens an `AudioContext`.
 - A state a control sets itself is an attribute on its drawn part, `data-sonic-<state>`, selected as `.sonic-slider[data-sonic-dragging]`.
-- The LED, the panel, the ring and the screen have no behaviour, so they are classes on your own elements (`sonic-led`, `sonic-panel`, `sonic-ring`, `sonic-screen`). A control draws no glass of its own: wrap one in a screen for the encased look.
+- The LED, the panel, the ring, the screen and the well have no behaviour, so they are classes on your own elements (`sonic-led`, `sonic-panel`, `sonic-ring`, `sonic-screen`, `sonic-well`). A control draws no glass of its own: wrap one in a screen for the encased look. The well's depth scales with `--sonic-well-unit`.
+- `data-sonic-hint` holds the words of a hint for any element, once `./define` or `./define/hint` is imported; `data-sonic-hint-press` also opens it on a press, for an element whose press does nothing else. The bubble goes inside the element, so it must take children and keep its `textContent`, and its rules are in `button.css`.
 
 ## Theming
 
@@ -74,28 +75,29 @@ A theme is one rule that sets tokens on a class; copy `dist/themes/flat.css` to 
 @import '@xsynaptic/sonic-ui/meter.css';
 ```
 
-| Sheet           | Needs from `material/`                          |
-| --------------- | ----------------------------------------------- |
-| `button.css`    | core, cap, well, keycap                         |
-| `dial.css`      | core, cap, glass, readout, value, arc, scale    |
-| `envelope.css`  | core, glass, readout, reticle                   |
-| `keyboard.css`  | core, cap                                       |
-| `led.css`       | core, lens                                      |
-| `meter.css`     | core, lens, groove                              |
-| `number.css`    | core, cap, value                                |
-| `panel.css`     | core                                            |
-| `region.css`    | core, cap                                       |
-| `ring.css`      | core, arc                                       |
-| `screen.css`    | core, glass, pane, well                         |
-| `segmented.css` | core, cap, well, keycap                         |
-| `slider.css`    | core, cap, glass, readout, value, groove, scale |
-| `spectrum.css`  | core                                            |
-| `switch.css`    | core, cap                                       |
-| `ticker.css`    |                                                 |
-| `toggle.css`    | core, cap, well, keycap                         |
-| `waveform.css`  | core, cap, glass, readout, value                |
-| `wavestrip.css` | core, cap, glass, readout, value                |
-| `xy.css`        | core, cap, glass, readout, reticle              |
+| Sheet           | Needs from `material/`                             |
+| --------------- | -------------------------------------------------- |
+| `button.css`    | core, cap, well, keycap, glass, readout            |
+| `dial.css`      | core, cap, well, glass, readout, value, arc, scale |
+| `envelope.css`  | core, glass, readout, reticle                      |
+| `keyboard.css`  | core, cap                                          |
+| `led.css`       | core, lens                                         |
+| `meter.css`     | core, lens, groove                                 |
+| `number.css`    | core, cap, value                                   |
+| `panel.css`     | core                                               |
+| `region.css`    | core, cap                                          |
+| `ring.css`      | core, arc                                          |
+| `screen.css`    | core, glass, pane, well                            |
+| `segmented.css` | core, cap, well, keycap                            |
+| `slider.css`    | core, cap, glass, readout, value, groove, scale    |
+| `spectrum.css`  | core                                               |
+| `switch.css`    | core, cap                                          |
+| `ticker.css`    |                                                    |
+| `toggle.css`    | core, cap, well, keycap                            |
+| `waveform.css`  | core, cap, glass, readout, value                   |
+| `wavestrip.css` | core, cap, glass, readout, value                   |
+| `well.css`      | core, well                                         |
+| `xy.css`        | core, cap, glass, readout, reticle                 |
 
 An LED inside a control also needs `led.css`, and a button inside a ring needs `button.css`. Only a missing `core.css` or control sheet is warned about, so check a control that draws wrong against this table.
 

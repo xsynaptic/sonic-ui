@@ -23,11 +23,6 @@
 		--_sonic-switch-size: var(--sonic-switch-size, 2rem);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-switch):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-switch:not(:defined, [hidden]) {
 		display: block;
 		visibility: hidden;

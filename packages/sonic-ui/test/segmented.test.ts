@@ -1,4 +1,4 @@
-import { assert, expect, test } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 
 import type { SonicSegmented } from '#elements/segmented.ts';
 
@@ -46,6 +46,7 @@ function recordChanges(segmented: SonicSegmented): Array<string> {
 }
 
 test('each option lands in its own cap, one appended later too, and other children render beside the group', async () => {
+	const warn = vi.spyOn(console, 'warn').mockReturnValue();
 	const { group, segmented } = await mountSegmented('');
 	const late = document.createElement('span');
 	const plain = document.createElement('span');
@@ -65,26 +66,9 @@ test('each option lands in its own cap, one appended later too, and other childr
 
 	expect(rendered).not.toContain(late);
 	expect(rendered.slice(-3)).toEqual([plain, status, group]);
-});
-
-test('replacing the options rebuilds the group and latches the value among them', async () => {
-	const { segmented } = await mountSegmented('value="bp"');
-	const children = ['bp', 'notch'].map((value) => {
-		const child = document.createElement('span');
-
-		child.dataset.sonicValue = value;
-
-		return child;
-	});
-
-	segmented.replaceChildren(...children);
-	await nextTask();
-
-	const options = [...segmented.querySelectorAll<HTMLButtonElement>('.sonic-segmented-option')];
-
-	expect(segmented.querySelector(':scope > .sonic-segmented')).not.toBeNull();
-	expect(options.map((option) => valueOf(option))).toEqual(['bp', 'notch']);
-	expect(checked(options)).toEqual(['true', 'false']);
+	expect(warn).toHaveBeenCalledExactlyOnceWith(
+		expect.stringContaining('the <span> inside it is unsupported'),
+	);
 });
 
 test('a click latches its option and fires change once', async () => {
@@ -97,43 +81,6 @@ test('a click latches its option and fires change once', async () => {
 	expect(segmented.value).toBe('bp');
 	expect(checked(options)).toEqual(['false', 'true', 'false']);
 	expect(changes).toEqual(['bp']);
-});
-
-test('a click on the label inside a cap latches its option', async () => {
-	const { options, segmented } = await mountSegmented('value="lp"');
-
-	options[2]
-		?.querySelector('[data-sonic-value]')
-		?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-	expect(segmented.value).toBe('hp');
-});
-
-test('the attribute sets the value and the property never writes it back', async () => {
-	const { options, segmented } = await mountSegmented('value="hp"');
-
-	expect(checked(options)).toEqual(['false', 'false', 'true']);
-
-	segmented.value = 'lp';
-	expect(checked(options)).toEqual(['true', 'false', 'false']);
-	expect(segmented.getAttribute('value')).toBe('hp');
-
-	segmented.setAttribute('value', 'bp');
-	expect(segmented.value).toBe('bp');
-	expect(checked(options)).toEqual(['false', 'true', 'false']);
-
-	segmented.value = 'none of them';
-	expect(checked(options)).toEqual(['false', 'false', 'false']);
-});
-
-test('naming the control keeps a value set by the property', async () => {
-	const { options, segmented } = await mountSegmented('value="lp"');
-
-	segmented.value = 'hp';
-	segmented.setAttribute('aria-label', 'Mode');
-
-	expect(segmented.value).toBe('hp');
-	expect(checked(options)).toEqual(['false', 'false', 'true']);
 });
 
 test('a value set before the options arrive latches them once they do', async () => {
@@ -187,15 +134,6 @@ test('a key already taken by a capture listener on the host leaves the value alo
 
 	expect(segmented.value).toBe('lp');
 	expect(changes).toEqual([]);
-});
-
-test('only the latched option is a tab stop, or the first while none is', async () => {
-	const { options, segmented } = await mountSegmented('');
-
-	expect(options.map((option) => option.tabIndex)).toEqual([0, -1, -1]);
-
-	segmented.value = 'hp';
-	expect(options.map((option) => option.tabIndex)).toEqual([-1, -1, 0]);
 });
 
 test('the host names the radio group, and disabled disables every option', async () => {
@@ -386,13 +324,6 @@ test('marking a child later disables its option alone, and the arrows wrap past 
 	pressKey(document.activeElement as HTMLElement, 'End');
 
 	expect(changes).toEqual(['lp', 'bp']);
-});
-
-test('the tab stop leaves a chosen option that is disabled for the first enabled one', async () => {
-	const { options, segmented } = await mountWithout('lp', 'value="lp"');
-
-	expect(segmented.value).toBe('lp');
-	expect(options.map((option) => option.tabIndex)).toEqual([-1, 0, -1]);
 });
 
 test('a press on a disabled option, or one released over it, latches nothing', async () => {

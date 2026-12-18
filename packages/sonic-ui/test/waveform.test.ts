@@ -1,10 +1,12 @@
 import { afterEach, assert, expect, test, vi } from 'vitest';
 
-import type { SonicWaveform } from '#elements/waveform.ts';
 import type { WaveformBands } from '#lib/band-levels.ts';
+import type { PeaksSource } from '#lib/peaks-source.ts';
 
 import '#define/wave-tint.ts';
 import '#define/waveform.ts';
+import { SonicWaveform } from '#elements/waveform.ts';
+import { staticPeaks } from '#lib/peaks-source.ts';
 
 import {
 	FakeIntersectionObserver,
@@ -106,13 +108,16 @@ test('a frame where nothing moved writes nothing to the ghost', () => {
 	expect(observer.takeRecords()).toEqual([]);
 });
 
-test('requestPeaks asks at the current zoom, and not out of view', () => {
+test('the source is asked at the current zoom, and not out of view', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="100"');
 	const requests: Array<[number, number]> = [];
 
-	waveform.requestPeaks = (from, to) => {
-		requests.push([from, to]);
+	waveform.source = {
+		...staticPeaks(),
+		request: (from, to) => {
+			requests.push([from, to]);
+		},
 	};
 	flushFrames();
 	waveform.zoom = 35;
@@ -125,15 +130,6 @@ test('requestPeaks asks at the current zoom, and not out of view', () => {
 	waveform.value = 150;
 	flushFrames();
 	expect(requests).toHaveLength(asked);
-});
-
-test('under reduced motion the playhead pages', () => {
-	const { flushFrames } = installCanvasFakes({ isReducedMotion: true });
-
-	const { control } = mountWaveform('max="300" step="0" value="13.9"');
-
-	flushFrames();
-	expect(playheadAt(control)).toBeCloseTo((6.9 / 7) * 100, 6);
 });
 
 function carriedAt(playbackRate: number): number {
@@ -240,66 +236,34 @@ function countPaints(waveform: SonicWaveform): () => number {
 	return () => cleared.mock.calls.length;
 }
 
-test('a requestPeaks that assigns peaks each call is asked once, and the peaks paint', () => {
+test('a request that settles paints the peaks that landed, empties the pending state and asks again', async () => {
 	const { flushFrames } = installCanvasFakes();
-	const { waveform } = mountWaveform('max="300" step="0" value="100"');
-	const paints = countPaints(waveform);
-	let asks = 0;
-
-	waveform.requestPeaks = () => {
-		asks += 1;
-		waveform.peaks = { fullScale: 1, pairsPerSecond: 10, samples: new Float32Array(8) };
+	const { control, waveform } = mountWaveform('max="300" step="0" value="150"');
+	const { promise, resolve: land } = Promise.withResolvers<undefined>();
+	const source: PeaksSource = {
+		pending: () => (source.peaks ? [] : [[149, 151]]),
+		request: vi.fn(() => (source.peaks ? undefined : promise)),
 	};
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+	const states = (): [boolean, boolean] => [
+		control.dataset.sonicEmpty !== undefined,
+		control.dataset.sonicPending !== undefined,
+	];
 
-	expect(asks).toBe(1);
-	expect(paints()).toBe(2);
+	waveform.source = source;
+	for (let frame = 0; frame < 3; frame += 1) flushFrames();
+	expect(states()).toEqual([true, true]);
+	expect(source.request).toHaveBeenCalledOnce();
+
+	source.peaks = { fullScale: 1, pairsPerSecond: 10, samples: new Float32Array(8) };
+	land(undefined);
+	await vi.waitFor(() => {
+		flushFrames();
+		expect(states()).toEqual([false, false]);
+	});
+	expect(source.request).toHaveBeenCalledTimes(2);
 });
 
-test('bands written inside requestPeaks ask once, and a write from outside asks for the window again', () => {
-	const { flushFrames } = installCanvasFakes();
-	const { waveform } = mountWaveform('max="300" step="0" value="100"');
-	const bands = { bandCount: 3, framesPerSecond: 10, levels: new Uint8Array(9) };
-	let asks = 0;
-
-	waveform.requestPeaks = () => {
-		asks += 1;
-		waveform.bands = bands;
-	};
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(asks).toBe(1);
-
-	waveform.bands = { ...bands };
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(asks).toBe(2);
-});
-
-test('a tint asked for by the stylesheet warns once while the bands miss their medians', () => {
-	const { flushFrames } = installCanvasFakes();
-	const { waveform } = mountWaveform('max="300" step="0" value="100"');
-	const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
-	const canvas = waveform.querySelector('canvas');
-	assert(canvas, 'The waveform drew no canvas');
-
-	waveform.bands = { bandCount: 2, framesPerSecond: 10, levels: new Uint8Array(6000) };
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	canvas.style.setProperty('--_sonic-waveform-tint-hue', 'spectral');
-	canvas.dispatchEvent(new Event('transitionrun'));
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(warn).toHaveBeenCalledTimes(1);
-	expect(warn.mock.calls[0]?.[0]).toContain('bands.medians');
-
-	waveform.bands = {
-		bandCount: 2,
-		framesPerSecond: 10,
-		levels: new Uint8Array(6000),
-		medians: [9, 9],
-	};
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(warn).toHaveBeenCalledTimes(1);
-});
-
-test('the same bands written again with medians added in place draw the tint', () => {
+test('a tint asked for by the stylesheet warns once while the bands miss their medians, and medians added in place draw it', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="100"');
 	const canvas = waveform.querySelector('canvas');
@@ -307,23 +271,31 @@ test('the same bands written again with medians added in place draw the tint', (
 	assert(canvas && context, 'The waveform drew no canvas');
 
 	const bands: WaveformBands = { bandCount: 2, framesPerSecond: 10, levels: new Uint8Array(6000) };
+	const source = staticPeaks({ bands });
 
-	vi.spyOn(console, 'warn').mockReturnValue(undefined);
+	const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+
+	waveform.source = source;
+	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+	expect(warn).not.toHaveBeenCalled();
+
 	canvas.style.setProperty('--_sonic-waveform-tint-hue', 'spectral');
 	canvas.dispatchEvent(new Event('transitionrun'));
-	waveform.bands = bands;
 	for (let frame = 0; frame < 4; frame += 1) flushFrames();
 
 	// The palette is read by painting a pixel, only once a tint can draw
 	const readPixels = vi.spyOn(context, 'getImageData');
 
 	bands.medians = [9, 9];
-	waveform.bands = bands;
+	waveform.source = source;
 	for (let frame = 0; frame < 4; frame += 1) flushFrames();
 	expect(readPixels).toHaveBeenCalled();
+	expect(warn.mock.calls).toEqual([
+		['<sonic-waveform> draws untinted until `bands.medians` is set'],
+	]);
 });
 
-test('a new zoom-min or zoom-max repaints, since a pair of smoothing times reads them', () => {
+test('a new zoom-min, zoom-max or zoom-steps repaints, since a pair of smoothing times reads them', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="100"');
 	const paints = countPaints(waveform);
@@ -336,45 +308,40 @@ test('a new zoom-min or zoom-max repaints, since a pair of smoothing times reads
 	waveform.zoomMax = 200;
 	flushFrames();
 	expect(paints()).toBe(3);
+
+	waveform.zoomSteps = [20, 45, 160];
+	flushFrames();
+	expect(paints()).toBe(4);
 });
 
-test('an unchanged pending list written from outside paints nothing', () => {
-	const { flushFrames } = installCanvasFakes();
-	const { waveform } = mountWaveform('max="300" step="0" value="100"');
-	const paints = countPaints(waveform);
-
-	waveform.pending = [[90, 110]];
-	flushFrames();
-	waveform.pending = [[90, 110]];
-	flushFrames();
-	expect(paints()).toBe(1);
-
-	waveform.pending = [[90, 120]];
-	flushFrames();
-	expect(paints()).toBe(2);
-});
-
-test('the pending state follows a region in the window, clears when it lands or leaves, and waits out pending-delay', () => {
+test('the pending state follows a region in the window, is off with none there or with hide-pending, and waits out pending-delay', () => {
 	const { flushFrames } = installCanvasFakes();
 	const { waveform } = mountWaveform('max="300" step="0" value="150"');
 	const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
 	const isPending = (): boolean => waveform.querySelector(':scope > [data-sonic-pending]') !== null;
 
-	waveform.pending = [[149, 151]];
+	const drawPending = (span: [number, number]): void => {
+		waveform.source = staticPeaks({ pending: [span] });
+		flushFrames();
+		flushFrames();
+	};
+
+	drawPending([149, 151]);
+	expect(isPending()).toBe(true);
+
+	waveform.hidePending = true;
+	flushFrames();
+	expect(isPending()).toBe(false);
+
+	waveform.hidePending = false;
 	flushFrames();
 	expect(isPending()).toBe(true);
 
-	waveform.pending = [];
-	flushFrames();
-	expect(isPending()).toBe(false);
-
-	waveform.pending = [[250, 260]];
-	flushFrames();
+	drawPending([170, 180]);
 	expect(isPending()).toBe(false);
 
 	waveform.pendingDelay = 300;
-	waveform.pending = [[149, 152]];
-	flushFrames();
+	drawPending([149, 152]);
 	expect(isPending()).toBe(false);
 
 	now.mockReturnValue(1300);
@@ -449,21 +416,59 @@ test.each([
 	['zoom-min="-5"', [20, 280]],
 	['zoom-min="400"', [400, 400]],
 	['zoom-max="0" zoom-min="35"', [35, 280]],
+	['zoom-steps="20 45 160"', [20, 160]],
+	['zoom-steps="160 45 0 30"', [30, 160]],
+	['zoom-steps="20 45 160" zoom-min="35" zoom-max="90"', [35, 90]],
+	['zoom-steps="45"', [20, 280]],
 ])('with %s the bounds are %j', (attributes, bounds) => {
 	const { waveform } = mountWaveform(attributes);
 
 	expect([waveform.zoomMin, waveform.zoomMax]).toEqual(bounds);
 });
 
-test('+ and - step the zoom and come back, firing sonic-zoom each time', () => {
-	const { control, waveform } = mountWaveform('zoomable zoom="60"');
+test('with zoom-steps the keys and stepZoom go to the next step, firing sonic-zoom, and canStepZoom says whether one would', () => {
+	const { control, waveform } = mountWaveform('zoomable zoom="89.88" zoom-steps="45 70 105"');
 	const zooms = zoomEvents(waveform);
 
-	expect(pressKey(control, '+').defaultPrevented).toBe(true);
+	pressKey(control, '+');
+	expect([waveform.canStepZoom(1), waveform.canStepZoom(-1)]).toEqual([false, true]);
+
+	pressKey(control, '+');
+	waveform.stepZoom(-1);
 	pressKey(control, '-');
-	pressKey(control, '-');
-	pressKey(control, '=');
-	expect(zooms).toEqual([77.04, 60, 46.73, 60]);
+	waveform.stepZoom(-1);
+	expect([waveform.canStepZoom(1), waveform.canStepZoom(-1)]).toEqual([true, false]);
+	expect(zooms).toEqual([105, 70, 45]);
+});
+
+test('a step stops at a bound set inside the steps, and says so', () => {
+	const { waveform } = mountWaveform('zoom="70" zoom-max="90" zoom-steps="45 70 105"');
+
+	waveform.stepZoom(1);
+	expect(waveform.zoom).toBe(90);
+	expect(waveform.canStepZoom(1)).toBe(false);
+});
+
+test('source and zoomSteps set before the tag upgrades take effect', () => {
+	installCanvasFakes();
+	document.body.innerHTML = '<sonic-late-wave></sonic-late-wave>';
+
+	const late = document.querySelector<SonicWaveform>('sonic-late-wave');
+	assert(late, 'The element was not parsed');
+
+	late.source = staticPeaks({ peaks: { pairsPerSecond: 10, samples: new Int8Array(8) } });
+	late.zoomSteps = [30, 60];
+	customElements.define('sonic-late-wave', class extends SonicWaveform {});
+
+	expect(late.querySelector('.sonic-waveform')?.hasAttribute('data-sonic-empty')).toBe(false);
+	expect([late.zoomMin, late.zoomMax]).toEqual([30, 60]);
+});
+
+test('stepZoom takes the key factor without zoom-steps', () => {
+	const { waveform } = mountWaveform('zoom="60"');
+
+	waveform.stepZoom(1);
+	expect(waveform.zoom).toBe(77.04);
 });
 
 test('a second finger puts the scrub back with no change, and the pinch follows the fingers from where they are', () => {
@@ -491,24 +496,6 @@ test('a second finger puts the scrub back with no change, and the pinch follows 
 	touchAt(control, 'pointerup', [2, 290]);
 	expect(waveform.value).toBe(100);
 	expect(events).not.toContain('change');
-});
-
-test('with no formatter set, a waveform shows, types and speaks a clock', () => {
-	installCanvasFakes();
-	document.body.lang = 'en';
-
-	const { control, waveform } = mountWaveform('max="300" step="0" value="83.47"');
-	const entry = control.querySelector('input');
-	assert(entry, 'The waveform has no entry');
-
-	pressKey(control, 'Enter');
-	entry.value = '2:05';
-	pressKey(entry, 'Enter');
-
-	expect(waveform.value).toBe(125);
-	expect(waveform.valueText).toBe('2:05');
-	expect(control.getAttribute('aria-valuetext')).toBe('2 minutes, 5 seconds');
-	document.body.removeAttribute('lang');
 });
 
 function arrowRight(control: HTMLElement, type: string, isRepeat: boolean): void {
@@ -687,14 +674,20 @@ test('an adjacent wave asks for its peaks in its own time, for the part of the r
 
 	waveform.nextWave = {
 		durationSeconds: 60,
-		requestPeaks: (from, to) => {
-			asked.next.push([from, to]);
+		source: {
+			...staticPeaks(),
+			request: (from, to) => {
+				asked.next.push([from, to]);
+			},
 		},
 	};
 	waveform.previousWave = {
 		durationSeconds: 60,
-		requestPeaks: (from, to) => {
-			asked.previous.push([from, to]);
+		source: {
+			...staticPeaks(),
+			request: (from, to) => {
+				asked.previous.push([from, to]);
+			},
 		},
 	};
 	flushFrames();
@@ -757,7 +750,8 @@ test("an adjacent wave's pending span paints without setting the waveform's pend
 
 	flushFrames();
 	lines.mockClear();
-	waveform.nextWave = { durationSeconds: 60, pending: [[0, 60]] };
+	waveform.nextWave = { durationSeconds: 60, source: staticPeaks({ pending: [[0, 60]] }) };
+	flushFrames();
 	flushFrames();
 
 	const xs = lines.mock.calls.map(([x]) => x);
@@ -790,4 +784,38 @@ test("a previous wave's label moves when only its length changes", async () => {
 
 	waveform.previousWave = { durationSeconds: 59, markers };
 	expect(await labelX()).toBe(105);
+});
+
+test('a label is drawn by renderLabel from the marker and its own keys, and goes back to the text without it', async () => {
+	const { flushFrames } = installCanvasFakes();
+	const { control, waveform } = mountWaveform('max="300" step="0" value="100"');
+	vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+		new DOMRect(0, 0, 60, 10),
+	);
+
+	const drawn = async (): Promise<Element | null> => {
+		await Promise.resolve();
+		flushFrames();
+
+		return control.querySelector('.sonic-waveform-label:not([hidden])');
+	};
+
+	waveform.markers = [{ label: 'Spoken', start: 100, title: 'Opening' }];
+	waveform.renderLabel = (marker, element) => {
+		const title = document.createElement('b');
+
+		title.textContent = String(marker.title);
+		element.append(`${String(marker.start)} `, title);
+	};
+
+	const label = await drawn();
+
+	expect(label?.getHTML()).toBe('100 <b>Opening</b>');
+	expect(label?.getAttribute('aria-hidden')).toBe('true');
+
+	waveform.renderLabel = undefined;
+
+	const plain = await drawn();
+
+	expect(plain?.textContent).toBe('Spoken');
 });

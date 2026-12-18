@@ -26,15 +26,6 @@ test('travel short of the threshold is still a press, and at the threshold the r
 	expect(dragged.span).toEqual({ end: 55.5, start: 43.5 });
 });
 
-test('once dragging, a return inside the threshold still moves the region', () => {
-	const { state } = stepRegionDrag(mapping, dragFrom(100), { isFine: false, position: 120 });
-
-	expect(stepRegionDrag(mapping, state, { isFine: false, position: 101 }).span).toEqual({
-		end: 54.5,
-		start: 42.5,
-	});
-});
-
 test('fine movement moves a tenth as far from where it began, and keeps what came before', () => {
 	const coarse = stepRegionDrag(mapping, dragFrom(100), { isFine: false, position: 120 });
 

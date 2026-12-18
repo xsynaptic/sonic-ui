@@ -19,8 +19,23 @@
 		--_sonic-screen-inset: calc(var(--_sonic-screen-size) * var(--_sonic-screen-inset-ratio));
 		--_sonic-unit: calc(var(--_sonic-screen-size) / 32);
 
+		position: relative;
+		box-sizing: border-box;
+
+		/* A definite cell, so percentage-sized content fills the glass; a canvas sized to its own box would feed back */
+		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+		place-items: center;
 		min-block-size: var(--_sonic-screen-size);
 		padding: var(--_sonic-screen-inset);
+		font-family: var(--sonic-glass-font, inherit);
+		color: var(--_sonic-glass-text);
 		border-radius: var(--_sonic-screen-radius);
+		corner-shape: var(--_sonic-corner-shape);
+		isolation: isolate;
+
+		@media (forced-colors: active) {
+			border: 1px solid CanvasText;
+		}
 	}
 }

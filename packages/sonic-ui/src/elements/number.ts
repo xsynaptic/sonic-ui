@@ -1,4 +1,7 @@
+import type { PressOwner } from '#lib/press-arbiter.ts';
+
 import { SonicValueElement } from '#elements/value-element.ts';
+import { entryInput } from '#elements/value-entry.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { writeText } from '#lib/write-text.ts';
 
@@ -13,14 +16,7 @@ const renderNumber = template(
 		<div class="sonic-number" role="spinbutton" tabindex="0">
 			<span aria-hidden="true" class="sonic-number-decrement"></span>
 			<span aria-hidden="true" class="sonic-number-value"></span>
-			<input
-				autocomplete="off"
-				class="sonic-number-entry"
-				enterkeyhint="done"
-				hidden
-				spellcheck="false"
-				type="text"
-			/>
+			${entryInput('sonic-number-entry')}
 			<span aria-hidden="true" class="sonic-number-increment"></span>
 		</div>
 	`,
@@ -28,6 +24,8 @@ const renderNumber = template(
 );
 
 export class SonicNumber extends SonicValueElement {
+	static override readonly observedAttributes = [...SonicValueElement.observedAttributes, 'arrows'];
+
 	get arrows(): boolean {
 		return this.hasAttribute('arrows');
 	}
@@ -60,11 +58,8 @@ export class SonicNumber extends SonicValueElement {
 	}
 
 	protected connect(signal: AbortSignal): void {
-		this.keepControl(signal);
 		this.render();
-		this.bindGestures(signal, () => this.upwardAxis('--_sonic-number-travel'));
-		this.bindArrow(this.#decrement, 'ArrowDown', signal);
-		this.bindArrow(this.#increment, 'ArrowUp', signal);
+		this.bindGestures(signal, () => this.upwardTravel('--_sonic-number-travel'));
 	}
 
 	protected override controlRole(): 'spinbutton' {
@@ -72,7 +67,15 @@ export class SonicNumber extends SonicValueElement {
 	}
 
 	protected draw(): void {
+		this.control.toggleAttribute('data-_sonic-arrows', this.arrows);
 		writeText(this.#digits, this.valueText);
+	}
+
+	protected override pressOwners(): Array<PressOwner<unknown>> {
+		return this.arrowOwners([
+			[this.#decrement, 'ArrowDown'],
+			[this.#increment, 'ArrowUp'],
+		]);
 	}
 
 	protected override tapTarget(): number | undefined {

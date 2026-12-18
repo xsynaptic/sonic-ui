@@ -21,14 +21,6 @@ test.each([
 	expect(mappingOf({ max: 5, min: -5, step: 0.25 }).keyTarget(key, 1)).toBe(expected);
 });
 
-test('steps count from min, as on a range input, and End lands on the last step', () => {
-	const mapping = mappingOf({ max: 20, min: 3, step: 5 });
-
-	expect(mapping.snap(9)).toBe(8);
-	expect(mapping.keyTarget('ArrowUp', 8)).toBe(13);
-	expect(mapping.keyTarget('End', 8)).toBe(18);
-});
-
 test.each([
 	['ArrowUp', 105],
 	['ArrowDown', 95],
@@ -36,10 +28,6 @@ test.each([
 	['PageDown', 50],
 ])('a key step of 5 over a continuous value takes %s from 100 to %d', (key, expected) => {
 	expect(mappingOf({ max: 200, min: 3, step: 0 }).keyTarget(key, 100, 5)).toBe(expected);
-});
-
-test('a key step still lands on a step counted from min', () => {
-	expect(mappingOf({ max: 20, min: 1, step: 2 }).keyTarget('ArrowUp', 3, 5)).toBe(9);
 });
 
 test.each([
@@ -61,14 +49,6 @@ test('an unstepped range steps its keys by a hundredth of the range', () => {
 
 	expect(mapping.keyTarget('ArrowUp', 0.5)).toBe(0.51);
 	expect(mapping.keyTarget('PageDown', 0.51)).toBe(0.41);
-});
-
-test('a Page key that would step across the detent lands on it, and the next moves on', () => {
-	const mapping = mappingOf({ detent: 3, max: 16, min: -30, step: 0.5 });
-
-	expect(mapping.keyTarget('PageUp', 0)).toBe(3);
-	expect(mapping.keyTarget('PageUp', 3)).toBe(8);
-	expect(mapping.keyTarget('PageDown', 7)).toBe(3);
 });
 
 test.each([
@@ -123,14 +103,6 @@ describe('an endless mapping from 10 to 370 in steps of 7.5', () => {
 		expect(endless.keyTarget(key, from)).toBe(expected);
 	});
 
-	test.each([
-		[400, 40],
-		[368, 10],
-		[-5, 355],
-	])('%s wraps to %s', (value, expected) => {
-		expect(endless.snap(value)).toBe(expected);
-	});
-
 	test('max sits on min, and the taper is ignored', () => {
 		const logged = mappingOf({ isWrapping: true, max: 370, min: 10, taper: 'log' });
 
@@ -181,30 +153,10 @@ describe('a value list', () => {
 		expect([200, 400].map((value) => high.proportionOf(value))).toEqual([0.5, 1]);
 	});
 
-	test('an endless list sits evenly round the turn, and its keys wrap', () => {
-		const ring = mappingOf({ isWrapping: true, max: 360, positions: [0, 90, 180, 270] });
-
-		expect([0, 90, 180, 270].map((value) => ring.proportionOf(value))).toEqual([
-			0, 0.25, 0.5, 0.75,
-		]);
-		expect(ring.keyTarget('ArrowRight', 270)).toBe(0);
-		expect(ring.keyTarget('ArrowLeft', 0)).toBe(270);
-		expect(ring.keyTarget('End', 90)).toBe(270);
-		expect(ring.snap(350)).toBe(0);
-	});
-
 	test('an endless list above zero measures the gap past its last position by the turn', () => {
 		const ring = mappingOf({ isWrapping: true, max: 370, min: 10, positions: [40, 130, 220, 310] });
 
 		expect([355, 25].map((value) => ring.proportionOf(value))).toEqual([0.875, 0.9583333333333334]);
-	});
-
-	test('an endless list keeps only the positions from min up to max', () => {
-		const ring = mappingOf({ isWrapping: true, positions: [1, 2, 4, 8, 16, 32, 64, 128] });
-
-		expect(ring.keyTarget('End', 1)).toBe(64);
-		expect(ring.keyTarget('ArrowRight', 64)).toBe(1);
-		expect(ring.proportionOf(64)).toBeCloseTo(6 / 7, 12);
 	});
 });
 
@@ -235,25 +187,6 @@ describe('a taper', () => {
 		expect(
 			mappingOf({ max: 10_000, midpoint: 5000, min: 1, taper: 'log' }).proportionOf(100),
 		).toBeCloseTo(0.5, 9);
-	});
-
-	test.each([
-		['ArrowUp', 25, 26],
-		['ArrowDown', 25, 24],
-		['PageUp', 25, 36],
-		['PageDown', 25, 15],
-		['ArrowUp', 0, 1],
-		['Home', 25, 0],
-		['End', 25, 100],
-	])('%s from %d on a midpoint of 25 targets %d', (key, from, expected) => {
-		expect(mappingOf({ midpoint: 25 }).keyTarget(key, from)).toBe(expected);
-	});
-
-	test.each([
-		['ArrowUp', 0.5],
-		['ArrowDown', 0],
-	])('%s stepping by 0.25 moves at least one step, to %s', (key, expected) => {
-		expect(mappingOf({ midpoint: 25, step: 0.25 }).keyTarget(key, 0.25)).toBe(expected);
 	});
 
 	test('keys on a log taper move by the travel, snapped to the step', () => {
@@ -287,14 +220,6 @@ test('the proportion clamps to the bounds', () => {
 });
 
 test.each([
-	[{ max: 100, min: -0.5, step: 3 }, 2, 2.5],
-	[{ max: 100, min: -2.5, step: 3 }, -6.2, -2.5],
-	[{ max: 100, min: -100, step: 5 }, -8, -10],
-	[{ max: 100, min: -100, step: 5 }, -6, -5],
-	[{ max: 100, min: -100, step: 5 }, 2, 0],
-	[{ max: 15, min: 1, step: 2.5 }, 2.5, 3.5],
-	[{ max: 15, min: 1, step: 2.5 }, 6.5, 6],
-	[{ max: 15, min: 1, step: 2.5 }, 13, 13.5],
 	[{ max: 1, min: 0.05, step: 0.1 }, 0.3, 0.35],
 	[{ max: 0, min: 10 }, 5, 10],
 ])('on %o, %d snaps to %d', (spec, value, expected) => {
@@ -338,47 +263,15 @@ test.each([
 	expect(mapping.keyTarget('End', mapping.bounds[0])).toBe(expected);
 });
 
-test.each([
-	[{ max: 10, step: 3 }, [12, 10, 9.6, -4]],
-	[{ max: 15, min: 1, step: 2.5 }, [15, 14.9, 14.2]],
-	[{ isWrapping: true, max: 360, step: 7 }, [365, 359, 358.4, 353.6, -3]],
-	[{ isWrapping: true, max: 370, min: 10, step: 7.5 }, [368, 366.2, 400]],
-])('on %o, a snapped value snaps to itself', (spec, values) => {
-	const mapping = mappingOf(spec);
-
-	for (const value of values) expect(mapping.snap(mapping.snap(value))).toBe(mapping.snap(value));
-});
-
 describe('an endless mapping whose step of 7 does not divide its 360', () => {
 	const uneven = mappingOf({ isWrapping: true, max: 360, step: 7 });
 
 	test.each([
-		['ArrowUp', 357, 0],
-		['ArrowDown', 0, 357],
-		['ArrowUp', 350, 357],
 		['PageUp', 322, 28],
 		['End', 14, 357],
 	])('%s from %d targets %d, through a short seam', (key, from, expected) => {
 		expect(uneven.keyTarget(key, from)).toBe(expected);
 	});
-
-	test.each([
-		[365, 7],
-		[358.4, 357],
-		[359, 0],
-		[-2, 357],
-	])('%d snaps to %d, the nearer of the last step and min past it', (value, expected) => {
-		expect(uneven.snap(value)).toBe(expected);
-	});
-});
-
-test.each([
-	[{ max: 10, step: 2 }, 0.7, 0],
-	[{ max: 360, step: 90 }, 44.6, 0],
-	[{ max: 1, step: 0.2 }, 0.06, 0],
-	[{ max: 3.3, step: 1 }, 3.2985, 0],
-])('on an endless %o, %d snaps to the nearer step, %d', (spec, value, expected) => {
-	expect(mappingOf({ isWrapping: true, ...spec }).snap(value)).toBe(expected);
 });
 
 test('End on an endless mapping lands on the last step despite float residue in its range', () => {

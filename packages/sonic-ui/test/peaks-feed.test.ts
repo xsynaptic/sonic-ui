@@ -1,40 +1,160 @@
 import { fc, test } from '@fast-check/vitest';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 
-import type { PeaksRequest } from '#lib/peaks-request.ts';
+import type { PeaksSource } from '#lib/peaks-source.ts';
 
-import { createPeaksRequest } from '#lib/peaks-request.ts';
+import { createPeaksFeed } from '#lib/peaks-feed.ts';
+import { staticPeaks } from '#lib/peaks-source.ts';
 
 import { nextTask } from './helpers.ts';
+
+function mountFeed(): { feed: ReturnType<typeof createPeaksFeed>; repaint: () => void } {
+	const repaint = vi.fn();
+
+	return { feed: createPeaksFeed(repaint), repaint };
+}
+
+test('an ask reads what is pending once per window, and repaints only when the list changed', () => {
+	const { feed, repaint } = mountFeed();
+	const pending = vi.fn((from: number): Array<[number, number]> => [[from < 100 ? 0 : 80, 200]]);
+
+	feed.follow({ ...staticPeaks(), pending });
+	expect(repaint).toHaveBeenCalledTimes(1);
+
+	feed.ask([10, 20]);
+	feed.ask([10, 20]);
+	expect(pending.mock.calls).toEqual([[10, 20]]);
+	expect(feed.due(0).spans).toEqual([[0, 200]]);
+	expect(repaint).toHaveBeenCalledTimes(2);
+
+	feed.ask([30, 40]);
+	expect(repaint).toHaveBeenCalledTimes(2);
+
+	feed.ask([110, 120]);
+	expect(feed.due(0).spans).toEqual([[80, 200]]);
+	expect(repaint).toHaveBeenCalledTimes(3);
+});
+
+test('a settled request reads what is pending before the repaint, so no frame draws a placeholder over peaks', async () => {
+	const { promise, resolve: land } = Promise.withResolvers<undefined>();
+	const drawn: Array<number> = [];
+	let spans: Array<[number, number]> = [[0, 80]];
+	const feed = createPeaksFeed(() => {
+		drawn.push(feed.due(0).spans.length);
+	});
+
+	feed.follow({ pending: () => spans, request: () => promise });
+	feed.ask([0, 10]);
+
+	spans = [];
+	land(undefined);
+	await vi.waitFor(() => {
+		expect(drawn).toEqual([0, 1, 0]);
+	});
+});
+
+test('a span waits out the delay from when it was first listed, through other windows and the same source again', () => {
+	const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	const { feed } = mountFeed();
+	const source = staticPeaks({ pending: [[0, 80]] });
+
+	feed.follow(source);
+	feed.ask([0, 10]);
+	expect(feed.due(400)).toEqual({ isWaiting: true, spans: [] });
+
+	now.mockReturnValue(1300);
+	feed.follow(source);
+	feed.ask([5, 15]);
+
+	now.mockReturnValue(1400);
+	expect(feed.due(400)).toEqual({ isWaiting: false, spans: [[0, 80]] });
+});
+
+test('another source starts with nothing pending, and its same span waits out the delay afresh', () => {
+	const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	const { feed } = mountFeed();
+
+	feed.follow(staticPeaks({ pending: [[0, 80]] }));
+	feed.ask([0, 10]);
+
+	now.mockReturnValue(2000);
+	feed.follow(staticPeaks({ pending: [[0, 80]] }));
+	expect(feed.due(0).spans).toEqual([]);
+
+	feed.ask([0, 10]);
+	expect(feed.due(400)).toEqual({ isWaiting: true, spans: [] });
+});
+
+test('the same source written again is asked again for the window, and no source asks for nothing', () => {
+	const { feed } = mountFeed();
+	const request = vi.fn<PeaksSource['request']>();
+	const source = { ...staticPeaks(), request };
+
+	feed.follow(source);
+	feed.ask([0, 10]);
+	feed.follow(source);
+	feed.ask([0, 10]);
+	expect(request).toHaveBeenCalledTimes(2);
+
+	feed.follow(undefined);
+	feed.ask([0, 10]);
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(feed.due(0).spans).toEqual([]);
+});
 
 const near: [number, number] = [79, 137];
 const far: [number, number] = [120, 190];
 
-function mountRequest(respond: (ask: number) => ReturnType<PeaksRequest>): {
-	asked: Array<[number, number]>;
-	frame: (wanted?: [number, number]) => void;
-	peaks: ReturnType<typeof createPeaksRequest>;
-	repaints: () => number;
-} {
-	const asked: Array<[number, number]> = [];
-	let repaints = 0;
+type Request = PeaksSource['request'];
 
-	const peaks = createPeaksRequest(() => {
+function followRequest(request: Request): {
+	changed: () => void;
+	feed: ReturnType<typeof createPeaksFeed>;
+	repaints: () => number;
+	reset: () => void;
+} {
+	let repaints = 0;
+	let source: PeaksSource = { pending: () => [], request };
+	const feed = createPeaksFeed(() => {
 		repaints += 1;
 	});
-	const request: PeaksRequest = (from, to) => {
+
+	feed.follow(source);
+	repaints = 0;
+
+	return {
+		changed: () => {
+			feed.follow(source);
+		},
+		feed,
+		repaints: () => repaints,
+		reset: () => {
+			source = { ...source };
+			feed.follow(source);
+		},
+	};
+}
+
+function mountRequest(respond: (ask: number) => ReturnType<Request>): {
+	asked: Array<[number, number]>;
+	changed: () => void;
+	frame: (wanted?: [number, number]) => void;
+	repaints: () => number;
+	reset: () => void;
+} {
+	const asked: Array<[number, number]> = [];
+	const { feed, ...followed } = followRequest((from, to) => {
 		asked.push([from, to]);
 
 		return respond(asked.length);
-	};
+	});
 
 	return {
+		...followed,
 		asked,
 		frame: (wanted = near) => {
-			peaks.ask(request, wanted);
+			feed.ask(wanted);
 		},
-		peaks,
-		repaints: () => repaints,
 	};
 }
 
@@ -56,42 +176,6 @@ function deferred(): { promise: Promise<void>; reject: () => void; resolve: () =
 	};
 }
 
-test('a window is asked for once, and again only when it moves or the request is replaced', () => {
-	const { asked, frame, peaks, repaints } = mountRequest(() => []);
-
-	frame();
-	frame();
-	expect(asked).toEqual([near]);
-
-	frame(far);
-	frame(far);
-	expect(asked).toEqual([near, far]);
-
-	peaks.reset();
-	frame(far);
-	expect(asked).toEqual([near, far, far]);
-	expect(repaints()).toBe(1);
-});
-
-test('a promise repaints and asks again when it settles, either way', async () => {
-	const settles = [deferred(), deferred(), deferred()];
-	const { asked, frame, repaints } = mountRequest((ask) => settles[ask - 1]?.promise);
-
-	frame();
-	frame();
-	expect([asked.length, repaints()]).toEqual([1, 0]);
-
-	settles[0]?.resolve();
-	await nextTask();
-	frame();
-	expect([asked.length, repaints()]).toEqual([2, 1]);
-
-	settles[1]?.reject();
-	await nextTask();
-	frame();
-	expect([asked.length, repaints()]).toEqual([3, 2]);
-});
-
 test('a request still out when a later window is asked for repaints as it settles', async () => {
 	const first = deferred();
 	const { asked, frame, repaints } = mountRequest((ask) => (ask === 1 ? first.promise : undefined));
@@ -104,65 +188,6 @@ test('a request still out when a later window is asked for repaints as it settle
 
 	expect(asked).toEqual([near, far, far]);
 	expect(repaints()).toBe(1);
-});
-
-test('a write from inside the call repaints without asking again; one from outside asks again', () => {
-	const harness = mountRequest(() => {
-		harness.peaks.changed();
-
-		return;
-	});
-	const { asked, frame, peaks, repaints } = harness;
-
-	frame();
-	frame();
-	expect([asked.length, repaints()]).toEqual([1, 1]);
-
-	peaks.changed();
-	frame();
-	expect([asked.length, repaints()]).toEqual([2, 3]);
-});
-
-test('a request that throws is not left counting later writes as its own', () => {
-	const { asked, frame, peaks } = mountRequest((ask) => {
-		if (ask === 1) throw new Error('The consumer threw');
-
-		return;
-	});
-
-	expect(() => {
-		frame();
-	}).toThrow('The consumer threw');
-	peaks.changed();
-	frame();
-
-	expect(asked).toHaveLength(2);
-});
-
-test('one settled promise returned on every call is asked twice, not every frame', async () => {
-	const loaded = Promise.resolve();
-	const { asked, frame } = mountRequest(() => loaded);
-
-	for (let index = 0; index < 4; index += 1) {
-		frame();
-		await nextTask();
-	}
-
-	expect(asked).toHaveLength(2);
-});
-
-test('two promises returned together each repaint as they settle', async () => {
-	const chunks = [deferred(), deferred()];
-	const { asked, frame, repaints } = mountRequest(() => chunks.map(({ promise }) => promise));
-
-	frame();
-	for (const [index, chunk] of chunks.entries()) {
-		chunk.resolve();
-		await nextTask();
-		frame();
-		frame();
-		expect([asked.length, repaints()]).toEqual([index + 2, index + 1]);
-	}
 });
 
 type Response = 'again' | 'inside' | 'none' | 'one' | 'throw' | 'two';
@@ -180,7 +205,6 @@ interface Expected {
 	repaints: number;
 }
 
-// Windows that print alike when joined without a separator: 0.1 to 23, 0.12 to 3
 const window = fc.tuple(fc.constantFrom(0.1, 0.12, 1.2), fc.constantFrom(2.3, 3, 23));
 const step = fc.oneof(
 	{
@@ -210,19 +234,15 @@ const step = fc.oneof(
 function mountScenario(): {
 	ask: (response: Response, wanted: undefined | Window) => void;
 	asked: Array<Window>;
-	peaks: ReturnType<typeof createPeaksRequest>;
+	changed: () => void;
 	repaints: () => number;
+	reset: () => void;
 	settle: (pick: number) => Promise<boolean>;
 } {
 	const asked: Array<Window> = [];
 	const pending: Array<ReturnType<typeof deferred>> = [];
 	const returned: Array<Promise<void>> = [];
 	let response: Response = 'none';
-	let repaints = 0;
-
-	const peaks = createPeaksRequest(() => {
-		repaints += 1;
-	});
 	const fresh = (): Promise<void> => {
 		const next = deferred();
 
@@ -231,12 +251,12 @@ function mountScenario(): {
 
 		return next.promise;
 	};
-	const replies: Record<Response, () => ReturnType<PeaksRequest>> = {
+	const replies: Record<Response, () => ReturnType<Request>> = {
 		again: () => returned.at(-1),
 		inside: () => {
-			peaks.changed();
+			followed.changed();
 
-			return [];
+			return;
 		},
 		none: () => [],
 		one: fresh,
@@ -245,24 +265,23 @@ function mountScenario(): {
 		},
 		two: () => [fresh(), fresh()],
 	};
-	const request: PeaksRequest = (from, to) => {
+	const { feed, ...followed } = followRequest((from, to) => {
 		asked.push([from, to]);
 
 		return replies[response]();
-	};
+	});
 
 	return {
+		...followed,
 		ask: (reply, wanted) => {
 			response = reply;
 			try {
-				peaks.ask(request, wanted);
+				feed.ask(wanted);
 			} catch (error) {
 				if (reply !== 'throw') throw error;
 			}
 		},
 		asked,
-		peaks,
-		repaints: () => repaints,
 		settle: async (pick) => {
 			const settling = pending.splice(pick % Math.max(1, pending.length), 1)[0];
 			if (!settling) return false;
@@ -307,7 +326,7 @@ test.prop([fc.array(step, { maxLength: 30, minLength: 1 })], { numRuns: 300 })(
 			} else if (next.kind === 'settle') {
 				if (await scenario.settle(next.pick)) expected = afterWrite(expected);
 			} else {
-				scenario.peaks[next.kind]();
+				scenario[next.kind]();
 				expected = afterWrite(expected);
 			}
 

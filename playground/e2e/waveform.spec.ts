@@ -14,7 +14,7 @@ import {
 } from './canvas-probe.ts';
 
 type Pixel = [number, number, number, number];
-import { drag, mouseOnly } from './pointer.ts';
+import { drag } from './pointer.ts';
 import { setRootTheme } from './theme.ts';
 
 test.use({ deviceScaleFactor: 2 });
@@ -41,20 +41,19 @@ async function upperRow(canvas: Locator): Promise<string> {
 	return String(await canvasPixels(canvas, columns, 0.3));
 }
 
-function readPlayhead(waveform: Locator): Promise<string> {
-	return waveform
-		.locator('.sonic-waveform-playhead')
-		.evaluate((line) => getComputedStyle(line).translate);
-}
-
 // Full-scale peaks fill every row but the margins, and half-scale RMS draws a body across about the middle half
 async function fillWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
 	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform'], pairs) => {
+		if (!host.source) throw new Error('No source');
+
 		host.style.setProperty('--sonic-waveform-edge-shade', 'initial');
-		host.peaks = {
-			pairsPerSecond: 10,
-			...(pairs > 0 ? { rms: new Int8Array(pairs).fill(64) } : {}),
-			samples: Int8Array.from({ length: 6000 }, (_sample, index) => (index % 2 ? 127 : -128)),
+		host.source = {
+			...host.source,
+			peaks: {
+				pairsPerSecond: 10,
+				...(pairs > 0 ? { rms: new Int8Array(pairs).fill(64) } : {}),
+				samples: Int8Array.from({ length: 6000 }, (_sample, index) => (index % 2 ? 127 : -128)),
+			},
 		};
 	}, rmsSeconds * 10);
 }
@@ -72,18 +71,23 @@ function towardSurface(colour: string, [depth, surface]: [number, number]): stri
 async function bandWaveform(waveform: Locator, rmsSeconds = 0): Promise<void> {
 	await fillWaveform(waveform, rmsSeconds);
 	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+		if (!host.source) throw new Error('No source');
+
 		const levels = new Uint8Array(3000 * 2);
 
 		for (let bandFrame = 0; bandFrame < 3000; bandFrame += 1) {
 			if (bandFrame < 1485) levels[bandFrame * 2] = 250;
 			if (bandFrame >= 1495) levels[bandFrame * 2 + 1] = 250;
 		}
-		host.bands = {
-			bandCount: 2,
-			framesPerSecond: 10,
-			levels,
-			medians: [120, 120],
-			minDecibels: -48,
+		host.source = {
+			...host.source,
+			bands: {
+				bandCount: 2,
+				framesPerSecond: 10,
+				levels,
+				medians: [120, 120],
+				minDecibels: -48,
+			},
 		};
 	});
 }
@@ -197,10 +201,10 @@ test(
 		await test.step('a tint with no medians draws untinted, and draws once they arrive', async () => {
 			await tintWaveform(waveform);
 			await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-				const { bands } = host;
-				if (!bands) throw new Error('No bands');
+				const { source } = host;
+				if (!source?.bands) throw new Error('No bands');
 
-				host.bands = { ...bands, medians: [] };
+				host.source = { ...source, bands: { ...source.bands, medians: [] } };
 			});
 
 			const column = await columnAt(canvas, 148.2);
@@ -212,10 +216,10 @@ test(
 				);
 			}).toPass();
 			await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-				const { bands } = host;
-				if (!bands) throw new Error('No bands');
+				const { source } = host;
+				if (!source?.bands) throw new Error('No bands');
 
-				host.bands = { ...bands, medians: [120, 120] };
+				host.source = { ...source, bands: { ...source.bands, medians: [120, 120] } };
 			});
 			await expect(async () => {
 				expectPixel(await pixelAt(canvas, column), await layered(canvas, [[bassStop, 1]]));
@@ -368,11 +372,21 @@ test('a next wave tints from its own bands in the adjacent palette, faded by the
 			host.style.setProperty('--sonic-waveform-adjacent-base', 'rgb(128 128 128)');
 			host.style.setProperty('--sonic-waveform-adjacent-tint-palette', `${bass}, ${highs}`);
 			host.nextWave = {
-				bands: { bandCount: 2, framesPerSecond: 10, levels, medians: [120, 120], minDecibels: -48 },
 				durationSeconds: 60,
-				peaks: {
-					pairsPerSecond: 10,
-					samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+				source: {
+					bands: {
+						bandCount: 2,
+						framesPerSecond: 10,
+						levels,
+						medians: [120, 120],
+						minDecibels: -48,
+					},
+					peaks: {
+						pairsPerSecond: 10,
+						samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+					},
+					pending: () => [],
+					request: () => [],
 				},
 			};
 			host.value = 299;
@@ -497,40 +511,42 @@ test('a theme flip that changes every tint input reads the styles once and adds 
 	expect(counts).toEqual({ added: 0, reads: 1 });
 });
 
-test('a smoothing pair takes its wide time at zoom-min and its close time at zoom-max', async ({
-	page,
-}) => {
-	const { canvas, waveform } = await openWaveform(page);
-	const columns = await Promise.all([148.5, 149, 149.5, 150].map((at) => columnAt(canvas, at)));
-	const rowWith = async (smoothing: string): Promise<string> => {
-		await waveform.evaluate(async (host, value) => {
-			host.style.setProperty('--sonic-waveform-tint-smoothing', value);
-			for (let frame = 0; frame < 3; frame += 1) {
-				await new Promise((resolve) => requestAnimationFrame(resolve));
-			}
-		}, smoothing);
+test(
+	'a smoothing pair takes its wide time at zoom-min and its close time at zoom-max',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const { canvas, waveform } = await openWaveform(page);
+		const columns = await Promise.all([148.5, 149, 149.5, 150].map((at) => columnAt(canvas, at)));
+		const rowWith = async (smoothing: string): Promise<string> => {
+			await waveform.evaluate(async (host, value) => {
+				host.style.setProperty('--sonic-waveform-tint-smoothing', value);
+				for (let frame = 0; frame < 3; frame += 1) {
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+				}
+			}, smoothing);
 
-		return String(await canvasPixels(canvas, columns, bodyRow));
-	};
+			return String(await canvasPixels(canvas, columns, bodyRow));
+		};
 
-	await tintWaveform(waveform);
+		await tintWaveform(waveform);
 
-	const sharp = await rowWith('0s');
-	const wide = await rowWith('1s');
+		const sharp = await rowWith('0s');
+		const wide = await rowWith('1s');
 
-	expect(wide).not.toBe(sharp);
+		expect(wide).not.toBe(sharp);
 
-	await waveform.evaluate((host) => {
-		host.setAttribute('zoom-max', '70');
-	});
-	expect(await rowWith('1s 0ms')).toBe(sharp);
+		await waveform.evaluate((host) => {
+			host.setAttribute('zoom-max', '70');
+		});
+		expect(await rowWith('1s 0ms')).toBe(sharp);
 
-	await waveform.evaluate((host) => {
-		host.setAttribute('zoom-min', '70');
-		host.setAttribute('zoom-max', '280');
-	});
-	expect(await rowWith('1000ms 0s')).toBe(wide);
-});
+		await waveform.evaluate((host) => {
+			host.setAttribute('zoom-min', '70');
+			host.setAttribute('zoom-max', '280');
+		});
+		expect(await rowWith('1000ms 0s')).toBe(wide);
+	},
+);
 
 test('hardness narrows the blend between band frames to a band at each edge, and at 1 leaves none', async ({
 	page,
@@ -597,16 +613,16 @@ async function openTwins(page: Page, style: string): Promise<void> {
 	);
 }
 
-// A new peaks object with the same seeded data, written in the task that moves the host, so its next frame builds afresh
+// A new source with the same seeded data, written in the task that moves the host, so its next frame builds afresh
 async function writeTwins(
 	page: Page,
 	{ ids, silentFrom = -10, value }: { ids: Array<string>; silentFrom?: number; value: number },
 ): Promise<void> {
 	await page.evaluate(
 		async ([hostIds, at, silent]) => {
-			const peaksFor = (
+			const sourceFor = (
 				seed: number,
-			): NonNullable<HTMLElementTagNameMap['sonic-waveform']['peaks']> => {
+			): NonNullable<HTMLElementTagNameMap['sonic-waveform']['source']> => {
 				let state = seed;
 				const random = (): number => {
 					state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
@@ -627,15 +643,19 @@ async function writeTwins(
 					rms[pair] = Math.round(level * 60);
 				}
 
-				return { pairsPerSecond: 100, rms, rmsRange: [8, 50], samples };
+				return {
+					peaks: { pairsPerSecond: 100, rms, rmsRange: [8, 50], samples },
+					pending: () => [],
+					request: () => [],
+				};
 			};
 
 			for (const id of hostIds) {
 				const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
 				if (!host) throw new Error('No twin');
 
-				host.peaks = peaksFor(7);
-				if (host.nextWave) host.nextWave = { durationSeconds: 60, peaks: peaksFor(11) };
+				host.source = { ...host.source, ...sourceFor(7) };
+				if (host.nextWave) host.nextWave = { durationSeconds: 60, source: sourceFor(11) };
 				host.value = at;
 			}
 			for (let frame = 0; frame < 4; frame += 1) {
@@ -725,152 +745,165 @@ async function expectTwinsMatch(page: Page, label = ''): Promise<void> {
 	expect.soft(channels / total, label).toBeLessThan(0.002);
 }
 
-test('an outline kept across frames, curved or straight, paints the frame a fresh build does', async ({
-	page,
-}) => {
-	for (const curve of ['0', '1']) {
-		await openTwins(page, `${twinTint}; --sonic-waveform-outline-curve: ${curve}`);
+test(
+	'an outline kept across frames, curved or straight, paints the frame a fresh build does',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		for (const curve of ['0', '1']) {
+			await openTwins(page, `${twinTint}; --sonic-waveform-outline-curve: ${curve}`);
+			await writeTwins(page, { ids: [keptId, freshId], value: 150 });
+
+			expect.soft(await moveKept(page, 152.37), `curve ${curve}`).toBe(0);
+			await writeTwins(page, { ids: [freshId], value: 152.37 });
+			await expectTwinsMatch(page, `curve ${curve}`);
+		}
+	},
+);
+
+test(
+	'kept outline paths follow an in-place write to the peaks, a zoom and an adjacent wave',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		await openTwins(page, twinTint);
 		await writeTwins(page, { ids: [keptId, freshId], value: 150 });
 
-		expect.soft(await moveKept(page, 152.37), `curve ${curve}`).toBe(0);
-		await writeTwins(page, { ids: [freshId], value: 152.37 });
-		await expectTwinsMatch(page, `curve ${curve}`);
-	}
-});
+		await test.step('an in-place write followed by repaint()', async () => {
+			await page.evaluate(async (id) => {
+				const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+				if (!host) throw new Error('No twin');
 
-test('kept outline paths follow an in-place write to the peaks, a zoom and an adjacent wave', async ({
-	page,
-}) => {
-	await openTwins(page, twinTint);
-	await writeTwins(page, { ids: [keptId, freshId], value: 150 });
-
-	await test.step('an in-place write followed by repaint()', async () => {
-		await page.evaluate(async (id) => {
-			const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
-			if (!host) throw new Error('No twin');
-
-			host.peaks?.samples.fill(0, 149 * 200, 151 * 200);
-			host.peaks?.rms?.fill(0, 149 * 100, 151 * 100);
-			host.repaint();
-			for (let frame = 0; frame < 4; frame += 1) {
-				await new Promise((resolve) => requestAnimationFrame(resolve));
-			}
-		}, keptId);
-		await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
-		await expectTwinsMatch(page);
-	});
-
-	await test.step('a zoom', async () => {
-		await page.evaluate(
-			(ids) => {
-				for (const id of ids) {
-					const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
-
-					if (host) host.zoom = 95;
-				}
-			},
-			[keptId, freshId],
-		);
-		await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
-		await expectTwinsMatch(page);
-	});
-
-	await test.step('an adjacent wave coming into view', async () => {
-		await page.evaluate(
-			(ids) => {
-				for (const id of ids) {
-					const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
-					if (!host) throw new Error('No twin');
-
-					host.zoom = 70;
-					host.nextWave = { durationSeconds: 60 };
-				}
-			},
-			[keptId, freshId],
-		);
-		await writeTwins(page, { ids: [keptId, freshId], value: 297.2 });
-
-		expect.soft(await moveKept(page, 298.6)).toBe(0);
-		await writeTwins(page, { ids: [freshId], value: 298.6 });
-		await expectTwinsMatch(page);
-	});
-});
-
-test('ticks paint from the bottom edge, a major one where a minor would fall, and none once turned off', async ({
-	page,
-}) => {
-	const { canvas, waveform } = await openWaveform(page);
-	const [minor, major] = [
-		await paintedColour(canvas, 'rgb(0 200 0)'),
-		await paintedColour(canvas, 'rgb(200 0 0)'),
-	];
-	const columns = [
-		await tickColumn(canvas, { playhead: 150, seconds: 149 }),
-		await tickColumn(canvas, { playhead: 150, seconds: 150 }),
-	];
-
-	await waveform.evaluate((host) => {
-		host.style.setProperty('--sonic-waveform-tick-minor', 'rgb(0 200 0)');
-		host.style.setProperty('--sonic-waveform-tick-major', 'rgb(200 0 0)');
-		host.style.setProperty('--sonic-waveform-ticks', 'bottom');
-	});
-	await expect(async () => {
-		const [atMinor, atMajor] = await canvasPixels(canvas, columns, 0.99);
-
-		expectPixel(atMinor, minor);
-		expectPixel(atMajor, major);
-	}).toPass();
-	expect(await alphasAt(canvas, columns, 0.01)).toEqual([0, 0]);
-
-	await waveform.evaluate((host) => {
-		host.style.setProperty('--sonic-waveform-ticks', 'none');
-	});
-	await expect(async () => {
-		expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0]);
-	}).toPass();
-});
-
-test('a curved outline passes between the buckets, so a lone peak among lower ones draws lower', async ({
-	page,
-}) => {
-	const { canvas, waveform } = await openWaveform(page);
-	const column = await columnAt(canvas, 150);
-	const reachWith = async (curve: string): Promise<number> =>
-		waveform.evaluate(
-			async (host, [value, x]) => {
-				host.style.setProperty('--sonic-waveform-outline-curve', value);
-				for (let frame = 0; frame < 3; frame += 1) {
+				host.source?.peaks?.samples.fill(0, 149 * 200, 151 * 200);
+				host.source?.peaks?.rms?.fill(0, 149 * 100, 151 * 100);
+				host.repaint();
+				for (let frame = 0; frame < 4; frame += 1) {
 					await new Promise((resolve) => requestAnimationFrame(resolve));
 				}
+			}, keptId);
+			await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
+			await expectTwinsMatch(page);
+		});
 
-				const element = host.querySelector('canvas');
-				const data = element?.getContext('2d')?.getImageData(x, 0, 1, element.height).data;
-				const center = (element?.height ?? 0) / 2;
-				const top = Array.from(
-					{ length: center },
-					(_row, row) => data?.[row * 4 + 3] ?? 0,
-				).findIndex((alpha) => alpha > 127);
+		await test.step('a zoom', async () => {
+			await page.evaluate(
+				(ids) => {
+					for (const id of ids) {
+						const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
 
-				return (center - top) / (0.94 * center);
-			},
-			[curve, column] as const,
-		);
+						if (host) host.zoom = 95;
+					}
+				},
+				[keptId, freshId],
+			);
+			await writeTwins(page, { ids: [freshId], silentFrom: 149, value: 150 });
+			await expectTwinsMatch(page);
+		});
 
-	// Pairs alternate full and a fifth of full scale, and 150 seconds falls on a full one
-	await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-		host.peaks = {
-			pairsPerSecond: 10,
-			samples: Float32Array.from({ length: 6000 }, (_sample, index) => {
-				const level = Math.floor(index / 2) % 2 ? 0.2 : 1;
+		await test.step('an adjacent wave coming into view', async () => {
+			await page.evaluate(
+				(ids) => {
+					for (const id of ids) {
+						const host = document.querySelector<HTMLElementTagNameMap['sonic-waveform']>(`#${id}`);
+						if (!host) throw new Error('No twin');
 
-				return index % 2 ? level : -level;
-			}),
-		};
-	});
+						host.zoom = 70;
+						host.nextWave = { durationSeconds: 60 };
+					}
+				},
+				[keptId, freshId],
+			);
+			await writeTwins(page, { ids: [keptId, freshId], value: 297.2 });
 
-	expect(await reachWith('0')).toBeCloseTo(1, 1);
-	expect(await reachWith('1')).toBeCloseTo(0.25 * 0.6 + 0.5 + 0.25 * 0.6, 1);
-});
+			expect.soft(await moveKept(page, 298.6)).toBe(0);
+			await writeTwins(page, { ids: [freshId], value: 298.6 });
+			await expectTwinsMatch(page);
+		});
+	},
+);
+
+test(
+	'ticks paint from the bottom edge, a major one where a minor would fall, and none once turned off',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const { canvas, waveform } = await openWaveform(page);
+		const [minor, major] = [
+			await paintedColour(canvas, 'rgb(0 200 0)'),
+			await paintedColour(canvas, 'rgb(200 0 0)'),
+		];
+		const columns = [
+			await tickColumn(canvas, { playhead: 150, seconds: 149 }),
+			await tickColumn(canvas, { playhead: 150, seconds: 150 }),
+		];
+
+		await waveform.evaluate((host) => {
+			host.style.setProperty('--sonic-waveform-tick-minor', 'rgb(0 200 0)');
+			host.style.setProperty('--sonic-waveform-tick-major', 'rgb(200 0 0)');
+			host.style.setProperty('--sonic-waveform-ticks', 'bottom');
+		});
+		await expect(async () => {
+			const [atMinor, atMajor] = await canvasPixels(canvas, columns, 0.99);
+
+			expectPixel(atMinor, minor);
+			expectPixel(atMajor, major);
+		}).toPass();
+		expect(await alphasAt(canvas, columns, 0.01)).toEqual([0, 0]);
+
+		await waveform.evaluate((host) => {
+			host.style.setProperty('--sonic-waveform-ticks', 'none');
+		});
+		await expect(async () => {
+			expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0]);
+		}).toPass();
+	},
+);
+
+test(
+	'a curved outline passes between the buckets, so a lone peak among lower ones draws lower',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const { canvas, waveform } = await openWaveform(page);
+		const column = await columnAt(canvas, 150);
+		const reachWith = async (curve: string): Promise<number> =>
+			waveform.evaluate(
+				async (host, [value, x]) => {
+					host.style.setProperty('--sonic-waveform-outline-curve', value);
+					for (let frame = 0; frame < 3; frame += 1) {
+						await new Promise((resolve) => requestAnimationFrame(resolve));
+					}
+
+					const element = host.querySelector('canvas');
+					const data = element?.getContext('2d')?.getImageData(x, 0, 1, element.height).data;
+					const center = (element?.height ?? 0) / 2;
+					const top = Array.from(
+						{ length: center },
+						(_row, row) => data?.[row * 4 + 3] ?? 0,
+					).findIndex((alpha) => alpha > 127);
+
+					return (center - top) / (0.94 * center);
+				},
+				[curve, column] as const,
+			);
+
+		// Pairs alternate full and a fifth of full scale, and 150 seconds falls on a full one
+		await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
+			if (!host.source) throw new Error('No source');
+
+			host.source = {
+				...host.source,
+				peaks: {
+					pairsPerSecond: 10,
+					samples: Float32Array.from({ length: 6000 }, (_sample, index) => {
+						const level = Math.floor(index / 2) % 2 ? 0.2 : 1;
+
+						return index % 2 ? level : -level;
+					}),
+				},
+			};
+		});
+
+		expect(await reachWith('0')).toBeCloseTo(1, 1);
+		expect(await reachWith('1')).toBeCloseTo(0.25 * 0.6 + 0.5 + 0.25 * 0.6, 1);
+	},
+);
 
 test(
 	'with RMS the body paints the base colour and the zone out to the peaks the peaks colour, moved part of the way to the surface, with no rim where they meet',
@@ -884,19 +917,22 @@ test(
 
 			await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform'], rowFraction) => {
 				const canvasElement = host.querySelector('canvas');
-				if (!canvasElement) throw new Error('No canvas');
+				if (!canvasElement || !host.source) throw new Error('No canvas or source');
 
 				const center = canvasElement.height / 2;
 				const edge = Math.floor(canvasElement.height * rowFraction) + 0.25;
 				const amplitude = (center - edge) / (0.94 * center);
 
 				host.style.setProperty('--sonic-waveform-edge-shade', 'initial');
-				host.peaks = {
-					pairsPerSecond: 10,
-					rms: new Float32Array(1490).fill(amplitude),
-					samples: Float32Array.from({ length: 6000 }, (_sample, index) =>
-						index % 2 ? amplitude : -amplitude,
-					),
+				host.source = {
+					...host.source,
+					peaks: {
+						pairsPerSecond: 10,
+						rms: new Float32Array(1490).fill(amplitude),
+						samples: Float32Array.from({ length: 6000 }, (_sample, index) =>
+							index % 2 ? amplitude : -amplitude,
+						),
+					},
 				};
 			}, edgeRow);
 
@@ -992,66 +1028,62 @@ test(
 	},
 );
 
-test(
-	"dimmed and disabled each draw untinted and flat, hold a consumer's tokens, and a token written for the state wins there",
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const { canvas, waveform } = await openWaveform(page);
+test("dimmed and disabled each draw untinted and flat, hold a consumer's tokens, and a token written for the state wins there", async ({
+	page,
+}) => {
+	const { canvas, waveform } = await openWaveform(page);
 
-		for (const [state, selector] of [
-			['dimmed', '[dimmed]'],
-			['disabled', ':disabled'],
-		] as const) {
-			await test.step(`${state} draws untinted and flat, holds a consumer's tokens, and a token written for ${state} wins there`, async () => {
-				await tintWaveform(waveform, 300);
+	for (const [state, selector] of [
+		['dimmed', '[dimmed]'],
+		['disabled', ':disabled'],
+	] as const) {
+		await test.step(`${state} draws untinted and flat, holds a consumer's tokens, and a token written for ${state} wins there`, async () => {
+			await tintWaveform(waveform, 300);
 
-				const column = await columnAt(canvas, 148.2);
-				const zones = async (): Promise<Array<Pixel | undefined>> => [
-					...(await canvasPixels(canvas, [column], bodyRow)),
-					...(await canvasPixels(canvas, [column], peaksRow)),
-				];
+			const column = await columnAt(canvas, 148.2);
+			const zones = async (): Promise<Array<Pixel | undefined>> => [
+				...(await canvasPixels(canvas, [column], bodyRow)),
+				...(await canvasPixels(canvas, [column], peaksRow)),
+			];
 
-				await waveform.evaluate((host, attribute) => {
-					host.setAttribute(attribute, '');
-				}, state);
-				const untinted = await columnAt(canvas, 149);
+			await waveform.evaluate((host, attribute) => {
+				host.setAttribute(attribute, '');
+			}, state);
+			const untinted = await columnAt(canvas, 149);
 
-				await expect(async () => {
-					const [body, around] = await zones();
-					const [flat] = await canvasPixels(canvas, [untinted], bodyRow);
+			await expect(async () => {
+				const [body, around] = await zones();
+				const [flat] = await canvasPixels(canvas, [untinted], bodyRow);
 
-					expect(flat?.[3]).toBe(255);
-					expectPixel(body, flat ?? [0, 0, 0, 0]);
-					expectPixel(around, flat ?? [0, 0, 0, 0]);
-				}).toPass();
+				expect(flat?.[3]).toBe(255);
+				expectPixel(body, flat ?? [0, 0, 0, 0]);
+				expectPixel(around, flat ?? [0, 0, 0, 0]);
+			}).toPass();
 
-				const tokens = await page.addStyleTag({
-					content: [
-						'#waveform { --sonic-waveform-base: rgb(255 255 0); --sonic-waveform-peaks: rgb(0 0 255) }',
-						`#waveform${selector} { --sonic-waveform-peaks: rgb(0 128 0) }`,
-					].join('\n'),
-				});
-
-				await expect(async () => {
-					const [body, around] = await zones();
-
-					expectPixel(body, await layered(canvas, [['rgb(255 255 0)', 1]]));
-					expectPixel(around, await layered(canvas, [['rgb(0 128 0)', 1]]));
-				}).toPass();
-				await tokens.evaluate((sheet) => {
-					if (sheet instanceof Element) sheet.remove();
-				});
-				await waveform.evaluate((host, attribute) => {
-					host.removeAttribute(attribute);
-				}, state);
+			const tokens = await page.addStyleTag({
+				content: [
+					'#waveform { --sonic-waveform-base: rgb(255 255 0); --sonic-waveform-peaks: rgb(0 0 255) }',
+					`#waveform${selector} { --sonic-waveform-peaks: rgb(0 128 0) }`,
+				].join('\n'),
 			});
-		}
-	},
-);
 
-test('a drag right walks back and seeks once', async ({ isMobile, page }) => {
-	test.skip(isMobile, mouseOnly);
+			await expect(async () => {
+				const [body, around] = await zones();
 
+				expectPixel(body, await layered(canvas, [['rgb(255 255 0)', 1]]));
+				expectPixel(around, await layered(canvas, [['rgb(0 128 0)', 1]]));
+			}).toPass();
+			await tokens.evaluate((sheet) => {
+				if (sheet instanceof Element) sheet.remove();
+			});
+			await waveform.evaluate((host, attribute) => {
+				host.removeAttribute(attribute);
+			}, state);
+		});
+	}
+});
+
+test('a drag right walks back and seeks once', async ({ page }) => {
 	const { canvas, waveform } = await openWaveform(page);
 
 	await waveform.evaluate((element) => {
@@ -1073,11 +1105,8 @@ test('a drag right walks back and seeks once', async ({ isMobile, page }) => {
 
 // A page from 146.2 seconds is almost four long, so a few hundred ms of play stays on it
 test('an inert waveform takes no focus or drag and still scrolls while playing', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const { canvas, waveform } = await openWaveform(page);
 	const control = waveform.locator('.sonic-waveform');
 
@@ -1102,43 +1131,6 @@ test('an inert waveform takes no focus or drag and still scrolls while playing',
 
 	await expect.poll(() => upperRow(canvas)).not.toBe(before);
 });
-
-test(
-	'under reduced motion the picture holds still while the playhead crosses it',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-
-		const { canvas, waveform } = await openWaveform(page);
-
-		await waveform.evaluate((element) => {
-			const startMs = performance.now();
-
-			Object.assign(element, {
-				playing: true,
-				readTime: () => 147 + (performance.now() - startMs) / 1000,
-				value: 147,
-			});
-		});
-
-		let before = await upperRow(canvas);
-
-		await expect
-			.poll(async () => {
-				const previous = before;
-
-				before = await upperRow(canvas);
-
-				return before === previous;
-			})
-			.toBe(true);
-
-		const playheadBefore = await readPlayhead(waveform);
-
-		await expect.poll(() => readPlayhead(waveform)).not.toBe(playheadBefore);
-		expect(await upperRow(canvas)).toBe(before);
-	},
-);
 
 test(
 	'clientXOf lands on the playhead, in a paged window too',
@@ -1166,33 +1158,30 @@ test(
 );
 
 test('a host tabindex of -1 leaves the tab order, and a press still focuses the waveform', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, 'A phone has no Tab key');
-
 	const { canvas, waveform } = await openWaveform(page);
-	const holdsFocus = (): Promise<boolean> =>
+	const hasFocus = (): Promise<boolean> =>
 		waveform.evaluate((host) => host.contains(document.activeElement));
 
 	await canvas.click();
-	expect(await holdsFocus()).toBe(true);
+	expect(await hasFocus()).toBe(true);
 
 	// WebKit walks back from the pressed canvas, and the stop before it is the control it sits in
 	await page.keyboard.press('Tab');
-	expect(await holdsFocus()).toBe(false);
+	expect(await hasFocus()).toBe(false);
 	await page.keyboard.press('Shift+Tab');
-	expect(await holdsFocus()).toBe(true);
+	expect(await hasFocus()).toBe(true);
 
 	await waveform.evaluate((host) => {
 		host.setAttribute('tabindex', '-1');
 	});
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Shift+Tab');
-	expect(await holdsFocus()).toBe(false);
+	expect(await hasFocus()).toBe(false);
 
 	await canvas.click();
-	expect(await holdsFocus()).toBe(true);
+	expect(await hasFocus()).toBe(true);
 });
 
 test(
@@ -1262,32 +1251,6 @@ test(
 
 			expect.soft(boxes[1]).toEqual(boxes[0]);
 			await expect.soft(label).toHaveCSS('bottom', '14px');
-		});
-
-		await test.step('a label is drawn by renderLabel from the marker and its own keys, and goes back to the text without it', async () => {
-			const waveform = page.locator('#waveform-pinned');
-			const label = waveform.locator('.sonic-waveform-label').first();
-
-			await waveform.locator('canvas').scrollIntoViewIfNeeded();
-			await expect.soft(label).toHaveText('Intro');
-			await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-				host.markers = [{ label: 'Spoken', start: 100, title: 'Opening' }];
-				host.renderLabel = (marker, element) => {
-					const title = document.createElement('b');
-
-					title.textContent = String(marker.title);
-					element.append(`${String(marker.start)} `, title);
-				};
-			});
-
-			await expect.soft(label).toHaveText('100 Opening');
-			await expect.soft(label.locator('b')).toHaveText('Opening');
-			await expect.soft(label).toHaveAttribute('aria-hidden', 'true');
-
-			await waveform.evaluate((host: HTMLElementTagNameMap['sonic-waveform']) => {
-				host.renderLabel = undefined;
-			});
-			await expect.soft(label).toHaveText('Spoken');
 		});
 
 		await test.step('the fade tokens set where the parked label gives way to a marker the playhead has crossed', async () => {

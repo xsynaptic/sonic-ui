@@ -1,14 +1,14 @@
 import type { BoxProbe } from '#lib/check-styles.ts';
+import type { Mirror } from '#lib/mirror-children.ts';
 
 import { checkStyles } from '#lib/check-styles.ts';
 import { letGo } from '#lib/let-go.ts';
-import { toNumber } from '#lib/math.ts';
-import { appendOnce, checkChildren } from '#lib/owned-control.ts';
+import { mirrorChildren } from '#lib/mirror-children.ts';
+import { numberAttribute } from '#lib/number-attribute.ts';
+import { attachControl, checkChildren, hostWatch } from '#lib/owned-control.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
 
 declare const __DEV__: boolean;
-
-const namingAttributes = ['aria-describedby', 'aria-label', 'aria-labelledby'];
 
 const canReferElements = 'ariaLabelledByElements' in Element.prototype;
 
@@ -26,7 +26,13 @@ function writeLabelledBy(target: Element, labels: Array<Element>): void {
 
 // eslint-disable-next-line wc/define-tag-after-class-definition -- abstract; only subclasses are defined
 export abstract class SonicElement extends HTMLElement {
-	static readonly observedAttributes = [...namingAttributes, 'disabled'];
+	protected static readonly namingAttributes = [
+		'aria-describedby',
+		'aria-label',
+		'aria-labelledby',
+	];
+
+	static readonly observedAttributes = [...SonicElement.namingAttributes, 'disabled'];
 
 	static #labelCount = 0;
 
@@ -42,9 +48,9 @@ export abstract class SonicElement extends HTMLElement {
 
 	declare protected readonly control: HTMLElement | undefined;
 
-	// happy-dom has no `ElementInternals`
-	protected readonly internals =
-		'attachInternals' in HTMLElement.prototype ? this.attachInternals() : undefined;
+	protected readonly internals = this.attachInternals();
+
+	declare protected readonly mirror: Omit<Mirror, 'control'> | undefined;
 
 	declare protected readonly sheet: string | undefined;
 
@@ -71,6 +77,8 @@ export abstract class SonicElement extends HTMLElement {
 		this.upgradeProperties('disabled');
 		if (this.#connection) return;
 
+		if (this.control) attachControl(this, this.control);
+
 		const connection = new AbortController();
 
 		this.#connection = connection;
@@ -83,6 +91,8 @@ export abstract class SonicElement extends HTMLElement {
 		}
 
 		const { boxProbe: box, control, sheet, sheetToken: token } = this;
+
+		if (control) this.#keepControl(control, connection.signal);
 
 		if (__DEV__ && control && sheet !== undefined)
 			checkStyles(this, { box, control, sheet, token });
@@ -123,6 +133,10 @@ export abstract class SonicElement extends HTMLElement {
 
 	protected abstract connect(signal: AbortSignal): void;
 
+	protected connectionSignal(): AbortSignal | undefined {
+		return this.#connection?.signal;
+	}
+
 	protected focusTarget(): HTMLElement | undefined {
 		return undefined;
 	}
@@ -130,7 +144,7 @@ export abstract class SonicElement extends HTMLElement {
 	protected forwardNaming(target: Element, isNamed: boolean): void {
 		const labels = isNamed ? this.namingLabels() : [];
 
-		for (const name of namingAttributes) {
+		for (const name of SonicElement.namingAttributes) {
 			// `ariaLabelledByElements` holds the attribute, empty
 			if (name === 'aria-labelledby' && labels.length > 0) continue;
 
@@ -154,46 +168,16 @@ export abstract class SonicElement extends HTMLElement {
 		return this.disabled || this.matches(':disabled');
 	}
 
-	// A morph against server HTML, or a stray `innerHTML`, deletes the control
-	protected keepControl(signal: AbortSignal): void {
-		const control = this.control;
-		if (!control) return;
-
-		const keep = (): void => {
-			appendOnce(this, control);
-			if (__DEV__)
-				checkChildren(
-					this,
-					[...this.childNodes].filter((child) => child !== control && !this.usesChild(child)),
-				);
-		};
-		const observer = new MutationObserver(keep);
-
-		keep();
-		observer.observe(this, { childList: true });
-		signal.addEventListener(
-			'abort',
-			() => {
-				observer.disconnect();
-			},
-			{ once: true },
-		);
-	}
-
 	protected namingLabels(): Array<Element> {
 		return [];
 	}
 
 	protected numberAttribute(name: string, fallback: number): number {
-		const parsed = toNumber(this.getAttribute(name));
-
-		return Number.isFinite(parsed) ? parsed : fallback;
+		return numberAttribute(this, name) ?? fallback;
 	}
 
 	protected optionalNumberAttribute(name: string): number | undefined {
-		const value = this.numberAttribute(name, NaN);
-
-		return Number.isNaN(value) ? undefined : value;
+		return numberAttribute(this, name);
 	}
 
 	// Never compared; a host attribute set again resets the value a gesture left dirty
@@ -238,6 +222,34 @@ export abstract class SonicElement extends HTMLElement {
 			root instanceof ShadowRoot ? root.activeElement : this.ownerDocument.activeElement;
 
 		return active instanceof HTMLElement && this.contains(active) ? active : undefined;
+	}
+
+	// A morph against server HTML, or a stray `innerHTML`, deletes the control
+	#keepControl(control: HTMLElement, signal: AbortSignal): void {
+		if (this.mirror) {
+			mirrorChildren(this, { ...this.mirror, control }, signal);
+			return;
+		}
+
+		const keep = (): void => {
+			attachControl(this, control);
+			if (__DEV__)
+				checkChildren(
+					this,
+					[...this.childNodes].filter((child) => child !== control && !this.usesChild(child)),
+				);
+		};
+		const observer = new MutationObserver(keep);
+
+		keep();
+		observer.observe(this, hostWatch);
+		signal.addEventListener(
+			'abort',
+			() => {
+				observer.disconnect();
+			},
+			{ once: true },
+		);
 	}
 
 	#writeLabels(target: Element, labels: Array<Element>): void {

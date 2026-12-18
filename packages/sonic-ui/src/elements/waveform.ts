@@ -1,30 +1,28 @@
-import type { ValueAxis } from '#elements/value-gestures.ts';
+import type { LineTravel } from '#elements/value-drag.ts';
 import type { WaveKeyword, WaveMarker } from '#elements/wave-element.ts';
 import type { WaveTint } from '#elements/wave-tint-slot.ts';
-import type { WaveformBands } from '#lib/band-levels.ts';
 import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Drawn } from '#lib/frame-timeline.ts';
 import type { Point } from '#lib/marker-band.ts';
 import type { RiderLabel } from '#lib/marker-rider.ts';
-import type { PeaksRequest } from '#lib/peaks-request.ts';
-import type { PendingList, TimeRegions } from '#lib/time-regions.ts';
+import type { PeaksSource } from '#lib/peaks-source.ts';
 import type { Milliseconds, PixelsPerSecond, Seconds } from '#lib/units.ts';
-import type { WaveformPeaks } from '#lib/waveform-buckets.ts';
 import type { EnvelopeCache } from '#lib/waveform-envelope.ts';
 import type { AdjacentDrawn } from '#lib/waveform-scene.ts';
 import type { WaveformTint, ZoomRange } from '#lib/waveform-tint.ts';
 import type { ZoomGesture } from '#lib/zoom-gesture.ts';
 
+import { entryInput } from '#elements/value-entry.ts';
 import { SonicWaveElement } from '#elements/wave-element.ts';
-import { installedWaveTint, warnUntinted } from '#elements/wave-tint-slot.ts';
+import { lazyTinter } from '#elements/wave-tint-slot.ts';
 import { frameTimeline, overlap } from '#lib/frame-timeline.ts';
 import { queueLayout } from '#lib/layout-batch.ts';
 import { isKind, writeKind } from '#lib/marker-band.ts';
 import { createLabelRider } from '#lib/marker-rider.ts';
-import { clamp, roundTo } from '#lib/math.ts';
-import { createPeaksRequest } from '#lib/peaks-request.ts';
+import { clamp } from '#lib/math.ts';
+import { parseNumberList } from '#lib/number-list.ts';
+import { createPeaksFeed } from '#lib/peaks-feed.ts';
 import { requireChild, template } from '#lib/render.ts';
-import { createPendingList } from '#lib/time-regions.ts';
 import { createTrackingClock } from '#lib/tracking-clock.ts';
 import { createEnvelopeCache } from '#lib/waveform-envelope.ts';
 import {
@@ -35,11 +33,7 @@ import {
 	waveformNumbers,
 	waveformTimes,
 } from '#lib/waveform-scene.ts';
-import { bindZoom, bindZoomKeys } from '#lib/zoom-gesture.ts';
-
-export type { PeaksRequest } from '#lib/peaks-request.ts';
-
-declare const __DEV__: boolean;
+import { bindZoom, bindZoomKeys, settleZoom, steppedZoom } from '#lib/zoom-gesture.ts';
 
 declare global {
 	interface HTMLElementEventMap {
@@ -65,24 +59,20 @@ export type LabelRender = (marker: WaveMarker, element: HTMLElement) => void;
 
 /** Every time is the adjacent wave's own, from 0 */
 export interface AdjacentWave {
-	bands?: WaveformBands;
 	durationSeconds: Seconds;
 	markers?: ReadonlyArray<WaveMarker>;
-	peaks?: WaveformPeaks;
-	pending?: TimeRegions;
-	requestPeaks?: PeaksRequest;
+	source?: PeaksSource;
 }
 
 type Side = 'next' | 'previous';
 
-type PeaksAsker = ReturnType<typeof createPeaksRequest>;
+type PeaksFeed = ReturnType<typeof createPeaksFeed>;
 
 interface AdjacentSide {
-	asker: PeaksAsker;
 	envelopes: EnvelopeCache;
+	feed: PeaksFeed;
 	markers: Array<WaveMarker>;
-	pending: PendingList;
-	tinter: ReturnType<WaveTint['waveform']> | undefined;
+	tint: ReturnType<typeof lazyWaveformTinter>;
 	wave: AdjacentWave | undefined;
 }
 
@@ -94,6 +84,8 @@ const defaultZoom = 70;
 const defaultZoomMin = 20;
 const defaultZoomMax = 280;
 const lineReachPx = 4;
+
+const repaintAttributes = new Set(['hide-pending', 'zoom-max', 'zoom-min', 'zoom-steps']);
 
 const colours = {
 	...waveformColours,
@@ -153,19 +145,20 @@ const renderWaveform = template(
 			<div class="sonic-waveform-label" aria-hidden="true" hidden></div>
 			<div class="sonic-waveform-readout" popover="manual">
 				<span></span>
-				<input
-					autocomplete="off"
-					class="sonic-waveform-entry"
-					enterkeyhint="done"
-					hidden
-					spellcheck="false"
-					type="text"
-				/>
+				${entryInput('sonic-waveform-entry')}
 			</div>
 		</div>
 	`,
 	HTMLDivElement,
 );
+
+function lazyWaveformTinter(localName: string) {
+	return lazyTinter(pickWaveformTint, localName);
+}
+
+function pickWaveformTint(tint: WaveTint): WaveTint['waveform'] {
+	return tint.waveform;
+}
 
 function placeLine(line: HTMLElement, at: number | undefined): void {
 	const isHidden = at === undefined || at < 0 || at > 1;
@@ -183,6 +176,7 @@ function placeLine(line: HTMLElement, at: number | undefined): void {
 export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Time, ColourList> {
 	static override readonly observedAttributes = [
 		...SonicWaveElement.observedAttributes,
+		'hide-pending',
 		'pending-delay',
 		'playing',
 		'playback-rate',
@@ -191,17 +185,16 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		'zoom',
 		'zoom-max',
 		'zoom-min',
+		'zoom-steps',
 		'zoomable',
 	];
 
-	get bands(): undefined | WaveformBands {
-		return this.#bands;
+	get hidePending(): boolean {
+		return this.hasAttribute('hide-pending');
 	}
 
-	set bands(bands: undefined | WaveformBands) {
-		this.#bands = bands;
-		this.#bandsWrite = {};
-		this.#peaksRequest.changed();
+	set hidePending(isHiding: boolean) {
+		this.reflect('hide-pending', isHiding);
 	}
 
 	get nextWave(): AdjacentWave | undefined {
@@ -212,26 +205,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		this.#setAdjacent('next', wave);
 	}
 
-	get peaks(): undefined | WaveformPeaks {
-		return this.#peaks;
-	}
-
-	set peaks(peaks: undefined | WaveformPeaks) {
-		this.#peaks = peaks;
-		this.renderEmpty();
-		this.#peaksRequest.changed();
-	}
-
-	/** Spans being fetched; drawn as placeholders until cleared */
-	get pending(): Array<[Seconds, Seconds]> {
-		return this.#pending.regions();
-	}
-
-	set pending(regions: TimeRegions | undefined) {
-		if (this.#pending.write(regions)) this.#peaksRequest.changed();
-	}
-
-	/** How long a span stays listed in `pending` before its placeholder draws */
+	/** How long a span stays pending before its placeholder draws */
 	get pendingDelay(): Milliseconds {
 		return Math.max(0, this.numberAttribute('pending-delay', 0));
 	}
@@ -293,13 +267,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		if (this.isBound()) this.renderMarkers();
 	}
 
-	get requestPeaks(): PeaksRequest | undefined {
-		return this.#requestPeaks;
+	get source(): PeaksSource | undefined {
+		return this.#source;
 	}
 
-	set requestPeaks(request: PeaksRequest | undefined) {
-		this.#requestPeaks = request;
-		this.#peaksRequest.reset();
+	set source(source: PeaksSource | undefined) {
+		this.#source = source;
+		this.#bandsWrite = {};
+		this.#feed.follow(source);
 	}
 
 	get wheelZoom(): boolean {
@@ -329,9 +304,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	get zoomMax(): PixelsPerSecond {
-		const zoomMax = this.numberAttribute('zoom-max', defaultZoomMax);
+		const fallback = this.zoomSteps?.at(-1) ?? defaultZoomMax;
+		const zoomMax = this.numberAttribute('zoom-max', fallback);
 
-		return Math.max(this.zoomMin, zoomMax > 0 ? zoomMax : defaultZoomMax);
+		return Math.max(this.zoomMin, zoomMax > 0 ? zoomMax : fallback);
 	}
 
 	set zoomMax(value: PixelsPerSecond | undefined) {
@@ -339,13 +315,22 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	get zoomMin(): PixelsPerSecond {
-		const zoomMin = this.numberAttribute('zoom-min', defaultZoomMin);
+		const fallback = this.zoomSteps?.[0] ?? defaultZoomMin;
+		const zoomMin = this.numberAttribute('zoom-min', fallback);
 
-		return zoomMin > 0 ? zoomMin : defaultZoomMin;
+		return zoomMin > 0 ? zoomMin : fallback;
 	}
 
 	set zoomMin(value: PixelsPerSecond | undefined) {
 		this.reflect('zoom-min', value);
+	}
+
+	get zoomSteps(): Array<PixelsPerSecond> | undefined {
+		return parseNumberList(this.getAttribute('zoom-steps'))?.filter((step) => step > 0);
+	}
+
+	set zoomSteps(steps: Array<PixelsPerSecond> | undefined) {
+		this.reflect('zoom-steps', steps?.join(' '));
 	}
 
 	protected override readonly control = renderWaveform();
@@ -356,28 +341,22 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		HTMLCanvasElement,
 	);
 
-	protected readonly colourLists = colourLists;
-
-	protected readonly colours = colours;
-
-	protected readonly keywords = keywords;
-
-	protected readonly lengths = lengths;
-
-	protected readonly numbers = numbers;
-
 	protected override readonly sheet = 'waveform.css';
 
-	protected readonly sizeProperty = '--_sonic-waveform-size';
-
-	protected readonly times = waveformTimes;
+	protected readonly surfaceSpec = {
+		colourLists,
+		colours,
+		keywords,
+		lengths,
+		numbers,
+		sizeProperty: '--_sonic-waveform-size',
+		times: waveformTimes,
+	} as const;
 
 	readonly #adjacent: Record<Side, AdjacentSide> = {
 		next: this.#adjacentSide(),
 		previous: this.#adjacentSide(),
 	};
-
-	#bands: undefined | WaveformBands;
 
 	#bandsWrite = {};
 
@@ -387,6 +366,10 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	readonly #envelopes = createEnvelopeCache();
 
+	readonly #feed = createPeaksFeed(() => {
+		this.#peaksLanded();
+	});
+
 	readonly #ghost = requireChild(this.control, '.sonic-waveform-ghost', HTMLDivElement);
 
 	#grabbed: Drawn | undefined;
@@ -395,35 +378,31 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	#paintedKey = '';
 
-	#peaks: undefined | WaveformPeaks;
-
-	readonly #peaksRequest = createPeaksRequest(() => {
-		this.surface()?.invalidate();
-	});
-
-	readonly #pending = createPendingList();
-
 	readonly #playhead = requireChild(this.control, '.sonic-waveform-playhead', HTMLDivElement);
 
 	#readTime: (() => number | undefined) | undefined;
 
 	#renderLabel: LabelRender | undefined;
 
-	#requestPeaks: PeaksRequest | undefined;
-
 	readonly #rider = createLabelRider(this.control, {
 		className: 'sonic-waveform-label',
 		colourProperty: '--_sonic-waveform-marker',
 	});
 
-	#tinter: ReturnType<WaveTint['waveform']> | undefined;
+	#source: PeaksSource | undefined;
+
+	readonly #tinter = lazyWaveformTinter(this.localName);
 
 	#zoomGesture: undefined | ZoomGesture;
 
 	override attributeChangedCallback(name: string): void {
 		super.attributeChangedCallback(name);
 		if (name === 'zoomable') this.#zoomGesture?.sync();
-		else if (name === 'zoom-min' || name === 'zoom-max') this.surface()?.invalidate();
+		else if (repaintAttributes.has(name)) this.surface()?.invalidate();
+	}
+
+	canStepZoom(steps: number): boolean {
+		return this.#steppedZoom(steps) !== undefined;
 	}
 
 	/** Viewport x of a time as last drawn; not clamped to the window */
@@ -435,10 +414,8 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 	override connectedCallback(): void {
 		this.upgradeProperties(
-			'bands',
+			'hidePending',
 			'nextWave',
-			'peaks',
-			'pending',
 			'pendingDelay',
 			'playing',
 			'playbackRate',
@@ -446,14 +423,21 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 			'readTime',
 			'reducedMotion',
 			'renderLabel',
-			'requestPeaks',
+			'source',
 			'wheelZoom',
 			'zoom',
 			'zoomable',
 			'zoomMax',
 			'zoomMin',
+			'zoomSteps',
 		);
 		super.connectedCallback();
+	}
+
+	stepZoom(steps: number): void {
+		const next = this.#steppedZoom(steps);
+
+		if (next !== undefined) this.#zoomTo(next);
 	}
 
 	/** The time at a viewport x as last drawn */
@@ -469,11 +453,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 
 		const zoomTarget = {
 			claim: () => {
-				this.abandonHold();
+				this.presses()?.abandon();
 			},
 			isDisabled: () => this.isDisabled(),
 			isWheelZoom: () => this.wheelZoom,
 			isZoomable: () => this.zoomable,
+			stepZoom: (steps: number) => {
+				this.stepZoom(steps);
+			},
 			zoom: () => this.zoom,
 			zoomTo: (target: number) => {
 				this.#zoomTo(target);
@@ -504,7 +491,9 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	protected isEmpty(): boolean {
-		return !this.#peaks || this.#peaks.samples.length === 0;
+		const samples = this.#source?.peaks?.samples;
+
+		return !samples || samples.length === 0;
 	}
 
 	// The canvas paints a region as its start line alone
@@ -531,7 +520,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	): void {
 		const held = this.#held();
 		const isPaged = computed.isReducedMotion && this.reducedMotion === 'page';
-		const pending = this.#due(this.#pending);
+		const pending = this.#due(this.#feed);
 		const range = this.#range();
 		const adjacent = this.#placedAdjacent(range);
 		const timeline = frameTimeline({
@@ -589,19 +578,14 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		super.scrubChanged();
 	}
 
-	protected override scrubsKeyRepeat(): boolean {
-		return true;
-	}
-
 	#adjacentSide(): AdjacentSide {
 		return {
-			asker: createPeaksRequest(() => {
+			envelopes: createEnvelopeCache(),
+			feed: createPeaksFeed(() => {
 				this.surface()?.invalidate();
 			}),
-			envelopes: createEnvelopeCache(),
 			markers: [],
-			pending: createPendingList(),
-			tinter: undefined,
+			tint: lazyWaveformTinter(this.localName),
 			wave: undefined,
 		};
 	}
@@ -613,27 +597,27 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		const { wave } = side;
 		if (!wave) return undefined;
 
-		side.tinter = side.tinter ?? installedWaveTint()?.waveform(this.localName);
-
-		return side.tinter?.({
-			bands: wave.bands,
-			bandsWrite: wave,
-			computed,
-			palette: computed.colourLists.adjacentTintPalette,
-			peaks: wave.peaks,
-			range: this.#zoomRange(),
-		});
+		return side.tint(
+			{
+				bands: wave.source?.bands,
+				bandsWrite: wave,
+				computed,
+				palette: computed.colourLists.adjacentTintPalette,
+				peaks: wave.source?.peaks,
+				range: this.#zoomRange(),
+			},
+			computed.keywords,
+		);
 	}
 
 	#askPeaks(
 		{ reach, wanted }: { reach: [number, number]; wanted?: [number, number] },
 		adjacent: ReadonlyArray<PlacedAdjacent>,
 	): void {
-		this.#peaksRequest.ask(this.#requestPeaks, wanted);
+		this.#feed.ask(wanted);
 		for (const placed of adjacent) askAdjacent(placed, reach);
 	}
 
-	// Before the first frame, the window a centered playhead would draw
 	#clearEnvelopes(): void {
 		this.#envelopes.clear();
 		this.#adjacent.previous.envelopes.clear();
@@ -652,23 +636,25 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return (clamp(value, ...this.mapping().bounds) - startSeconds) * zoom;
 	}
 
-	#due(list: PendingList): Array<[number, number]> {
-		const due = list.due(this.pendingDelay);
+	#due(feed: PeaksFeed): Array<[number, number]> {
+		if (this.hidePending) return [];
 
-		if (due.length < list.size()) this.surface()?.requestFrame();
+		const { isWaiting, spans } = feed.due(this.pendingDelay);
 
-		return due;
+		if (isWaiting) this.surface()?.requestFrame();
+
+		return spans;
 	}
 
 	#dueAdjacentPending({ offset, side, span }: PlacedAdjacent): Array<[number, number]> {
-		return this.#due(side.pending).flatMap(([start, end]) => {
+		return this.#due(side.feed).flatMap(([start, end]) => {
 			const inSpan = overlap([start + offset, end + offset], span);
 
 			return inSpan ? [inSpan] : [];
 		});
 	}
 
-	#grab(): undefined | ValueAxis {
+	#grab(): LineTravel | undefined {
 		if (this.#zoomGesture?.isPinching() === true) return undefined;
 
 		const drawn = this.#lastDrawn();
@@ -738,6 +724,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 				lengths: computed.lengths,
 				numbers: computed.numbers,
 				times: computed.times,
+				widestZoom: this.zoomable ? this.zoomMin : this.zoom,
 			},
 			{
 				adjacent: adjacent.map((placed) => ({
@@ -747,12 +734,17 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 				envelopes: this.#envelopes,
 				kindColours: this.#kindColours,
 				markers: this.markerList(),
-				peaks: this.#peaks,
+				peaks: this.#source?.peaks,
 				range,
 				tint: this.#tint(computed),
 			},
 		);
 		this.#askPeaks(timeline, adjacent);
+	}
+
+	#peaksLanded(): void {
+		this.renderEmpty();
+		this.surface()?.invalidate();
 	}
 
 	#placedAdjacent([low, high]: [number, number]): Array<PlacedAdjacent> {
@@ -847,24 +839,27 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 		return this.#readTime?.() ?? this.scrubState().played;
 	}
 
+	#steppedZoom(steps: number): PixelsPerSecond | undefined {
+		return steppedZoom(this.zoom, steps, {
+			bounds: [this.zoomMin, this.zoomMax],
+			levels: this.zoomSteps,
+		});
+	}
+
 	#tint(
 		computed: SurfaceComputed<Colour, Length, Numeric, Time, WaveKeyword, ColourList>,
 	): undefined | WaveformTint {
-		this.#tinter = this.#tinter ?? installedWaveTint()?.waveform(this.localName);
-		if (!this.#tinter) {
-			if (__DEV__) warnUntinted(this.localName, computed.keywords);
-
-			return undefined;
-		}
-
-		return this.#tinter({
-			bands: this.#bands,
-			bandsWrite: this.#bandsWrite,
-			computed,
-			palette: computed.colourLists.tintPalette,
-			peaks: this.#peaks,
-			range: this.#zoomRange(),
-		});
+		return this.#tinter(
+			{
+				bands: this.#source?.bands,
+				bandsWrite: this.#bandsWrite,
+				computed,
+				palette: computed.colourLists.tintPalette,
+				peaks: this.#source?.peaks,
+				range: this.#zoomRange(),
+			},
+			computed.keywords,
+		);
 	}
 
 	#writeKindSlots(): void {
@@ -890,7 +885,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 	}
 
 	#zoomTo(target: number): void {
-		const next = roundTo(clamp(target, this.zoomMin, this.zoomMax), 2);
+		const next = settleZoom(target, [this.zoomMin, this.zoomMax]);
 		if (next === this.zoom) return;
 
 		this.zoom = next;
@@ -901,7 +896,7 @@ export class SonicWaveform extends SonicWaveElement<Colour, Length, Numeric, Tim
 function askAdjacent({ offset, side, span }: PlacedAdjacent, reach: [number, number]): void {
 	const wanted = overlap(reach, span);
 
-	side.asker.ask(side.wave?.requestPeaks, wanted && [wanted[0] - offset, wanted[1] - offset]);
+	side.feed.ask(wanted && [wanted[0] - offset, wanted[1] - offset]);
 }
 
 // A previous wave's labels sit at min less its duration
@@ -920,22 +915,14 @@ function placedSide(side: AdjacentSide, wave: AdjacentWave, offset: Seconds): Pl
 		envelopes: side.envelopes,
 		markers: side.markers,
 		offset,
-		peaks: wave.peaks,
+		peaks: wave.source?.peaks,
 		side,
 		span: [offset, offset + wave.durationSeconds],
 	};
 }
 
-// Another `requestPeaks` is another wave, so its placeholders wait out the delay afresh
 function writeSide(side: AdjacentSide, wave: AdjacentWave | undefined): void {
-	const isSameWave = side.wave?.requestPeaks === wave?.requestPeaks;
-
 	side.wave = wave;
 	side.markers = wave ? markersWithin(wave) : [];
-	if (!isSameWave) {
-		side.pending = createPendingList();
-		side.asker.reset();
-	}
-	side.pending.write(wave?.pending);
-	if (isSameWave) side.asker.changed();
+	side.feed.follow(wave?.source);
 }

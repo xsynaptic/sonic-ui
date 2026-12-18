@@ -7,6 +7,7 @@ import { SonicElement } from '#elements/sonic-element.ts';
 import { linkValue, SonicValueElement } from '#elements/value-element.ts';
 import { reasonOf } from '#elements/value-event.ts';
 import { distribute, splitLimits } from '#lib/distribute.ts';
+import { createRebindOnce } from '#lib/rebind-once.ts';
 
 declare const __DEV__: boolean;
 
@@ -105,11 +106,16 @@ export class SonicSplit extends SonicElement {
 
 	#moverReason: undefined | ValueReason;
 
+	readonly #rebindOnce = createRebindOnce({
+		bind: () => {
+			this.#bind();
+		},
+		isBound: () => this.isBound(),
+	});
+
 	#snapshot: Snapshot | undefined;
 
 	#total = 0;
-
-	readonly #waiting = new Set<string>();
 
 	attributeChangedCallback(name: string): void {
 		if ((name === 'mode' || name === 'total') && this.isBound()) this.#bind();
@@ -130,7 +136,7 @@ export class SonicSplit extends SonicElement {
 			if (isLockChange || !this.#isSameMembers(this.#find())) this.#bind();
 		});
 
-		if (this.internals) this.internals.role = 'group';
+		this.internals.role = 'group';
 		observer.observe(this, {
 			attributeFilter: lockAttributes,
 			attributes: true,
@@ -334,12 +340,10 @@ export class SonicSplit extends SonicElement {
 	}
 
 	#waitFor(tag: string): void {
-		if (!tag.includes('-') || customElements.get(tag) || this.#waiting.has(tag)) return;
+		if (!tag.includes('-') || customElements.get(tag)) return;
 
-		this.#waiting.add(tag);
-		void customElements.whenDefined(tag).then(() => {
-			this.#waiting.delete(tag);
-			if (this.isBound()) this.#bind();
+		this.#rebindOnce(tag, (rebind) => {
+			void customElements.whenDefined(tag).then(rebind);
 		});
 	}
 

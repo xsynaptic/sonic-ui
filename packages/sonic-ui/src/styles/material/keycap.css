@@ -34,10 +34,12 @@
 	:is(.sonic-button, .sonic-segmented-option, .sonic-toggle) {
 		--_sonic-press-drop: calc(0.5 * var(--_sonic-cast-x)) calc(0.5 * var(--_sonic-cast-y))
 			var(--_sonic-unit) var(--_sonic-drop-shade);
-		--_sonic-keycap-shift: calc(var(--_sonic-keycap-depth) / -2);
-		--_sonic-keycap-scale: 1;
-		--_sonic-keycap-drop: calc(1.5 * var(--_sonic-cast-x)) calc(1.5 * var(--_sonic-cast-y))
+		--_sonic-keycap-rest-shift: calc(var(--_sonic-keycap-depth) / -2);
+		--_sonic-keycap-rest-drop: calc(1.5 * var(--_sonic-cast-x)) calc(1.5 * var(--_sonic-cast-y))
 			calc(2 * var(--_sonic-unit)) var(--_sonic-drop-shade);
+		--_sonic-keycap-shift: var(--_sonic-keycap-rest-shift);
+		--_sonic-keycap-scale: 1;
+		--_sonic-keycap-drop: var(--_sonic-keycap-rest-drop);
 		--_sonic-keycap-glow: transparent;
 		--_sonic-keycap-lit-glow: color-mix(
 			in oklab,
@@ -73,6 +75,7 @@
 		place-items: center;
 		background: var(--_sonic-skirt);
 		border-radius: var(--_sonic-keycap-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow:
 			var(--_sonic-keycap-drop),
 			var(--_sonic-rim),
@@ -90,6 +93,7 @@
 				radial-gradient(closest-side, var(--_sonic-keycap-glow), transparent), var(--_sonic-sheen),
 				var(--_sonic-face);
 			border-radius: var(--_sonic-keycap-face-corner);
+			corner-shape: var(--_sonic-corner-shape);
 			box-shadow: var(--_sonic-face-shadow);
 		}
 

@@ -229,26 +229,31 @@ test('the same words as a link are still replaced by plain text', async () => {
 	expect(tape.getHTML()).toBe('Title');
 });
 
-test('a press drags the tape once it has moved past the threshold, clamps at each end and lets go into a leg from there', async () => {
+test('a press drags the tape once it has moved past the threshold, clamps at each end, fades what it clips and lets go into a leg from there', async () => {
 	const { legs } = fakeLegs();
 	const { control, tape } = await mountTicker('A long title', 300, 355);
+	const fades = (): Array<string> =>
+		['start', 'end'].map((end) => control.style.getPropertyValue(`--_sonic-ticker-fade-${end}`));
 
 	pointerAt(control, 'pointerdown', { clientX: 200 });
 	pointerAt(control, 'pointermove', { clientX: 198 });
 	expect(control.matches('[data-sonic-dragging]')).toBe(false);
 
 	pointerAt(control, 'pointermove', { clientX: 190 });
-	pointerAt(control, 'pointermove', { clientX: 170 });
+	pointerAt(control, 'pointermove', { clientX: 175 });
 	expect(control.matches('[data-sonic-dragging]')).toBe(true);
-	expect(tape.style.translate).toBe('-20px');
+	expect(tape.style.translate).toBe('-15px');
+	expect(fades()).toEqual(['5px', '12px']);
 	expect(control.dataset.sonicClipped).toBe('start end');
 
 	pointerAt(control, 'pointermove', { clientX: 300 });
 	expect(tape.style.translate).toBe('');
 	expect(control.dataset.sonicClipped).toBe('end');
+	expect(fades()).toEqual(['0px', '12px']);
 
 	pointerAt(control, 'pointermove', { clientX: 0 });
 	expect(tape.style.translate).toBe('-55px');
+	expect(fades()).toEqual(['12px', '0px']);
 
 	pointerAt(control, 'pointerup', { clientX: 0 });
 	expect(control.matches('[data-sonic-dragging]')).toBe(false);
@@ -425,18 +430,6 @@ test('text replaces every child, keeps the control and reads back', async () => 
 
 	expect([...ticker.childNodes]).toEqual([control]);
 	expect(tape.childNodes).toHaveLength(0);
-});
-
-test('a link is copied into the tape with its address', async () => {
-	const { tape, ticker } = await mountTicker(
-		'Title, <a href="/release/">a link</a> and 🎛',
-		300,
-		180,
-	);
-
-	expect(tape.querySelector('a')?.getAttribute('href')).toBe('/release/');
-	expect(tape.textContent).toBe('Title, a link and 🎛');
-	expect(ticker.querySelectorAll(':scope > a')).toHaveLength(1);
 });
 
 test('paused is a state on the control, from the attribute or the property', () => {

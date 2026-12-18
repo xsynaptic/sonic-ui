@@ -1,21 +1,24 @@
-import type { FieldGesture, FieldHold, FieldInput } from '#elements/field-gesture.ts';
+import type { FieldDrag } from '#elements/field-drag.ts';
+import type { ValueAxis } from '#elements/value-axis.ts';
+import type { DragGrab, DragValues } from '#elements/value-drag.ts';
 import type { ValueReason } from '#elements/value-event.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { FieldAxis } from '#lib/field.ts';
+import type { PressArbiter } from '#lib/press-arbiter.ts';
 import type { ValueSpec } from '#lib/value-mapping.ts';
-import type { ValueModel } from '#lib/value-model.ts';
 
-import { bindFieldGesture } from '#elements/field-gesture.ts';
+import { createFieldDrag, fieldGrab } from '#elements/field-drag.ts';
 import { SonicFormElement } from '#elements/form-element.ts';
 import { Readout } from '#elements/readout.ts';
+import { axisAttributes, valueAxis, writeSliderAria } from '#elements/value-axis.ts';
 import { SonicValueEvent } from '#elements/value-event.ts';
 import { pointerPosition } from '#lib/field.ts';
 import { focusByPointer } from '#lib/focus-by-pointer.ts';
 import { clampProportion, toNumber } from '#lib/math.ts';
+import { isMenuPress, isResetPress } from '#lib/modifier-press.ts';
+import { bindPresses } from '#lib/press-arbiter.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { resetKeys } from '#lib/value-mapping.ts';
-import { createValueModel } from '#lib/value-model.ts';
-import { writeAttribute } from '#lib/write-attribute.ts';
 
 declare global {
 	interface HTMLElementTagNameMap {
@@ -62,24 +65,16 @@ const renderXy = template(
 export class SonicXy extends SonicFormElement {
 	static override readonly observedAttributes = [
 		...SonicFormElement.observedAttributes,
+		...axisAttributes('x-'),
+		...axisAttributes('y-'),
 		'name',
 		'readout',
 		'x',
 		'x-label',
-		'x-max',
-		'x-midpoint',
-		'x-min',
 		'x-origin',
-		'x-step',
-		'x-taper',
 		'y',
 		'y-label',
-		'y-max',
-		'y-midpoint',
-		'y-min',
 		'y-origin',
-		'y-step',
-		'y-taper',
 	];
 
 	get doublePress(): 'none' | 'reset' {
@@ -105,7 +100,7 @@ export class SonicXy extends SonicFormElement {
 
 	// fallow-ignore-next-line code-duplication -- one accessor pair per property
 	get pointerType(): string | undefined {
-		return this.#gesture?.pointerType();
+		return this.#presses?.pointerType(this.#gesture.drag);
 	}
 
 	get readout(): boolean {
@@ -121,7 +116,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get x(): number {
-		return this.#models.x.value;
+		return this.#axes.x.model.value;
 	}
 
 	set x(next: null | number | undefined) {
@@ -136,6 +131,14 @@ export class SonicXy extends SonicFormElement {
 		this.reflect('x-default', value);
 	}
 
+	get xKeyStep(): number | undefined {
+		return this.optionalNumberAttribute('x-key-step');
+	}
+
+	set xKeyStep(value: number | undefined) {
+		this.reflect('x-key-step', value);
+	}
+
 	get xLabel(): string | undefined {
 		return this.getAttribute('x-label') ?? undefined;
 	}
@@ -145,7 +148,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get xMax(): number {
-		return this.numberAttribute('x-max', 100);
+		return this.#axes.x.range().max;
 	}
 
 	set xMax(value: number | undefined) {
@@ -153,7 +156,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get xMidpoint(): number | undefined {
-		return this.optionalNumberAttribute('x-midpoint');
+		return this.#axes.x.range().midpoint;
 	}
 
 	set xMidpoint(value: number | undefined) {
@@ -161,7 +164,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get xMin(): number {
-		return this.numberAttribute('x-min', 0);
+		return this.#axes.x.range().min;
 	}
 
 	set xMin(value: number | undefined) {
@@ -176,8 +179,16 @@ export class SonicXy extends SonicFormElement {
 		this.reflect('x-origin', value);
 	}
 
+	get xSpokenStep(): number | undefined {
+		return this.optionalNumberAttribute('x-spoken-step');
+	}
+
+	set xSpokenStep(value: number | undefined) {
+		this.reflect('x-spoken-step', value);
+	}
+
 	get xStep(): number {
-		return this.numberAttribute('x-step', 1);
+		return this.#axes.x.range().step;
 	}
 
 	set xStep(value: number | undefined) {
@@ -185,7 +196,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get xTaper(): ValueSpec['taper'] {
-		return this.#taper('x');
+		return this.#axes.x.range().taper;
 	}
 
 	set xTaper(curve: undefined | ValueSpec['taper']) {
@@ -193,7 +204,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get y(): number {
-		return this.#models.y.value;
+		return this.#axes.y.model.value;
 	}
 
 	set y(next: null | number | undefined) {
@@ -208,6 +219,14 @@ export class SonicXy extends SonicFormElement {
 		this.reflect('y-default', value);
 	}
 
+	get yKeyStep(): number | undefined {
+		return this.optionalNumberAttribute('y-key-step');
+	}
+
+	set yKeyStep(value: number | undefined) {
+		this.reflect('y-key-step', value);
+	}
+
 	get yLabel(): string | undefined {
 		return this.getAttribute('y-label') ?? undefined;
 	}
@@ -217,7 +236,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get yMax(): number {
-		return this.numberAttribute('y-max', 100);
+		return this.#axes.y.range().max;
 	}
 
 	set yMax(value: number | undefined) {
@@ -225,7 +244,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get yMidpoint(): number | undefined {
-		return this.optionalNumberAttribute('y-midpoint');
+		return this.#axes.y.range().midpoint;
 	}
 
 	set yMidpoint(value: number | undefined) {
@@ -233,7 +252,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get yMin(): number {
-		return this.numberAttribute('y-min', 0);
+		return this.#axes.y.range().min;
 	}
 
 	set yMin(value: number | undefined) {
@@ -248,8 +267,16 @@ export class SonicXy extends SonicFormElement {
 		this.reflect('y-origin', value);
 	}
 
+	get ySpokenStep(): number | undefined {
+		return this.optionalNumberAttribute('y-spoken-step');
+	}
+
+	set ySpokenStep(value: number | undefined) {
+		this.reflect('y-spoken-step', value);
+	}
+
 	get yStep(): number {
-		return this.numberAttribute('y-step', 1);
+		return this.#axes.y.range().step;
 	}
 
 	set yStep(value: number | undefined) {
@@ -257,7 +284,7 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	get yTaper(): ValueSpec['taper'] {
-		return this.#taper('y');
+		return this.#axes.y.range().taper;
 	}
 
 	set yTaper(curve: undefined | ValueSpec['taper']) {
@@ -273,31 +300,32 @@ export class SonicXy extends SonicFormElement {
 
 	protected override readonly sheet = 'xy.css';
 
+	readonly #axes: Record<FieldAxis, ValueAxis> = {
+		x: valueAxis(this, 'x', { speak: () => this.#speaker('x') }),
+		y: valueAxis(this, 'y', { speak: () => this.#speaker('y') }),
+	};
+
 	#currentAxis: FieldAxis = 'x';
 
 	readonly #field = requireChild(this.control, '.sonic-xy-field', HTMLDivElement);
 
 	#formatValue: ((value: number, axis: FieldAxis) => string) | undefined;
 
-	#gesture: FieldGesture<FieldHold> | undefined;
-
-	readonly #models: Record<FieldAxis, ValueModel> = {
-		x: createValueModel(() => this.#spec('x')),
-		y: createValueModel(() => this.#spec('y')),
-	};
+	readonly #gesture = this.#createGesture();
 
 	readonly #parts: Record<FieldAxis, HTMLDivElement> = {
 		x: requireChild(this.control, '[data-sonic-axis="x"]', HTMLDivElement),
 		y: requireChild(this.control, '[data-sonic-axis="y"]', HTMLDivElement),
 	};
 
+	#presses: PressArbiter | undefined;
+
 	readonly #puck = requireChild(this.control, '.sonic-xy-puck', HTMLDivElement);
 
 	readonly #readout = new Readout(requireChild(this.control, '.sonic-xy-readout', HTMLDivElement));
 
 	attributeChangedCallback(name: string): void {
-		if ((name === 'x' || name === 'y') && this.#gesture?.current()) return;
-		if (name === 'disabled' && this.isDisabled()) this.#gesture?.end();
+		if ((name === 'x' || name === 'y') && this.#isDragging()) return;
 
 		this.#respec(name);
 	}
@@ -307,19 +335,23 @@ export class SonicXy extends SonicFormElement {
 			'doublePress',
 			'readout',
 			'xDefault',
+			'xKeyStep',
 			'xLabel',
 			'xMax',
 			'xMidpoint',
 			'xMin',
 			'xOrigin',
+			'xSpokenStep',
 			'xStep',
 			'xTaper',
 			'yDefault',
+			'yKeyStep',
 			'yLabel',
 			'yMax',
 			'yMidpoint',
 			'yMin',
 			'yOrigin',
+			'ySpokenStep',
 			'yStep',
 			'yTaper',
 			'formatValue',
@@ -329,16 +361,9 @@ export class SonicXy extends SonicFormElement {
 		super.connectedCallback();
 	}
 
-	override formResetCallback(): void {
-		if (this.#gesture?.current()) return;
-
-		this.#respec(...axes);
-	}
-
 	protected connect(signal: AbortSignal): void {
 		const xy = this.control;
 
-		this.keepControl(signal);
 		this.render();
 		this.#bindPointer(xy, signal);
 		this.#bindKeys(xy, signal);
@@ -354,7 +379,7 @@ export class SonicXy extends SonicFormElement {
 		const { style } = this.control;
 
 		for (const axis of axes) {
-			const model = this.#models[axis];
+			const model = this.#axes[axis].model;
 			const mapping = model.mapping();
 			const origin = this.optionalNumberAttribute(`${axis}-origin`) ?? mapping.bounds[0];
 
@@ -366,6 +391,12 @@ export class SonicXy extends SonicFormElement {
 		this.#renderReadout();
 	}
 
+	protected reset(): void {
+		if (this.#isDragging()) return;
+
+		this.#respec(...axes);
+	}
+
 	protected restoreState(state: string): void {
 		const [x = NaN, y = NaN] = state.split(',').map(Number);
 
@@ -374,10 +405,9 @@ export class SonicXy extends SonicFormElement {
 	}
 
 	#axisText(axis: FieldAxis): string {
-		const { value } = this.#models[axis];
-		const label = this.getAttribute(`${axis}-label`) ?? axis.toUpperCase();
+		const { value } = this.#axes[axis].model;
 
-		return `${label} ${this.#formatValue?.(value, axis) ?? String(value)}`;
+		return this.#labelled(axis, this.#formatValue?.(value, axis) ?? String(value));
 	}
 
 	#bindKeys(xy: HTMLElement, signal: AbortSignal): void {
@@ -390,9 +420,10 @@ export class SonicXy extends SonicFormElement {
 				if (!move && !(resetKeys.has(event.key) && this.#hasDefault())) return;
 
 				event.preventDefault();
-				this.#gesture?.revealKeys();
+				this.#gesture.reveal.revealKeys();
 				if (move) this.#keyTo(...move);
 				else this.#reset();
+				this.#renderReadout();
 			},
 			{ signal },
 		);
@@ -401,17 +432,11 @@ export class SonicXy extends SonicFormElement {
 			(event) => {
 				// A key on the other axis moves focus between the two parts
 				if (event.relatedTarget instanceof Node && xy.contains(event.relatedTarget)) return;
-				this.#gesture?.concealKeys();
+				this.#gesture.reveal.concealKeys();
 			},
 			{ signal },
 		);
-		signal.addEventListener(
-			'abort',
-			() => {
-				this.#gesture?.concealKeys();
-			},
-			{ once: true },
-		);
+		signal.addEventListener('abort', this.#gesture.reveal.concealKeys, { once: true });
 	}
 
 	#bindPointer(xy: HTMLElement, signal: AbortSignal): void {
@@ -423,87 +448,88 @@ export class SonicXy extends SonicFormElement {
 			},
 			{ signal },
 		);
-		this.#gesture = bindFieldGesture(
+		this.#presses = bindPresses(
 			xy,
 			{
-				element: this,
-				grab: (event) => {
-					if (this.isDisabled()) return;
+				admit: (event) => {
+					if (isMenuPress(event) || this.isDisabled()) return false;
 
 					focusByPointer(this.focusTarget());
-					this.toggleState('dragging', true);
+					if (!isResetPress(event)) return true;
 
-					return this.#grab(event);
-				},
-				input: (_hold, next) => {
-					this.#input(next, 'drag');
-				},
-				release: (_hold, moved) => {
-					if (moved.length > 0) this.dispatchEvent(new SonicValueEvent('change', 'drag'));
-				},
-				renderReadout: () => {
-					this.#renderReadout();
-				},
-				reset: () => {
-					if (this.isDisabled()) return true;
-
-					focusByPointer(this.focusTarget());
 					this.#reset();
 
-					return true;
+					return false;
 				},
-				resetsOnDoublePress: () => this.doublePress === 'reset',
-				toggle: (state, isOn) => {
-					this.toggleState(state, isOn);
-				},
+				owners: [this.#gesture.drag],
 			},
 			signal,
 		);
 	}
 
-	#commit(next: FieldInput, reason: ValueReason): void {
+	#commit(next: DragValues, reason: ValueReason): void {
 		if (this.#input(next, reason)) this.dispatchEvent(new SonicValueEvent('change', reason));
 	}
 
-	#grab(event: PointerEvent): FieldHold {
+	#createGesture(): FieldDrag<DragGrab> {
+		return createFieldDrag(this, {
+			changed: () => {
+				this.#renderReadout();
+			},
+			control: this.control,
+			doublePressed: () => {
+				if (this.doublePress === 'reset' && !this.isDisabled()) this.#reset();
+			},
+			grab: (event) => this.#grab(event),
+			input: (_grab, next) => {
+				this.#input(next, 'drag');
+			},
+			release: (_grab, moved) => {
+				if (moved.length > 0) this.dispatchEvent(new SonicValueEvent('change', 'drag'));
+			},
+			toggleState: (state, isOn) => {
+				this.toggleState(state, isOn);
+			},
+		});
+	}
+
+	#grab(event: PointerEvent): DragGrab {
 		const field = this.#field.getBoundingClientRect();
 		const puck = this.#puck.getBoundingClientRect();
-		const { x, y } = this.#models;
-		const from = { x: x.value, y: y.value };
+		const x = this.#axes.x.model;
+		const y = this.#axes.y.model;
 		const travel = {
-			x: Math.max(1, field.width - puck.width),
-			y: Math.max(1, field.height - puck.height),
+			x: { model: x, travelPx: Math.max(1, field.width - puck.width) },
+			y: { model: y, travelPx: Math.max(1, field.height - puck.height) },
 		};
-		const position = pointerPosition(event);
-		const pressed = {
-			x: (position.x - field.left - puck.width / 2) / travel.x,
-			y: (position.y + field.bottom - puck.height / 2) / travel.y,
-		};
-		const isOnPuck = event.target instanceof Node && this.#puck.contains(event.target);
-
-		if (!isOnPuck) {
-			this.#input({ x: x.mapping().valueAt(pressed.x), y: y.mapping().valueAt(pressed.y) }, 'drag');
+		if (event.target instanceof Node && this.#puck.contains(event.target)) {
+			return fieldGrab(travel);
 		}
 
-		const hold = (axis: FieldAxis) => ({
-			from: from[axis],
-			model: this.#models[axis],
-			...(isOnPuck ? {} : { proportion: clampProportion(pressed[axis]) }),
-			travelPx: travel[axis],
-		});
+		const position = pointerPosition(event);
+		const at = {
+			x: (position.x - field.left - puck.width / 2) / travel.x.travelPx,
+			y: (position.y + field.bottom - puck.height / 2) / travel.y.travelPx,
+		};
 
-		return { axes: { x: hold('x'), y: hold('y') } };
+		return {
+			...fieldGrab({
+				x: { ...travel.x, fromProportion: clampProportion(at.x) },
+				y: { ...travel.y, fromProportion: clampProportion(at.y) },
+			}),
+			jump: { x: x.mapping().valueAt(at.x), y: y.mapping().valueAt(at.y) },
+		};
 	}
 
 	#hasDefault(): boolean {
 		return this.xDefault !== undefined || this.yDefault !== undefined;
 	}
 
-	#input(next: FieldInput, reason: ValueReason): boolean {
+	#input(next: DragValues, reason: ValueReason): boolean {
 		let hasMoved = false;
 
 		for (const axis of axes) {
-			if (this.#models[axis].input(next[axis] ?? NaN)) hasMoved = true;
+			if (this.#axes[axis].model.input(next[axis] ?? NaN)) hasMoved = true;
 		}
 		if (!hasMoved) return false;
 
@@ -513,9 +539,13 @@ export class SonicXy extends SonicFormElement {
 		return true;
 	}
 
+	#isDragging(): boolean {
+		return this.#presses?.current(this.#gesture.drag) !== undefined;
+	}
+
 	#keyTo(axis: FieldAxis, key: string): void {
-		const model = this.#models[axis];
-		const hasMoved = model.input(model.mapping().keyTarget(key, model.value) ?? NaN);
+		const { keyTarget, model } = this.#axes[axis];
+		const hasMoved = model.input(keyTarget(key) ?? NaN);
 
 		this.#currentAxis = axis;
 		this.render();
@@ -526,25 +556,35 @@ export class SonicXy extends SonicFormElement {
 		this.dispatchEvent(new SonicValueEvent('change', 'key'));
 	}
 
+	#labelled(axis: FieldAxis, text: string): string {
+		return `${this.getAttribute(`${axis}-label`) ?? axis.toUpperCase()} ${text}`;
+	}
+
 	#renderAria(): void {
-		const isDisabled = this.isDisabled();
+		const x = this.#axes.x.spoken();
+		const y = this.#axes.y.spoken();
+		const texts = {
+			x: this.#labelled('x', x.text ?? String(x.now)),
+			y: this.#labelled('y', y.text ?? String(y.now)),
+		};
+		const spoken = {
+			x: { now: x.now, text: `${texts.x}, ${texts.y}` },
+			y: { now: y.now, text: `${texts.y}, ${texts.x}` },
+		};
 
 		for (const axis of axes) {
 			const part = this.#parts[axis];
-			const model = this.#models[axis];
-			const [low, high] = model.mapping().bounds;
 			const isCurrent = axis === this.#currentAxis;
-			const stop = isCurrent ? '0' : '-1';
 
-			writeAttribute(part, 'aria-orientation', orientations[axis]);
-			writeAttribute(part, 'aria-valuemin', String(low));
-			writeAttribute(part, 'aria-valuemax', String(high));
-			writeAttribute(part, 'aria-valuenow', String(model.value));
-			writeAttribute(part, 'aria-valuetext', this.#valueText(axis));
+			writeSliderAria(part, {
+				bounds: this.#axes[axis].model.mapping().bounds,
+				isDisabled: this.isDisabled(),
+				isHidden: !isCurrent,
+				orientation: orientations[axis],
+				spoken: spoken[axis],
+				tabStop: isCurrent ? '0' : '-1',
+			});
 			this.forwardNaming(part, true);
-			writeAttribute(part, 'aria-hidden', isCurrent ? undefined : 'true');
-			writeAttribute(part, 'aria-disabled', isDisabled ? 'true' : undefined);
-			writeAttribute(part, 'tabindex', isDisabled ? undefined : stop);
 		}
 	}
 
@@ -563,8 +603,8 @@ export class SonicXy extends SonicFormElement {
 	#renderReadout(): void {
 		this.#readout.show({
 			anchor: this.#puck,
-			isOpen: this.#gesture?.isRevealed() === true && this.readout,
-			text: this.#valueText('x'),
+			isOpen: this.#gesture.reveal.isRevealed && this.readout,
+			text: `${this.#axisText('x')}, ${this.#axisText('y')}`,
 		});
 	}
 
@@ -574,38 +614,22 @@ export class SonicXy extends SonicFormElement {
 
 	#respec(...forgotten: Array<string>): void {
 		for (const axis of axes) {
-			this.#models[axis].respec(
-				this.numberAttribute(axis, this.numberAttribute(`${axis}-min`, 0)),
-				{ forgetAsk: forgotten.includes(axis) },
-			);
+			const { attributeValue, model } = this.#axes[axis];
+
+			model.respec(attributeValue(), { forgetAsk: forgotten.includes(axis) });
 		}
 		this.render();
 	}
 
-	#spec(axis: FieldAxis): ValueSpec {
-		const midpoint = this.optionalNumberAttribute(`${axis}-midpoint`);
+	// A fresh function each time, so the axis never reuses text from a formatter that depends on outside state
+	#speaker(axis: FieldAxis): ((value: number) => string) | undefined {
+		const format = this.#formatValue;
 
-		return {
-			max: this.numberAttribute(`${axis}-max`, 100),
-			...(midpoint === undefined ? {} : { midpoint }),
-			isNotched: false,
-			isWrapping: false,
-			min: this.numberAttribute(`${axis}-min`, 0),
-			step: this.numberAttribute(`${axis}-step`, 1),
-			taper: this.#taper(axis),
-		};
-	}
-
-	#taper(axis: FieldAxis): ValueSpec['taper'] {
-		return this.getAttribute(`${axis}-taper`) === 'log' ? 'log' : 'linear';
-	}
-
-	#valueText(axis: FieldAxis): string {
-		return `${this.#axisText(axis)}, ${this.#axisText(axis === 'x' ? 'y' : 'x')}`;
+		return format && ((value) => format(value, axis));
 	}
 
 	#write(axis: FieldAxis, next: null | number | undefined): void {
-		if (this.#gesture?.current()) return;
+		if (this.#isDragging()) return;
 
 		// A framework removes a prop by setting the property to `undefined`
 		if (next === undefined || next === null) {
@@ -613,6 +637,6 @@ export class SonicXy extends SonicFormElement {
 			return;
 		}
 
-		if (this.#models[axis].write(toNumber(next))) this.render();
+		if (this.#axes[axis].model.write(toNumber(next))) this.render();
 	}
 }

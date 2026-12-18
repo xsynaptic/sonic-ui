@@ -61,19 +61,13 @@
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the ring sizes only the button its own child draws, not one wrapped deeper */
 	.sonic-ring > :not(:defined),
-	.sonic-ring > * > .sonic-button {
+	.sonic-ring > [data-sonic-element='button'] {
 		--_sonic-button-size: calc(
 			var(--_sonic-ring-size) * (1 - 2 * (var(--_sonic-ring-ratio) + var(--_sonic-ring-gap-ratio)))
 		);
 		--_sonic-button-aspect-ratio: 1;
-	}
-
-	/* fallow-ignore-next-line css-selector-complexity -- the ring sizes only the button its own child draws, not one wrapped deeper */
-	.sonic-ring > * > .sonic-button {
-		--_sonic-button-radius-own: calc(var(--_sonic-button-size) / 2);
-
-		inline-size: var(--_sonic-button-size);
+		--_sonic-button-round: 0.5;
+		--_sonic-button-fit: var(--_sonic-button-size);
 	}
 }

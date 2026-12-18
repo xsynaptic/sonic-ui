@@ -86,7 +86,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Edge**: The line that sets a part off from what is behind it.
 
-**Well**: The recess a button or an option sits in, or a toggle's cap slides in.
+**Well**: The recess a button or an option sits in, a toggle's cap slides in, or a dial's ring lies in once it is set in from the edge.
 
 **Bezel**: The surface that houses a light, such as a meter's bed or an LED's surround.
 
@@ -114,6 +114,10 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Readout**: The bubble that shows a control's value while it is being moved. _Avoid_: Tooltip
 
+**Hint**: The bubble that shows the name of a button, or of any element carrying `data-sonic-hint`. There is one kind. _Avoid_: Tooltip, readout (that shows a value)
+
+**Skip delay** (of a hint): The time after a hint closes in which pointing at another button opens its hint at once, without the delay. _Avoid_: Neighbour window
+
 **Entry**: The text field in a readout where a value is typed.
 
 **Arrow** (of a number box): One of the two parts that step a number box's value: the increment up, the decrement down. _Avoid_: Button (that is a control of its own)
@@ -126,7 +130,7 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Handle**: A point on an envelope that is dragged to set a stage's time or level.
 
-**Curve**: How far a stage bows away from a straight line. Each curved stage has a second handle, halfway along, that sets it. _Avoid_: Dot (that is a ring's or a key's)
+**Curve** (of an envelope): How far a stage bows away from a straight line. Each curved stage has a second handle, halfway along, that sets it. _Avoid_: Dot (that is a ring's or a key's)
 
 **Floor** (of an envelope): The strip of an envelope's fill between its zero level and the bottom of its box.
 
@@ -180,6 +184,8 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Tint hardness**: How sharply a waveform's neighbouring tint columns meet, from a blend across each whole column at 0 to none at 1. _Avoid_: Smoothing (that is the time a hue is averaged over)
 
+**Peaks source**: Where a waveform gets a wave: its peaks and bands so far, what is still pending in a window, and a way to ask for more.
+
 **Peaks spread**: The time either side of each of a waveform's buckets whose peaks fold into it, so a bass cycle longer than a bucket fills in rather than zigzags. _Avoid_: Hold (that is a ticker's wait, and a spectrum's peak hold falls back over time)
 
 **Playhead**: The line that marks the current time on a wave.
@@ -191,6 +197,8 @@ The words this library uses for its controls, their parts and their values. Wher
 **Window** (of a waveform): The stretch of a wave that a waveform shows at once, as wide as its box at its zoom.
 
 **Zoom** (of a waveform): How closely a waveform shows a wave, in pixels per second: a larger zoom shows a shorter window.
+
+**Zoom step**: One of the zooms that a waveform's keys and buttons go between, where a wheel or a pinch stops anywhere.
 
 **Tick** (of a wave): A short line drawn over a wave from its top edge, its bottom edge or both, at each multiple of a time interval on the track's clock. Ticks come in two tiers, minor and major. _Avoid_: Grid (that is a beat grid, still to come), ruler (that reserves a band of its own), primary and secondary (wavesurfer.js's tiers, which read less plainly)
 
@@ -229,6 +237,12 @@ The words this library uses for its controls, their parts and their values. Wher
 **Mapping**: The rule that turns a value into a proportion and back, including where the value snaps. _Avoid_: Scale (that is printed)
 
 **Value model**: What a value control holds behind its drawing: the value, the value last asked for, its mapping and any limit put on it. _Avoid_: State (that is a theme's)
+
+**Axis** (of a value): One value with its mapping, its keys and what it speaks. A value control has one, an XY pad has two, and a region borrows its strip's.
+
+**Travel** (of a drag): How far a drag has to go to take an axis from one end to the other, and where along it the pointer is.
+
+**Owner** (of a press): What takes a press on a control. A part owner takes every press on its part, such as a number box's arrow or a switch's bat; a body owner takes what the parts leave.
 
 **Taper**: The shape of a mapping: linear or logarithmic on a value control, linear or IEC 60268-18's deflection on a meter.
 
@@ -300,7 +314,9 @@ The words this library uses for its controls, their parts and their values. Wher
 
 **Hook class**: A public class on one of a control's drawn parts.
 
-**State**: A public attribute a control writes on its drawn part, `data-sonic-<state>`, that a theme may select on, such as dragging or pressed. An attribute the consumer writes, such as `data-sonic-locked`, is not a state.
+**State**: A public attribute a control writes on its drawn part, `data-sonic-<state>`, that a theme may select on, such as dragging or pressed. An attribute the consumer writes, such as `data-sonic-locked`, is not a state. A private attribute is `data-_sonic-<name>`, as a private custom property is `--_sonic-<name>`.
+
+**Element** (attribute): `data-sonic-element`, which every control and display with a drawn part writes on its host as it connects, naming which one it is by that part's hook class without the prefix, such as `dial` for `.sonic-dial`. Styles find a host by it, since the tag is the consumer's to choose. It sits on the host, so it is not a state. _Avoid_: Kind (that is a marker's group)
 
 **Lit**: Showing a light that is on, in one of the lit colours, as an LED, a ring or a meter's bar can.
 
@@ -309,6 +325,8 @@ The words this library uses for its controls, their parts and their values. Wher
 **Ink**: The colour of anything printed or etched, such as scales, labels and icons.
 
 **Glass**: The dark glazed material of screens and readouts. _Avoid_: Screen (that is the display)
+
+**Curve** (of glass): The shape of a screen's glass, which shades its face by the light: from 1, recessed and darkest toward the light, through 0, flat, to -1, domed. _Avoid_: Tilt (that is the light's lean)
 
 **Target**: The region around a press control that takes its presses, or across a slider's breadth that takes its drags. It is the control's own box unless `--sonic-target-size` makes it larger.
 

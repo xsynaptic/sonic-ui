@@ -2,6 +2,8 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect } from '@playwright/test';
 
+import type { Box } from './pointer.ts';
+
 import { boxOf } from './pointer.ts';
 
 type Colour = [number, number, number];
@@ -61,6 +63,15 @@ export async function paintedLine(
 	const pixels = await pixelLine(target.page(), shot, { across, axis });
 
 	return { lengthPx: axis === 'x' ? box.width : box.height, pixels };
+}
+
+export async function paintedClip(page: Page, clip: Box, axis: 'x' | 'y'): Promise<PaintedLine> {
+	const shot = await page.screenshot({ clip });
+
+	return {
+		lengthPx: axis === 'x' ? clip.width : clip.height,
+		pixels: await pixelLine(page, shot, { across: 0.5, axis }),
+	};
 }
 
 export function paintedRuns(

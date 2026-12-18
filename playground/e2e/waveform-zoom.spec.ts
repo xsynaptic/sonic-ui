@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 import type { Point } from './pointer.ts';
 
-import { centerOf, mouseOnly } from './pointer.ts';
+import { centerOf } from './pointer.ts';
 
 interface Heard {
 	changes: number;
@@ -57,8 +57,6 @@ function readHeard(waveform: Locator): Promise<Heard> {
 }
 
 test.describe('by wheel', () => {
-	test.skip(({ isMobile }) => isMobile, mouseOnly);
-
 	test('a ctrl wheel zooms once, by the capped notch, and a plain wheel scrolls the page and leaves the zoom', async ({
 		page,
 	}) => {

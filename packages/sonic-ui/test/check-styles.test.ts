@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 
 import '#define/button.ts';
 import '#define/dial.ts';
+import '#define/meter.ts';
 import '#define/number.ts';
 import '#define/segmented.ts';
 
@@ -34,6 +35,17 @@ test('a box property on the host is named once, since the host has no box', asyn
 	await nextFrame();
 
 	expect(warn.mock.calls).toEqual([[expect.stringContaining('so its margin-top does nothing')]]);
+	warn.mockRestore();
+});
+
+test('a display on the host is named, since the host has to stay display: contents', async () => {
+	const warn = vi.spyOn(console, 'warn').mockReturnValue();
+
+	document.head.innerHTML = `<style>sonic-meter { display: block; } .sonic-meter { ${sheetTokens} }</style>`;
+	document.body.innerHTML = '<sonic-meter></sonic-meter>';
+	await nextFrame();
+
+	expect(warn.mock.calls).toEqual([[expect.stringContaining('<sonic-meter> is given a display')]]);
 	warn.mockRestore();
 });
 

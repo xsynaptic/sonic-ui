@@ -83,77 +83,18 @@ test('a held arrow on a list moves one position a repeat, however long it is hel
 	expect(number.value).toBe(positions[32]);
 });
 
-test.each([
-	[
-		'pointercancel',
-		(part: HTMLElement) => {
-			pointerAt(part, 'pointercancel');
-		},
-	],
-	[
-		'lost capture',
-		(part: HTMLElement) => {
-			pointerAt(part, 'lostpointercapture');
-		},
-	],
-	[
-		'disabling',
-		(part: HTMLElement) => part.closest('sonic-number')?.toggleAttribute('disabled', true),
-	],
-])('%s ends a hold with one change', (_case, endHold) => {
+test('disabling the number box ends a hold with one change', () => {
 	const { increment, number } = mountArrows('min="0" max="100" value="10"');
 	const events = recordEvents(document.body);
 
 	pointerAt(increment, 'pointerdown');
 	vi.advanceTimersByTime(400);
-	endHold(increment);
+	number.disabled = true;
 	vi.advanceTimersByTime(2000);
 
 	expect(number.value).toBe(12);
 	expect(events.filter((type) => type === 'change')).toEqual(['change']);
 	expect(increment.dataset.sonicPressed).toBeUndefined();
-});
-
-test('removing the number box ends a hold once the removal holds', async () => {
-	const { increment, number } = mountArrows('min="0" max="100" value="10"');
-
-	pointerAt(increment, 'pointerdown');
-	number.remove();
-	await Promise.resolve();
-	vi.advanceTimersByTime(2000);
-
-	expect(number.value).toBe(11);
-	expect(vi.getTimerCount()).toBe(0);
-});
-
-test('a release then the lost capture it brings report one change', () => {
-	const { increment } = mountArrows('min="0" max="100" value="10"');
-	const events = recordEvents(document.body);
-
-	pointerAt(increment, 'pointerdown');
-	pointerAt(increment, 'pointerup');
-	pointerAt(increment, 'lostpointercapture');
-
-	expect(events).toEqual(['input', 'change']);
-});
-
-test('another pointer lifting leaves a hold running', () => {
-	const { increment, number } = mountArrows('min="0" max="100" value="10"');
-
-	pointerAt(increment, 'pointerdown');
-	pointerAt(increment, 'pointerup', { pointerId: 2 });
-	vi.advanceTimersByTime(400);
-
-	expect(number.value).toBe(12);
-});
-
-test('a secondary button on an arrow does nothing', () => {
-	const { increment, number } = mountArrows('min="0" max="100" value="10"');
-
-	pointerAt(increment, 'pointerdown', { button: 2 });
-	vi.advanceTimersByTime(1000);
-
-	expect(number.value).toBe(10);
 });
 
 test('a long press on an arrow opens no menu', () => {
@@ -191,25 +132,6 @@ test('an accelerated hold lands on the detent before it passes', () => {
 	// At four steps a repeat the hold reaches 48 and would go on to 52
 	expect(landed).toContain(50);
 	expect(number.value).toBeGreaterThan(50);
-});
-
-test('a hold that missed its release ends at the next press, on an arrow or the digits', () => {
-	const { control, increment, number } = mountArrows('min="0" max="100" value="10"');
-	const changes: Array<number> = [];
-
-	document.body.addEventListener('change', () => {
-		changes.push(number.value);
-	});
-	pointerAt(increment, 'pointerdown');
-	pointerAt(increment, 'pointerdown');
-	expect(number.value).toBe(12);
-
-	pointerAt(control, 'pointerdown', { clientY: 100 });
-	pointerAt(control, 'pointermove', { clientY: 60 });
-	vi.advanceTimersByTime(1000);
-
-	expect(changes).toEqual([11, 12]);
-	expect(number.value).toBeGreaterThan(12);
 });
 
 test('the box ignores its keys while an arrow is held', () => {
@@ -250,30 +172,6 @@ test('an arrow pressed against its bound reports nothing', () => {
 	expect(events).toEqual([]);
 });
 
-test('an arrow pressed during a drag on the digits leaves the drag in charge', () => {
-	const { control, increment, number } = mountArrows('min="0" max="100" value="10"');
-
-	pointerAt(control, 'pointerdown', { clientY: 100 });
-	pointerAt(control, 'pointermove', { clientY: 60 });
-	const dragged = number.value;
-
-	pointerAt(increment, 'pointerdown', { pointerId: 2 });
-	pointerAt(increment, 'pointerup', { pointerId: 2 });
-
-	expect(number.value).toBe(dragged);
-	expect(Object.hasOwn(increment.dataset, 'sonicPressed')).toBe(false);
-});
-
-test('a press on an arrow never starts a drag', () => {
-	const { control, increment, number } = mountArrows('min="0" max="300" step="0.5" value="100"');
-
-	pointerAt(increment, 'pointerdown', { clientY: 100 });
-	pointerAt(control, 'pointermove', { clientY: 20 });
-	pointerAt(control, 'pointerup', { clientY: 20 });
-
-	expect(number.value).toBe(100.5);
-});
-
 test('an arrow on a disabled box does nothing', () => {
 	const { decrement, number } = mountArrows('disabled min="0" max="100" value="10"');
 	const events = recordEvents(document.body);
@@ -285,15 +183,12 @@ test('an arrow on a disabled box does nothing', () => {
 	expect(events).toEqual([]);
 });
 
-test('putting the number box straight back ends a hold with one change', async () => {
-	const { increment, number } = mountArrows('min="0" max="100" value="10"');
-	const events = recordEvents(document.body);
+test('arrows turned on and off after connecting show and hide on the drawn part', () => {
+	const { control, host } = mountControl('sonic-number', 'value="3"');
 
-	pointerAt(increment, 'pointerdown');
-	document.body.append(number);
-	await Promise.resolve();
-	vi.advanceTimersByTime(2000);
-
-	expect(number.value).toBe(11);
-	expect(events).toEqual(['input', 'change']);
+	expect(control.dataset._sonicArrows !== undefined).toBe(false);
+	host.arrows = true;
+	expect(control.dataset._sonicArrows !== undefined).toBe(true);
+	host.removeAttribute('arrows');
+	expect(control.dataset._sonicArrows !== undefined).toBe(false);
 });

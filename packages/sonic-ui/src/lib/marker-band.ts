@@ -15,6 +15,7 @@ export interface Point {
 
 interface MarkerBand<Marker extends MarkerLook> {
 	inReach: (point: Point, widthPx: number) => Array<number>;
+	laneOf: (index: number) => number | undefined;
 	layout: (
 		markers: ReadonlyArray<Marker>,
 		proportions: ReadonlyArray<[number, number]>,
@@ -119,6 +120,7 @@ export function createMarkerBand<Marker extends MarkerLook>(band: HTMLElement): 
 				size / 2 + snapMarginPx,
 			).flatMap((order) => placed[order]?.index ?? []);
 		},
+		laneOf: (index) => placed.find((point) => point.index === index)?.lane,
 		layout: (markers, proportions, draw) => {
 			let parts: Array<HTMLElement> = [];
 

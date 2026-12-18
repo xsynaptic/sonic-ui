@@ -42,11 +42,6 @@
 		--_sonic-slider-length: var(--sonic-slider-length, 8rem);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-slider):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-slider:not(:defined, [hidden]) {
 		display: block;
 		visibility: hidden;
@@ -56,8 +51,7 @@
 		overflow: hidden;
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
-	sonic-slider[orientation='vertical']:not(:defined, [hidden]) {
+	sonic-slider[orientation='vertical']:not(:defined) {
 		inline-size: var(--_sonic-slider-size);
 		block-size: var(--_sonic-slider-length);
 	}
@@ -203,8 +197,7 @@
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- gates on the consumer's value labels, which may sit on either side of the drawn control */
-	.sonic-slider:is([data-sonic-value] ~ *, :has(~ [data-sonic-value])) {
+	.sonic-slider[data-_sonic-scale] {
 		--_sonic-slider-scale-band: calc(var(--_sonic-slider-size) * var(--_sonic-slider-scale-ratio));
 	}
 
@@ -222,6 +215,7 @@
 		position: absolute;
 		inset: var(--_sonic-slider-scale-band) calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2)
 			0;
+		display: var(--_sonic-slider-notches-display, none);
 		background: repeating-linear-gradient(
 			var(--_sonic-slider-toward),
 			var(--_sonic-etch) 0 var(--_sonic-hairline),
@@ -237,10 +231,8 @@
 		);
 	}
 
-	:not([notched]) > .sonic-slider {
-		& > .sonic-slider-notches {
-			display: none;
-		}
+	[notched] > .sonic-slider {
+		--_sonic-slider-notches-display: block;
 	}
 
 	.sonic-slider-scale {
@@ -251,15 +243,27 @@
 				var(--_sonic-slider-cap) / 2 + var(--_sonic-scale-at, 0) * var(--_sonic-slider-travel)
 			);
 			--_sonic-slider-scale-edge: calc(100% - var(--_sonic-slider-scale-band) + var(--_sonic-unit));
+			--_sonic-slider-mark-upright: var(--_sonic-slider-vertical) auto
+				var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along) auto;
 
-			inset: auto auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along);
-			translate: -50% 0;
+			inset: var(
+				--_sonic-slider-mark-upright,
+				auto auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along)
+			);
+			translate: var(--_sonic-slider-mark-shift, -50% 0);
 		}
 
 		& > .sonic-scale-tick {
-			inset-inline-start: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
-			inline-size: var(--_sonic-hairline);
-			block-size: calc(var(--_sonic-slider-scale-band) * 0.4);
+			--_sonic-slider-tick-at: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
+			--_sonic-slider-tick-upright: var(--_sonic-slider-vertical) auto
+				var(--_sonic-slider-scale-edge) var(--_sonic-slider-tick-at) auto;
+
+			inset: var(
+				--_sonic-slider-tick-upright,
+				auto auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-tick-at)
+			);
+			inline-size: var(--_sonic-slider-tick-inline, var(--_sonic-hairline));
+			block-size: var(--_sonic-slider-tick-block, calc(var(--_sonic-slider-scale-band) * 0.4));
 			translate: none;
 		}
 	}
@@ -268,6 +272,13 @@
 		--_sonic-slider-lit-to: var(--_sonic-slider-played, var(--_sonic-slider-value, 0));
 		--_sonic-slider-lit-low: min(var(--_sonic-slider-origin, 0), var(--_sonic-slider-lit-to));
 		--_sonic-slider-lit-high: max(var(--_sonic-slider-origin, 0), var(--_sonic-slider-lit-to));
+
+		/* This is invalid while `--sonic-slider-groove-edge` is unset, so the groove keeps its own shadows */
+		--_sonic-slider-groove-edge-line: 0 -1px 0 var(--sonic-slider-groove-edge);
+		--_sonic-slider-groove-under-edge: var(--sonic-slider-groove-under-edge, 0 0 transparent);
+		--_sonic-slider-groove-edged:
+			var(--_sonic-slider-groove-edge-line), var(--_sonic-slider-groove-under-edge),
+			var(--_sonic-groove), var(--_sonic-focus-shadow);
 
 		position: absolute;
 		inset: calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2)
@@ -292,7 +303,13 @@
 			),
 			var(--_sonic-slider-buffered-regions, none), var(--_sonic-unlit);
 		border-radius: var(--_sonic-slider-groove-end);
-		box-shadow: var(--_sonic-groove), var(--_sonic-focus-shadow);
+		corner-shape: var(--_sonic-corner-shape);
+		box-shadow: var(
+			--_sonic-slider-groove-edged,
+			var(--_sonic-slider-groove-under-edge),
+			var(--_sonic-groove),
+			var(--_sonic-focus-shadow)
+		);
 	}
 
 	.sonic-slider-modulation {
@@ -313,16 +330,15 @@
 		position: absolute;
 		inset: calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-modulation-band) / 2) auto
 			auto var(--_sonic-slider-modulation-start);
+		display: var(--_sonic-slider-modulation-display, none);
 		inline-size: var(--_sonic-slider-modulation-length);
 		block-size: var(--_sonic-slider-modulation-band);
 		background: var(--_sonic-slider-modulation);
 		border-radius: calc(var(--_sonic-slider-modulation-band) / 2);
 	}
 
-	:not([modulation]) > .sonic-slider {
-		& > .sonic-slider-modulation {
-			display: none;
-		}
+	[modulation] > .sonic-slider {
+		--_sonic-slider-modulation-display: block;
 	}
 
 	.sonic-slider[data-sonic-modulated] > .sonic-slider-modulation {
@@ -353,45 +369,36 @@
 			var(--sonic-modulation, var(--_sonic-slider-lit)) 55%,
 			#fff
 		);
+		--_sonic-slider-modulated-display: block;
 
 		display: block;
 		background: color-mix(in oklab, var(--_sonic-slider-modulation) 50%, transparent);
-
-		&::before,
-		&::after {
-			position: absolute;
-			content: '';
-		}
-
-		&::before {
-			inset: 0 auto 0 var(--_sonic-slider-live-start);
-			inline-size: var(--_sonic-slider-live-length);
-			background: var(--_sonic-slider-modulation);
-			border-radius: inherit;
-		}
-
-		&::after {
-			inset: var(--_sonic-slider-tick-overhang) auto var(--_sonic-slider-tick-overhang)
-				var(--_sonic-slider-tick-start);
-			inline-size: var(--_sonic-hairline);
-			background: var(--_sonic-slider-modulation-tick);
-		}
 	}
 
-	:where([orientation='vertical']) > .sonic-slider {
-		&[data-sonic-modulated] > .sonic-slider-modulation {
-			&::before {
-				inset: auto 0 var(--_sonic-slider-live-start);
-				inline-size: auto;
-				block-size: var(--_sonic-slider-live-length);
-			}
+	.sonic-slider-modulation::before,
+	.sonic-slider-modulation::after {
+		position: absolute;
+		display: var(--_sonic-slider-modulated-display, none);
+		content: '';
+	}
 
-			&::after {
-				inset: auto var(--_sonic-slider-tick-overhang) var(--_sonic-slider-tick-start);
-				inline-size: auto;
-				block-size: var(--_sonic-hairline);
-			}
-		}
+	.sonic-slider-modulation::before {
+		inset: var(--_sonic-slider-live-inset, 0 auto 0 var(--_sonic-slider-live-start));
+		inline-size: var(--_sonic-slider-live-inline, var(--_sonic-slider-live-length));
+		block-size: var(--_sonic-slider-live-block, auto);
+		background: var(--_sonic-slider-modulation);
+		border-radius: inherit;
+	}
+
+	.sonic-slider-modulation::after {
+		inset: var(
+			--_sonic-slider-tick-inset,
+			var(--_sonic-slider-tick-overhang) auto var(--_sonic-slider-tick-overhang)
+				var(--_sonic-slider-tick-start)
+		);
+		inline-size: var(--_sonic-slider-tick-inline, var(--_sonic-hairline));
+		block-size: var(--_sonic-slider-tick-block, auto);
+		background: var(--_sonic-slider-modulation-tick);
 	}
 
 	.sonic-slider-cap {
@@ -413,8 +420,10 @@
 		position: absolute;
 		inset: var(--_sonic-slider-scale-band) auto 0 0;
 		inline-size: var(--_sonic-slider-cap);
+		cursor: var(--_sonic-slider-cursor);
 		background: var(--_sonic-skirt);
 		border-radius: var(--_sonic-slider-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow:
 			calc(2 * var(--_sonic-cast-x)) calc(2 * var(--_sonic-cast-y)) calc(3 * var(--_sonic-unit))
 				var(--_sonic-drop-shade),
@@ -432,12 +441,15 @@
 			inset: var(--_sonic-slider-bevel);
 			background: var(--_sonic-sheen), var(--_sonic-face);
 			border-radius: max(0px, var(--_sonic-slider-corner) - var(--_sonic-slider-bevel));
+			corner-shape: var(--_sonic-corner-shape);
 			box-shadow: var(--_sonic-face-shadow);
 		}
 
 		&::after {
-			inset: var(--_sonic-slider-indicator-inset)
-				calc(50% - var(--_sonic-slider-indicator-width) / 2);
+			inset: var(
+				--_sonic-slider-indicator-span,
+				var(--_sonic-slider-indicator-inset) calc(50% - var(--_sonic-slider-indicator-width) / 2)
+			);
 			background: var(--_sonic-slider-indicator);
 			border-radius: calc(var(--_sonic-slider-indicator-width) / 2);
 			box-shadow: inset 0 0 calc(0.75 * var(--_sonic-unit))
@@ -445,7 +457,12 @@
 		}
 	}
 
-	[orientation='vertical'] > .sonic-slider {
+	/* `--_sonic-slider-vertical` is empty here and unset elsewhere, so a value built on it is invalid, and falls back, unless the slider is vertical */
+	.sonic-slider[data-_sonic-vertical] {
+		--_sonic-slider-vertical: ;
+		--_sonic-slider-mark-shift: 0 50%;
+		--_sonic-slider-tick-inline: calc(var(--_sonic-slider-scale-band) * 0.4);
+		--_sonic-slider-tick-block: var(--_sonic-hairline);
 		--_sonic-slider-toward: to top;
 		--_sonic-slider-across: to right;
 		--_sonic-slider-cursor: ns-resize;
@@ -455,51 +472,44 @@
 		inline-size: var(--_sonic-slider-size);
 		block-size: var(--_sonic-slider-length);
 		touch-action: var(--sonic-touch-action, pan-x);
+	}
 
-		& > .sonic-slider-notches {
-			inset: calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) 0
-				calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) var(--_sonic-slider-scale-band);
-		}
+	.sonic-slider[data-_sonic-vertical] > .sonic-slider-notches {
+		inset: calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) 0
+			calc((var(--_sonic-slider-cap) - var(--_sonic-unit)) / 2) var(--_sonic-slider-scale-band);
+	}
 
-		& > .sonic-slider-scale {
-			& > * {
-				inset: auto var(--_sonic-slider-scale-edge) var(--_sonic-slider-scale-along) auto;
-				translate: 0 50%;
-			}
+	.sonic-slider[data-_sonic-vertical] > .sonic-slider-groove {
+		inset: calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
+			calc(100% - var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2)
+			calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
+			calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2);
+	}
 
-			& > .sonic-scale-tick {
-				inset-block-end: calc(var(--_sonic-slider-scale-along) - var(--_sonic-hairline) / 2);
-				inline-size: calc(var(--_sonic-slider-scale-band) * 0.4);
-				block-size: var(--_sonic-hairline);
-				translate: none;
-			}
-		}
+	.sonic-slider[data-_sonic-vertical] > .sonic-slider-modulation {
+		inset: auto auto var(--_sonic-slider-modulation-start)
+			calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-modulation-band) / 2);
 
-		& > .sonic-slider-groove {
-			inset: calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
-				calc(100% - var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2)
-				calc(var(--_sonic-slider-cap) / 2 - var(--_sonic-slider-groove-end))
-				calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-groove) / 2);
-		}
+		--_sonic-slider-live-inset: auto 0 var(--_sonic-slider-live-start);
+		--_sonic-slider-live-inline: auto;
+		--_sonic-slider-live-block: var(--_sonic-slider-live-length);
+		--_sonic-slider-tick-inset: auto var(--_sonic-slider-tick-overhang)
+			var(--_sonic-slider-tick-start);
+		--_sonic-slider-tick-inline: auto;
+		--_sonic-slider-tick-block: var(--_sonic-hairline);
 
-		& > .sonic-slider-modulation {
-			inset: auto auto var(--_sonic-slider-modulation-start)
-				calc(var(--_sonic-slider-groove-mid) - var(--_sonic-slider-modulation-band) / 2);
-			inline-size: var(--_sonic-slider-modulation-band);
-			block-size: var(--_sonic-slider-modulation-length);
-		}
+		inline-size: var(--_sonic-slider-modulation-band);
+		block-size: var(--_sonic-slider-modulation-length);
+	}
 
-		& > .sonic-slider-cap {
-			inset: auto 0 0 var(--_sonic-slider-scale-band);
-			inline-size: auto;
-			block-size: var(--_sonic-slider-cap);
-			translate: 0 calc(-1 * var(--_sonic-slider-offset));
+	.sonic-slider[data-_sonic-vertical] > .sonic-slider-cap {
+		--_sonic-slider-indicator-span: calc(50% - var(--_sonic-slider-indicator-width) / 2)
+			var(--_sonic-slider-indicator-inset);
 
-			&::after {
-				inset: calc(50% - var(--_sonic-slider-indicator-width) / 2)
-					var(--_sonic-slider-indicator-inset);
-			}
-		}
+		inset: auto 0 0 var(--_sonic-slider-scale-band);
+		inline-size: auto;
+		block-size: var(--_sonic-slider-cap);
+		translate: 0 calc(-1 * var(--_sonic-slider-offset));
 	}
 
 	[dimmed] > .sonic-slider {
@@ -508,41 +518,32 @@
 
 	:disabled > .sonic-slider {
 		--_sonic-slider-lit: var(--_sonic-lit-disabled);
+		--_sonic-slider-indicator: var(--_sonic-ink-disabled);
 		--_sonic-slider-cursor: default;
 		--_sonic-slider-groove-held: 0;
 		--_sonic-slider-groove-hovered: 0;
 		--_sonic-slider-groove-hover-delay: 0s;
-
-		& > .sonic-slider-cap {
-			&::after {
-				background: var(--_sonic-ink-disabled);
-			}
-		}
 	}
 
 	[groove-press='none'] > .sonic-slider {
-		&:not([data-sonic-dragging]) {
-			cursor: default;
-		}
+		--_sonic-slider-rest-cursor: default;
+	}
 
-		& > .sonic-slider-cap {
-			cursor: var(--_sonic-slider-cursor);
-		}
+	.sonic-slider:not([data-sonic-dragging]) {
+		cursor: var(--_sonic-slider-rest-cursor, var(--_sonic-slider-cursor));
 	}
 
 	/* Bare `block-start` spans the viewport; `translate` belongs to the open transition */
-	:not([orientation='vertical']) > .sonic-slider {
-		& > .sonic-slider-readout {
-			--_sonic-slider-readout-at: calc(
-				var(--_sonic-slider-cap) / 2 +
-					var(--_sonic-slider-readout-value, var(--_sonic-slider-value, 0)) *
-					var(--_sonic-slider-travel)
-			);
+	:not([data-_sonic-vertical]) > .sonic-slider-readout {
+		--_sonic-slider-readout-at: calc(
+			var(--_sonic-slider-cap) / 2 +
+				var(--_sonic-slider-readout-value, var(--_sonic-slider-value, 0)) *
+				var(--_sonic-slider-travel)
+		);
 
-			inset-inline: var(--_sonic-slider-readout-at) calc(100cqi - var(--_sonic-slider-readout-at));
-			justify-self: center;
-			position-area: block-start center;
-		}
+		inset-inline: var(--_sonic-slider-readout-at) calc(100cqi - var(--_sonic-slider-readout-at));
+		justify-self: center;
+		position-area: block-start center;
 	}
 
 	@media (forced-colors: active) {
@@ -567,7 +568,9 @@
 		}
 
 		.sonic-slider-groove {
-			box-shadow: none;
+			box-shadow:
+				var(--_sonic-slider-groove-edge-line, 0 0 transparent),
+				var(--_sonic-slider-groove-under-edge);
 		}
 
 		.sonic-slider-cap::after {

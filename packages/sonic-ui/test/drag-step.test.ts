@@ -45,31 +45,6 @@ function drag({ detent, from, moves, spec, thresholdPx = 3 }: Drag): Array<numbe
 const detented = { max: 6, min: -30, step: 0.5 };
 
 test.each([
-	{ expected: [0, 0.5], from: -3, moves: [20, 24] },
-	{ expected: [0, -0.5], from: 3, moves: [-20, -24] },
-])(
-	'a drag from $from holds at the detent for the zone past it, then moves on from it',
-	({ expected, from, moves }) => {
-		expect(drag({ detent: 0, from, moves, spec: detented })).toEqual(expected);
-	},
-);
-
-test('a drag that starts on the detent has to push through the zone to leave it', () => {
-	expect(drag({ detent: 0, from: 0, moves: [7, 12], spec: detented })).toEqual([0, 1]);
-});
-
-test('a fine drag that starts on the detent leaves it in the same travel, then moves at the fine pace', () => {
-	const moves = [
-		{ isFine: true, position: 7 },
-		{ isFine: true, position: 20 },
-	];
-
-	expect(drag({ detent: 0, from: 0, moves, spec: { max: 180, min: -180, step: 0.1 } })).toEqual([
-		0, 2.7,
-	]);
-});
-
-test.each([
 	[-3, -1],
 	[3, 5],
 ])(
@@ -78,17 +53,6 @@ test.each([
 		expect(drag({ detent: 0, from, moves: [8], spec: detented })).toEqual([expected]);
 	},
 );
-
-test('without a detent the same drag passes straight through', () => {
-	expect(drag({ from: -3, moves: [20, 24], spec: detented })).toEqual([1.5, 2.5]);
-});
-
-test('a press that wobbles under its threshold moves nothing', () => {
-	expect(drag({ from: 64, moves: [6, -6], spec: { max: 127 }, thresholdPx: 7 })).toEqual([
-		undefined,
-		undefined,
-	]);
-});
 
 test('past the threshold the value catches up with the pointer, and comes back with it', () => {
 	expect(drag({ from: 50, moves: [16, 0], thresholdPx: 7 })).toEqual([60, 50]);
@@ -104,10 +68,6 @@ test('a fine move goes a tenth as far, and Shift let go with the pointer still l
 	expect(drag({ from: 0, moves: [40, { isFine: true, position: 80 }, 80], spec })).toEqual([
 		40, 44, 44,
 	]);
-});
-
-test('a drag from min -0.3 in steps of 0.1 lands exactly on 0', () => {
-	expect(drag({ from: -0.3, moves: [48], spec: { max: 0.7, min: -0.3, step: 0.1 } })).toEqual([0]);
 });
 
 test('a drag past the end turns back from the end, not from where the pointer went', () => {

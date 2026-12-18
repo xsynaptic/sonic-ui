@@ -23,9 +23,7 @@ function writeText(page: Page): Promise<void> {
 test(
 	'a text write beside every control restyles a few elements, not the page',
 	{ tag: '@trace' },
-	async ({ browserName, page }) => {
-		test.skip(browserName !== 'chromium', 'Reads the style recalc count over CDP');
-
+	async ({ page }) => {
 		await page.goto('/fixtures/');
 		await expect(page.getByRole('slider', { name: 'Level' })).toBeVisible();
 

@@ -1,8 +1,8 @@
 {
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
-		"lib": ["es2023", "es2025.intl", "dom", "dom.iterable"],
-		"types": []
+		"lib": ["es2023", "es2024.promise", "es2025.intl", "dom", "dom.iterable"],
+		"types": ["node"]
 	},
 	"include": ["src", "test", "*.ts"],
 	"exclude": ["dist"]

@@ -156,22 +156,18 @@ test(
 	},
 );
 
-test(
-	'with fill, the spectrum takes its row and its size follows the height',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		await page.goto('/fixtures/');
+test('with fill, the spectrum takes its row and its size follows the height', async ({ page }) => {
+	await page.goto('/fixtures/');
 
-		const spectrum = page.locator('#spectrum-fill .sonic-spectrum');
+	const spectrum = page.locator('#spectrum-fill .sonic-spectrum');
 
-		await spectrum.scrollIntoViewIfNeeded();
-		await expect(spectrum).toHaveCSS('block-size', '128px');
-		await expect(spectrum).toHaveCSS('--_sonic-spectrum-size', '128px');
+	await spectrum.scrollIntoViewIfNeeded();
+	await expect(spectrum).toHaveCSS('block-size', '128px');
+	await expect(spectrum).toHaveCSS('--_sonic-spectrum-size', '128px');
 
-		await page.locator('#spectrum-fill-box').evaluate((box) => {
-			box.style.setProperty('height', '64px');
-		});
-		await expect(spectrum).toHaveCSS('block-size', '64px');
-		await expect(spectrum).toHaveCSS('--_sonic-spectrum-size', '64px');
-	},
-);
+	await page.locator('#spectrum-fill-box').evaluate((box) => {
+		box.style.setProperty('height', '64px');
+	});
+	await expect(spectrum).toHaveCSS('block-size', '64px');
+	await expect(spectrum).toHaveCSS('--_sonic-spectrum-size', '64px');
+});

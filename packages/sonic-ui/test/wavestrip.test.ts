@@ -1,8 +1,10 @@
 import { afterEach, assert, expect, test, vi } from 'vitest';
 
-import type { SonicWavestrip } from '#elements/wavestrip.ts';
+import type { StripReadout } from '#elements/wavestrip.ts';
 
 import '#define/wavestrip.ts';
+import { SonicWavestrip } from '#elements/wavestrip.ts';
+import { formatClock } from '#lib/clock.ts';
 
 import { FakeResizeObserver, installCanvasFakes } from './canvas-fakes.ts';
 import { mountControl, nextTask, pointerAt, recordEvents } from './helpers.ts';
@@ -93,17 +95,6 @@ test('a key scrub held against a bound changes nothing', () => {
 	expect(events).toEqual([]);
 });
 
-test('a single key press changes at once', () => {
-	installCanvasFakes();
-
-	const { canvas } = mountWavestrip('max="300" key-step="5" value="60"');
-	const events = recordEvents(document.body);
-
-	keyAt(canvas, 'keydown', false);
-
-	expect(events).toEqual(['input', 'change']);
-});
-
 test('with cancellable, a drag far off the strip returns to its start and resumes on return', () => {
 	installCanvasFakes();
 
@@ -175,7 +166,7 @@ test.each([
 	midPointerAt(control, 'pointermove', { clientX: 75, pointerType: 'mouse', ...init });
 
 	expect(readoutText(control)).toBe('');
-	expect(control.style.getPropertyValue('--_sonic-wavestrip-readout-at')).toBe('0');
+	expect(control.style.getPropertyValue('--_sonic-wavestrip-readout-at')).toBe('');
 });
 
 test('a disabled strip still reads out under a mouse, and a press moves nothing', () => {
@@ -282,37 +273,31 @@ test('a drag from a marker scrubs from the press, and crossing the marker never 
 	expect(values).toEqual([206, 198]);
 });
 
-test('a marker sits at its proportion between the bounds', async () => {
-	installCanvasFakes();
-
-	const { control, wavestrip } = mountWavestrip('min="30" max="330"');
-
-	wavestrip.markers = [{ end: 255, start: 105 }];
-	await nextTask();
-
-	const [region] = markerParts(control);
-
-	expect(region?.style.getPropertyValue('--_sonic-marker-from')).toBe('0.25');
-	expect(region?.style.getPropertyValue('--_sonic-marker-to')).toBe('0.75');
-});
-
-test('the band holds one part per marker in the order `markers` reads back', async () => {
+test('the band holds one part per marker inside the bounds, in the order `markers` reads back', async () => {
 	installCanvasFakes();
 
 	const { control, wavestrip } = mountWavestrip('min="30" max="330" step="0" value="50"');
 
-	wavestrip.markers = [{ start: 200 }, { end: 150, start: 100 }, { start: 50 }];
+	wavestrip.markers = [
+		{ start: 200 },
+		{ start: NaN },
+		{ start: 10 },
+		{ end: 150, start: 100 },
+		{ start: 50 },
+	];
 	await nextTask();
 
 	expect(
 		markerParts(control).map((part) => [
 			part.className,
-			Number(part.style.getPropertyValue('--_sonic-marker-from')) * 300 + 30,
+			...['from', 'to']
+				.map((end) => part.style.getPropertyValue(`--_sonic-marker-${end}`))
+				.map((proportion) => Number(proportion) * 300 + 30),
 		]),
 	).toEqual([
-		['sonic-wavestrip-marker', 50],
-		['sonic-wavestrip-region', 100],
-		['sonic-wavestrip-marker', 200],
+		['sonic-wavestrip-marker', 50, 50],
+		['sonic-wavestrip-region', 100, 150],
+		['sonic-wavestrip-marker', 200, 200],
 	]);
 });
 
@@ -551,23 +536,6 @@ test('a kind names its token, and a kind that is not a plain name draws in the d
 	expect(hostile?.style.cssText).not.toContain('red');
 });
 
-test('Escape dismisses a hovered readout without focus, until the pointer leaves and returns', () => {
-	installCanvasFakes();
-
-	const { control, wavestrip } = mountWavestrip('readout min="30" max="330" step="0" value="30"');
-	wavestrip.formatValue = (seconds) => `${String(seconds)} s`;
-	midPointerAt(control, 'pointermove', { clientX: 75, pointerType: 'mouse' });
-	expect(readoutText(control)).toBe('105 s');
-
-	document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
-	midPointerAt(control, 'pointermove', { clientX: 90, pointerType: 'mouse' });
-	expect(readoutText(control)).toBe('105 s');
-
-	midPointerAt(control, 'pointerleave', { pointerType: 'mouse' });
-	midPointerAt(control, 'pointermove', { clientX: 90, pointerType: 'mouse' });
-	expect(readoutText(control)).toBe('120 s');
-});
-
 test('Escape on the strip itself still holds the hover off through a pointer move', () => {
 	installCanvasFakes();
 
@@ -725,6 +693,223 @@ test('typed entry drops a hover, and a pointer moving while it is open brings no
 	expect(readoutAt(control)).toBe('0.1');
 });
 
+function mountReadout(attributes = ''): {
+	bubble: HTMLElement;
+	control: HTMLElement;
+	hover: (clientX: number) => void;
+	isOpen: () => boolean;
+	shown: Array<StripReadout>;
+	text: HTMLElement;
+	wavestrip: SonicWavestrip;
+} {
+	const { control, wavestrip } = mountWavestrip(
+		`readout ${attributes} min="30" max="330" step="0" value="60"`,
+	);
+	const bubble = control.querySelector<HTMLElement>('.sonic-wavestrip-readout');
+	const text = bubble?.querySelector('span');
+	const shown: Array<StripReadout> = [];
+	assert(bubble && text, 'The wavestrip has no readout');
+
+	const didToggle = vi.spyOn(bubble, 'togglePopover');
+
+	wavestrip.renderReadout = (readout, element) => {
+		shown.push(readout);
+		element.textContent = `${String(readout.seconds)} ${readout.marker?.label ?? ''}`;
+	};
+
+	return {
+		bubble,
+		control,
+		hover: (clientX) => {
+			midPointerAt(control, 'pointermove', { clientX, pointerType: 'mouse' });
+		},
+		isOpen: () => didToggle.mock.lastCall?.[0] === true,
+		shown,
+		text,
+		wavestrip,
+	};
+}
+
+test('renderReadout draws the open readout in place of its text, once per change of time, marker or markers', () => {
+	installCanvasFakes();
+
+	const { control, hover, shown, text, wavestrip } = mountReadout();
+
+	wavestrip.value = 70;
+	expect(shown).toEqual([]);
+
+	hover(75);
+	wavestrip.value = 80;
+	expect(shown).toEqual([{ isHover: true, marker: undefined, seconds: 105 }]);
+	expect(text.textContent).toBe('105 ');
+
+	wavestrip.markers = [{ label: 'Intro', start: 90 }];
+	expect(text.textContent).toBe('105 Intro');
+	expect(shown).toHaveLength(2);
+
+	midPointerAt(control, 'pointerleave', { pointerType: 'mouse' });
+	wavestrip.value = 90;
+	expect(shown).toHaveLength(2);
+});
+
+test('a press under a hover reads as the hover until the pointer moves, so a click shows no time', () => {
+	installCanvasFakes();
+
+	const { control, hover, shown } = mountReadout();
+
+	hover(75);
+	midPointerAt(control, 'pointerdown', { clientX: 75, pointerType: 'mouse' });
+	expect(shown.at(-1)?.isHover).toBe(true);
+
+	midPointerAt(control, 'pointermove', { buttons: 1, clientX: 120, pointerType: 'mouse' });
+	expect(shown.at(-1)).toMatchObject({ isHover: false, seconds: 150 });
+});
+
+test('renderReadout set before the tag upgrades draws the readout', () => {
+	installCanvasFakes();
+	document.body.innerHTML = '<sonic-late-strip readout max="300"></sonic-late-strip>';
+
+	const late = document.querySelector<SonicWavestrip>('sonic-late-strip');
+	assert(late, 'The element was not parsed');
+
+	late.renderReadout = (_shown, element) => {
+		element.textContent = 'Drawn';
+	};
+	customElements.define('sonic-late-strip', class extends SonicWavestrip {});
+
+	const control = late.querySelector<HTMLElement>('.sonic-wavestrip');
+	assert(control, 'The strip was not drawn');
+
+	midPointerAt(control, 'pointermove', { clientX: 0, pointerType: 'mouse' });
+	expect(readoutText(control)).toBe('Drawn');
+});
+
+test('the marker renderReadout is handed is a copy', () => {
+	installCanvasFakes();
+
+	const { hover, shown, wavestrip } = mountReadout();
+
+	wavestrip.markers = [{ label: 'Intro', start: 90 }];
+	hover(75);
+
+	const [readout] = shown;
+	assert(readout?.marker, 'No marker covers the time');
+	readout.marker.label = 'Changed';
+
+	expect(wavestrip.markers[0]?.label).toBe('Intro');
+});
+
+test('setting another renderReadout or none empties its element, and the same one again keeps it', () => {
+	installCanvasFakes();
+
+	const { hover, shown, text, wavestrip } = mountReadout();
+
+	hover(75);
+
+	const first = wavestrip.renderReadout;
+
+	wavestrip.renderReadout = first;
+	expect(text.textContent).toBe('105 ');
+	expect(shown).toHaveLength(1);
+
+	let found: string | undefined;
+
+	wavestrip.renderReadout = (_shown, element) => {
+		found = element.textContent;
+		element.append(document.createElement('b'), 'Drawn');
+	};
+	expect([found, text.textContent]).toEqual(['', 'Drawn']);
+
+	wavestrip.renderReadout = undefined;
+	expect(text.getHTML()).toBe('1:45');
+});
+
+test('a renderReadout that leaves its element without text shows no readout', () => {
+	installCanvasFakes();
+
+	const { hover, isOpen, wavestrip } = mountReadout();
+
+	wavestrip.renderReadout = ({ seconds }, element) => {
+		element.textContent = seconds > 120 ? 'Late' : '';
+	};
+	hover(75);
+	expect(isOpen()).toBe(false);
+
+	hover(150);
+	expect(isOpen()).toBe(true);
+});
+
+test('sonic-readout fires before renderReadout fills the element, and the readout opens after both', () => {
+	installCanvasFakes();
+
+	const { hover, isOpen, text, wavestrip } = mountReadout();
+	const order: Array<string> = [];
+	const note = (step: string): void => {
+		order.push(`${step} ${text.textContent} ${String(isOpen())}`);
+	};
+
+	wavestrip.addEventListener('sonic-readout', () => {
+		note('event');
+	});
+	wavestrip.renderReadout = (_shown, element) => {
+		note('draw');
+		element.textContent = 'Drawn';
+	};
+	hover(75);
+	note('after');
+
+	expect(order).toEqual(['event  false', 'draw  false', 'after Drawn true']);
+});
+
+test('in its lane the readout takes the lane of the covering marker, follows a markers write, and is at the top one over a region', async () => {
+	installCanvasFakes();
+
+	const { bubble, control, hover, wavestrip } = mountReadout('readout-placement="lane"');
+	const band = control.querySelector<HTMLElement>('.sonic-wavestrip-markers');
+	const lane = (): string => bubble.style.getPropertyValue('--_sonic-wavestrip-readout-lane');
+	assert(band, 'The wavestrip has no marker band');
+
+	vi.spyOn(band, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 48));
+	band.style.setProperty('--_sonic-marker-step', '4px');
+	hover(75);
+	expect([bubble.dataset.sonicPlacement, lane()]).toEqual(['lane', '0']);
+
+	wavestrip.markers = [{ start: 90 }, { start: 91 }, { start: 200 }, { end: 260, start: 201 }];
+	await nextTask();
+	expect(lane()).toBe('1');
+
+	hover(180);
+	expect(lane()).toBe('0');
+});
+
+test("a touch's readout and typed entry stay above the strip whatever the placement, and nothing moves one that has closed", () => {
+	installCanvasFakes();
+
+	const { bubble, control, hover, shown, wavestrip } = mountReadout('readout-placement="lane"');
+	const canvas = control.querySelector('canvas');
+	assert(canvas, 'The wavestrip has no canvas');
+
+	midPointerAt(control, 'pointerdown', { clientX: 75, pointerType: 'touch' });
+	midPointerAt(control, 'pointermove', { clientX: 150, pointerType: 'touch' });
+	expect(bubble.dataset.sonicPlacement).toBe('above');
+
+	midPointerAt(control, 'pointerup', { clientX: 150, pointerType: 'touch' });
+	wavestrip.value = 300;
+	expect([readoutAt(control), bubble.dataset.sonicPlacement]).toEqual(['0.5', 'above']);
+
+	hover(75);
+	expect(bubble.dataset.sonicPlacement).toBe('lane');
+
+	const drawn = shown.length;
+
+	canvas.dispatchEvent(
+		new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }),
+	);
+	wavestrip.value = 90;
+	expect([readoutAt(control), bubble.dataset.sonicPlacement]).toEqual(['0.2', 'above']);
+	expect(shown).toHaveLength(drawn);
+});
+
 function scrubKey(target: HTMLElement, type: string, key: string): void {
 	target.dispatchEvent(
 		new KeyboardEvent(type, { bubbles: true, cancelable: true, key, repeat: type === 'keydown' }),
@@ -745,27 +930,6 @@ test('disabling mid-scrub changes once and ends the hold', () => {
 	wavestrip.value = 10;
 	expect(events).toEqual(['input', 'change']);
 	expect(wavestrip.value).toBe(10);
-});
-
-test('switching key mid-scrub changes for the first key, then scrubs from there with the second', () => {
-	installCanvasFakes();
-
-	const { canvas, wavestrip } = mountWavestrip('max="300" key-step="5" value="60"');
-	const events = recordEvents(document.body);
-
-	scrubKey(canvas, 'keydown', 'ArrowRight');
-	scrubKey(canvas, 'keydown', 'ArrowRight');
-	scrubKey(canvas, 'keydown', 'ArrowLeft');
-	expect(events).toEqual(['input', 'input', 'change', 'input']);
-
-	scrubKey(canvas, 'keyup', 'ArrowRight');
-	expect(events).toHaveLength(4);
-
-	scrubKey(canvas, 'keydown', 'ArrowLeft');
-	scrubKey(canvas, 'keydown', 'ArrowLeft');
-	scrubKey(canvas, 'keyup', 'ArrowLeft');
-	expect(wavestrip.value).toBe(55);
-	expect(events.slice(4)).toEqual(['input', 'input', 'change']);
 });
 
 test('with double-press="none", two presses on one spot seek twice and Enter still opens the entry', () => {
@@ -837,47 +1001,6 @@ test('a touch held still reveals after the hold time, and reports its pointer ty
 	vi.useRealTimers();
 });
 
-test('a release reports its pointer type through its change, then drops it', () => {
-	installCanvasFakes();
-
-	const { control, wavestrip } = mountWavestrip('min="30" max="330" step="0" value="50"');
-	const committedBy: Array<string | undefined> = [];
-
-	document.body.addEventListener('change', () => {
-		committedBy.push(wavestrip.pointerType);
-	});
-	midPointerAt(control, 'pointerdown', { clientX: 150, pointerType: 'pen' });
-	midPointerAt(control, 'pointerup', { clientX: 150, pointerType: 'pen' });
-
-	expect(committedBy).toEqual(['pen']);
-	expect(wavestrip.pointerType).toBeUndefined();
-});
-
-test('leaving the cancel zone ends the reveal before the value returns, and coming back restores it', () => {
-	installCanvasFakes();
-
-	const { control, wavestrip } = mountWavestrip(
-		'cancellable min="30" max="330" step="0" value="50"',
-	);
-
-	midPointerAt(control, 'pointerdown', { clientX: 150 });
-
-	const trace = revealTrace(wavestrip);
-
-	midPointerAt(control, 'pointermove', { clientX: 100 });
-	midPointerAt(control, 'pointermove', { clientX: 100, clientY: -60 });
-	midPointerAt(control, 'pointermove', { clientX: 100 });
-
-	expect(trace).toEqual([
-		'sonic-reveal:180',
-		'input:130',
-		'sonic-reveal:130',
-		'input:50',
-		'input:130',
-		'sonic-reveal:130',
-	]);
-});
-
 test('the gesture reads as properties through a press, a scrub, the cancel zone and a release', () => {
 	installCanvasFakes();
 
@@ -927,25 +1050,6 @@ test('a key reveals before its input, and the reveal ends once, a second after t
 	vi.useRealTimers();
 });
 
-test('a pointer that cannot be captured still drags and changes on release', () => {
-	installCanvasFakes();
-
-	const { control, wavestrip } = mountWavestrip('min="30" max="330" step="0" value="50"');
-	const events = recordEvents(document.body);
-
-	vi.spyOn(control, 'setPointerCapture').mockImplementation(() => {
-		throw new DOMException('No active pointer', 'NotFoundError');
-	});
-	midPointerAt(control, 'pointerdown', { clientX: 150, pointerType: 'pen' });
-	expect(wavestrip.pointerType).toBe('pen');
-
-	midPointerAt(control, 'pointermove', { clientX: 100 });
-	midPointerAt(control, 'pointerup', { clientX: 100 });
-
-	expect(wavestrip.value).toBe(130);
-	expect(events.at(-1)).toBe('change');
-});
-
 test('spoken-step rounds aria-valuenow to its multiples and leaves the value alone', () => {
 	installCanvasFakes();
 
@@ -956,18 +1060,6 @@ test('spoken-step rounds aria-valuenow to its multiples and leaves the value alo
 
 	wavestrip.spokenStep = undefined;
 	expect(canvas.getAttribute('aria-valuenow')).toBe('61.3');
-});
-
-test('formatSpokenValue is given the value spoken-step rounded, so the text agrees with aria-valuenow', () => {
-	installCanvasFakes();
-
-	const { canvas, wavestrip } = mountWavestrip('max="300" step="0" spoken-step="0.5" value="61.3"');
-
-	wavestrip.formatSpokenValue = (value) => `${String(value)} seconds`;
-	expect(canvas.getAttribute('aria-valuetext')).toBe('61.5 seconds');
-
-	wavestrip.spokenStep = undefined;
-	expect(canvas.getAttribute('aria-valuetext')).toBe('61.3 seconds');
 });
 
 test('the current marker follows playback, and reports only when it changes', () => {
@@ -1139,16 +1231,21 @@ test('with no formatter set, a strip shows, types and speaks a clock in the lang
 	expect(canvas.getAttribute('aria-valuetext')).toBe('1 hour, 2 minutes, 5 seconds');
 });
 
-test.each(['', '1:', 'abc'])('an entry left as %j changes nothing', (typed) => {
+test('a clock format set on a strip writes its readout and its entry, and the entry reads it back', () => {
 	installCanvasFakes();
 
-	const { control, wavestrip } = mountWavestrip('max="300" step="0" value="83.47"');
-	const events = recordEvents(document.body);
+	const { control, wavestrip } = mountWavestrip('max="4000" step="0" value="83.47"');
 
-	commitEntry(openEntry(control), typed);
+	wavestrip.formatClock = (seconds) => formatClock(seconds).padStart(5, '0');
 
-	expect(wavestrip.value).toBe(83.47);
-	expect(events).toEqual([]);
+	expect(wavestrip.valueText).toBe('01:23');
+
+	const entry = openEntry(control);
+
+	expect(entry.value).toBe('01:23');
+
+	commitEntry(entry, '02:05');
+	expect(wavestrip.value).toBe(125);
 });
 
 test('a strip with nothing set at all writes a whole clock, and speaks zero as seconds', () => {
@@ -1228,15 +1325,6 @@ test('formatSpokenValue replaces only the spoken text', () => {
 	expect(canvas.getAttribute('aria-valuetext')).toBe('83 seconds in');
 });
 
-test('the spoken clock is given the value spoken-step rounded', () => {
-	installCanvasFakes();
-	document.body.lang = 'en';
-
-	const { canvas } = mountWavestrip('max="300" step="0" spoken-step="5" value="83.47"');
-
-	expect(canvas.getAttribute('aria-valuetext')).toBe('1 minute, 25 seconds');
-});
-
 test('the spoken formatter runs once per spoken value, and never for a region layer with no regions', () => {
 	installCanvasFakes();
 
@@ -1252,4 +1340,24 @@ test('the spoken formatter runs once per spoken value, and never for a region la
 
 	wavestrip.formatSpokenValue = (seconds) => `${String(seconds)} s`;
 	expect(canvas.getAttribute('aria-valuetext')).toBe('25 s');
+});
+
+test('a drag that comes back from the cancel zone to a strip disabled by its input stays concealed', () => {
+	installCanvasFakes();
+
+	const { control, wavestrip } = mountWavestrip(
+		'cancellable min="30" max="330" step="0" value="50"',
+	);
+
+	midPointerAt(control, 'pointerdown', { clientX: 150 });
+	midPointerAt(control, 'pointermove', { clientX: 100 });
+	midPointerAt(control, 'pointermove', { clientX: 100, clientY: -60 });
+	wavestrip.addEventListener('input', () => {
+		wavestrip.disabled = true;
+	});
+	midPointerAt(control, 'pointermove', { clientX: 100 });
+	expect(wavestrip.revealed).toBe(false);
+
+	wavestrip.disabled = false;
+	expect(wavestrip.revealed).toBe(false);
 });

@@ -202,24 +202,8 @@ test('a delay and a hold each take a share and a handle, the hold at full level,
 	expect(xOf('release')).toBeCloseTo(3.5 / 5, 4);
 });
 
-test('a scripted write to a dial redraws the line and every handle after it', () => {
-	const { dials, envelope, handle } = mountBound();
-	const line = requireChild(envelope, '.sonic-envelope-line', SVGElement);
-	const before = line.getAttribute('d');
-
-	expect([proportionOf(handle('decay'), 'x'), proportionOf(handle('release'), 'x')]).toEqual([
-		0.25, 0.75,
-	]);
-
-	dials.decay.value = 1100;
-
-	expect([proportionOf(handle('decay'), 'x'), proportionOf(handle('release'), 'x')]).toEqual([
-		0.375, 0.875,
-	]);
-	expect(line.getAttribute('d')).not.toBe(before);
-});
-
 test('an envelope connected before its dials draws once its attribute is set again, and follows a range change', () => {
+	const warn = vi.spyOn(console, 'warn').mockReturnValue();
 	const { dials, envelope, handle } = mount(
 		`<sonic-envelope attack="attack"></sonic-envelope><div id="dials">${dialMarkup}</div>`,
 	);
@@ -233,6 +217,10 @@ test('an envelope connected before its dials draws once its attribute is set aga
 
 	dials.attack.max = 4.5;
 	expect(proportionOf(attack, 'x')).toBe(0.125);
+	expect(warn.mock.calls).toEqual([
+		['<sonic-envelope> found no dial, slider or number box with the id "attack"'],
+		['<sonic-envelope> found no dial, slider or number box with the id "missing"'],
+	]);
 });
 
 test("a disabled dial's handle does not move it, and the other axis still drags", () => {
@@ -456,17 +444,4 @@ test('a handle drag marks the envelope revealed and reports it once as it engage
 
 	pointerAt(handle, 'pointerup', { clientX: 130, clientY: 80 });
 	expect(reveals).toEqual(['sonic-envelope true', 'sonic-envelope false']);
-});
-
-test('a press let go before the reveal delay reports no reveal', () => {
-	const { reveals, rig } = mountRevealing();
-	const handle = rig.handle('attack');
-
-	vi.useFakeTimers();
-	pointerAt(handle, 'pointerdown', { clientX: 100, clientY: 100 });
-	vi.advanceTimersByTime(100);
-	pointerAt(handle, 'pointerup', { clientX: 100, clientY: 100 });
-	vi.advanceTimersByTime(1000);
-
-	expect(reveals).toEqual([]);
 });

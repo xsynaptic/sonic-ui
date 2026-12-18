@@ -6,6 +6,24 @@
 	initial-value: 32px;
 }
 
+@property --_sonic-button-is-round {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+
+@property --_sonic-button-hint-delay {
+	syntax: '<time>';
+	inherits: false;
+	initial-value: 700ms;
+}
+
+@property --_sonic-button-hint-skip-delay {
+	syntax: '<time>';
+	inherits: false;
+	initial-value: 300ms;
+}
+
 @keyframes sonic-button-busy {
 	from {
 		opacity: 0.35;
@@ -125,14 +143,15 @@
 }
 
 @layer sonic.control {
-	:is(sonic-button, .sonic-button) {
+	sonic-button,
+	[data-sonic-element='button'] {
 		--_sonic-button-size: var(--sonic-button-size, 2rem);
 		--_sonic-button-aspect-ratio: var(--sonic-button-aspect-ratio, 1);
-	}
-
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-button):not([hidden]) {
-		display: contents;
+		--_sonic-button-is-round: clamp(
+			0,
+			(var(--_sonic-button-round, var(--sonic-button-radius-ratio, 0)) - 0.5) * 1000 + 1,
+			1
+		);
 	}
 
 	sonic-button:not(:defined, [hidden]) {
@@ -145,14 +164,14 @@
 	}
 
 	/* fallow-ignore-next-line css-selector-complexity -- sizes a button before it is defined, from children only a relational check can read */
-	sonic-button:not(:defined, [hidden]):has(> :not(.sonic-led)) {
+	sonic-button:not(:defined):has(> :not(.sonic-led)) {
 		inline-size: max-content;
 		min-inline-size: calc(var(--_sonic-button-size) * var(--_sonic-button-aspect-ratio));
 		white-space: nowrap;
 	}
 
 	/* fallow-ignore-next-line css-selector-complexity -- pads a text legend before the button is defined, from children only a relational check can read */
-	sonic-button:not(:defined, [hidden]):has(> :not(svg, .sonic-led, [data-sonic-stacked])) {
+	sonic-button:not(:defined):has(> :not(svg, .sonic-led, [data-sonic-stacked])) {
 		padding-inline: calc(var(--_sonic-button-size) * var(--sonic-button-padding-ratio, 0.25));
 	}
 
@@ -186,13 +205,17 @@
 			--sonic-button-latched-scale,
 			var(--_sonic-button-press-scale)
 		);
+		--_sonic-button-fade-out-duration: var(--sonic-button-fade-out-duration, 400ms);
+		--_sonic-button-hint-delay: var(--sonic-button-hint-delay, 700ms);
+		--_sonic-button-hint-skip-delay: var(--sonic-button-hint-skip-delay, 300ms);
 		--_sonic-unit: calc(var(--_sonic-button-size) / 32);
 		--_sonic-button-gap: calc(var(--_sonic-button-size) * var(--_sonic-button-gap-ratio));
 
 		/* The ratio measures the cap, so a well grows around the cap rather than into its corner */
 		--_sonic-button-cap-height: calc(var(--_sonic-button-size) - 2 * var(--_sonic-button-gap));
 		--_sonic-button-radius-own: calc(
-			var(--_sonic-button-cap-height) * var(--sonic-button-radius-ratio) + var(--_sonic-button-gap)
+			var(--_sonic-button-cap-height) *
+				var(--_sonic-button-round, var(--sonic-button-radius-ratio)) + var(--_sonic-button-gap)
 		);
 		--_sonic-button-corner: var(
 			--_sonic-button-radius-own,
@@ -205,6 +228,15 @@
 			)
 		);
 		--_sonic-keycap-depth: calc(var(--_sonic-button-size) * var(--_sonic-button-depth-ratio));
+		--_sonic-keycap-shift: var(
+			--_sonic-button-active-shift,
+			var(--_sonic-button-pressed-shift, var(--_sonic-keycap-rest-shift))
+		);
+		--_sonic-keycap-scale: var(--_sonic-button-active-scale, var(--_sonic-button-pressed-scale, 1));
+		--_sonic-keycap-drop: var(
+			--_sonic-button-active-drop,
+			var(--_sonic-button-pressed-drop, var(--_sonic-keycap-rest-drop))
+		);
 
 		/* Invalid while `--sonic-button-spinner` is unset, which is what leaves a busy button to pulse */
 		--_sonic-button-spinner: var(--sonic-button-spinner);
@@ -218,29 +250,82 @@
 		color: var(
 			--_sonic-button-disabled-ink,
 			var(
-				--_sonic-button-latched-ink,
+				--_sonic-button-active-ink,
 				var(
-					--_sonic-button-busy-ink,
-					var(--_sonic-button-armed-ink, var(--_sonic-button-lift-ink, var(--_sonic-ink)))
+					--_sonic-button-latched-ink,
+					var(
+						--_sonic-button-busy-ink,
+						var(--_sonic-button-armed-ink, var(--_sonic-button-lift-ink, var(--_sonic-ink)))
+					)
 				)
 			)
 		);
+		text-transform: inherit;
+		letter-spacing: inherit;
 		cursor: pointer;
 		user-select: none;
 		background: var(--_sonic-well-floor);
 		border: 0;
 		border-radius: var(--_sonic-button-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow: var(--_sonic-well);
 		transition:
 			color var(--_sonic-fade-duration) ease-out var(--_sonic-button-busy-delay, 0s),
 			--_sonic-cap var(--_sonic-fade-duration) ease-out;
 	}
 
+	.sonic-button::before {
+		--_sonic-button-glow: var(--_sonic-button-active-glow, var(--_sonic-button-lit-glow, 0));
+
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		content: '';
+		background: var(
+			--sonic-well-lit,
+			linear-gradient(
+				var(--_sonic-light-fall),
+				color-mix(
+					in oklab,
+					color-mix(in oklab, var(--_sonic-lit) 25%, #000) calc(100% * var(--_sonic-relief)),
+					transparent
+				),
+				color-mix(
+					in oklab,
+					color-mix(in oklab, var(--_sonic-lit) 60%, #000) calc(100% * var(--_sonic-relief)),
+					transparent
+				)
+			)
+		);
+		border-radius: inherit;
+		corner-shape: inherit;
+		opacity: var(--_sonic-button-glow);
+		transition: opacity
+			calc(
+				var(--_sonic-button-glow) * var(--_sonic-fade-duration) + (1 - var(--_sonic-button-glow)) *
+					var(--_sonic-button-fade-out-duration)
+			)
+			ease-out;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+
+		@media (forced-colors: active) {
+			content: none;
+		}
+	}
+
+	@container style(--_sonic-button-is-round: 1) {
+		.sonic-button {
+			--_sonic-corner-shape: round;
+		}
+	}
+
 	/* An `auto` width stretches in a column flex or grid parent */
 
-	/* fallow-ignore-next-line css-selector-complexity -- the width follows whether the legend is more than an LED, which only a relational check can read */
-	.sonic-button:where(:has(> .sonic-button-cap > :not(.sonic-led, .sonic-button-spinner))) {
-		inline-size: max-content;
+	.sonic-button:where(:not([data-_sonic-blank])) {
+		inline-size: var(--_sonic-button-fit, max-content);
 		min-inline-size: calc(var(--_sonic-button-size) * var(--_sonic-button-aspect-ratio));
 	}
 
@@ -284,79 +369,70 @@
 	.sonic-button[aria-pressed='true'],
 	.sonic-button[aria-expanded='true'],
 	[momentary] > .sonic-button[data-sonic-pressed] {
-		--_sonic-keycap-shift: calc(var(--_sonic-keycap-depth) / 2);
-		--_sonic-keycap-scale: var(--_sonic-button-active-scale, var(--_sonic-button-latched-scale));
-		--_sonic-keycap-drop: var(--_sonic-press-drop);
+		--_sonic-button-lit-glow: 1;
+		--_sonic-button-pressed-shift: calc(var(--_sonic-keycap-depth) / 2);
+		--_sonic-button-pressed-scale: var(--_sonic-button-latched-scale);
+		--_sonic-button-pressed-drop: var(--_sonic-press-drop);
 		--_sonic-keycap-glow: var(--_sonic-keycap-lit-glow);
+		--_sonic-rim-scale: var(--sonic-button-latched-edge-scale, 1);
 		--_sonic-blank-edge-lit: currentcolor;
 		--_sonic-button-legend-glow: var(--_sonic-legend-glow);
-		--_sonic-button-latched-ink: var(--_sonic-lit);
-
-		background: var(
-			--sonic-well-lit,
-			linear-gradient(
-				var(--_sonic-light-fall),
-				color-mix(
-					in oklab,
-					color-mix(in oklab, var(--_sonic-lit) 25%, #000) calc(100% * var(--_sonic-relief)),
-					transparent
-				),
-				color-mix(
-					in oklab,
-					color-mix(in oklab, var(--_sonic-lit) 60%, #000) calc(100% * var(--_sonic-relief)),
-					transparent
-				)
-			)
-		);
-
-		&[aria-pressed='true'],
-		&[aria-expanded='true'] {
-			--_sonic-button-latched-ink: var(--_sonic-button-latched-lift, var(--_sonic-lit));
-		}
-
-		/* fallow-ignore-next-line css-selector-complexity -- only the legends the button manages, its cap's direct children, swap on a press, and hiding them through a property would need a display value to restore */
-		& .sonic-button-cap > [data-sonic-when='released'] {
-			display: none;
-		}
+		--_sonic-button-latched-ink: var(--_sonic-button-lit-lift, var(--_sonic-lit));
 
 		@media (forced-colors: active) {
 			--_sonic-skirt: var(--_sonic-lit);
 			--_sonic-face: var(--_sonic-lit);
-			--_sonic-ink: HighlightText;
-
-			&:is(:disabled, [aria-disabled='true']) {
-				--_sonic-ink: ButtonFace;
-			}
+			--_sonic-ink: var(--_sonic-button-forced-lit-ink, HighlightText);
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- off an enabled button the cap keeps the keycap material's resting values, which no property here can name */
-	.sonic-button:is(:active, [data-sonic-active], :where([momentary]) > [data-sonic-pressed]):where(
-			:not(:disabled, [aria-disabled='true'])
-		) {
-		--_sonic-keycap-shift: calc(var(--_sonic-keycap-depth) / 2);
-		--_sonic-keycap-scale: var(--_sonic-button-press-scale);
-		--_sonic-keycap-drop: var(--_sonic-press-drop);
-		--_sonic-button-active-scale: var(--_sonic-button-press-scale);
+	.sonic-button[data-_sonic-pressed-from='off'] {
+		--_sonic-button-held-glow: 1;
+		--_sonic-button-held-ink: var(--_sonic-button-latched-lift, var(--_sonic-lit));
 	}
 
-	.sonic-button:is(:disabled, [aria-disabled='true']) {
+	.sonic-button[data-_sonic-pressed-from='on'] {
+		--_sonic-button-held-glow: 0;
+	}
+
+	.sonic-button:is([aria-pressed='true'], [aria-expanded='true']) {
+		--_sonic-button-lit-lift: var(--_sonic-button-latched-lift);
+	}
+
+	/* fallow-ignore-next-line css-selector-complexity -- Firefox matches a button's `:active` while its hint is pressed, and only a relational check tells the two apart */
+	.sonic-button:active:where(:not(:has(> .sonic-button-hint:active))),
+	.sonic-button[data-sonic-active],
+	[momentary] > .sonic-button[data-sonic-pressed]:where(:not([aria-pressed])) {
+		--_sonic-button-active-glow: var(--_sonic-button-held-glow);
+		--_sonic-button-active-ink: var(--_sonic-button-held-ink);
+		--_sonic-button-active-shift: calc(var(--_sonic-keycap-depth) / 2);
+		--_sonic-button-active-scale: var(--_sonic-button-press-scale);
+		--_sonic-button-active-drop: var(--_sonic-press-drop);
+		--_sonic-button-lift-ink: var(--_sonic-ink-lift);
+	}
+
+	.sonic-button:is(:disabled, [aria-disabled='true']),
+	.sonic-button[data-sonic-pressed]:disabled,
+	.sonic-button[data-sonic-pressed][aria-disabled='true'] {
+		--_sonic-button-active-glow: initial;
+		--_sonic-button-active-shift: initial;
+		--_sonic-button-active-scale: initial;
+		--_sonic-button-active-drop: initial;
 		--_sonic-lit: var(--_sonic-lit-disabled);
 		--_sonic-button-enabled: 0;
 		--_sonic-button-disabled-ink: var(--_sonic-ink-disabled);
 		--_sonic-button-busy-delay: initial;
 
 		cursor: default;
+
+		@media (forced-colors: active) {
+			--_sonic-button-forced-lit-ink: ButtonFace;
+		}
 	}
 
 	.sonic-button:focus-visible {
 		--_sonic-button-lift-ink: var(--_sonic-ink-lift);
 		--_sonic-button-latched-lift: var(--sonic-lit-hover, var(--_sonic-lit));
-	}
-
-	.sonic-button:active,
-	.sonic-button[data-sonic-active] {
-		--_sonic-button-lift-ink: var(--_sonic-ink-lift);
 	}
 
 	@media (hover: hover) {
@@ -366,8 +442,7 @@
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the blank edge draws only when the legend is no more than an LED, which only a relational check can read */
-	.sonic-button:not(:has(> .sonic-button-cap > :not(.sonic-led, .sonic-button-spinner))) {
+	.sonic-button[data-_sonic-blank] {
 		/* Invalid with both tokens unset, which is the one case that draws */
 		--_sonic-blank-edge-off: color-mix(
 			in oklab,
@@ -404,13 +479,11 @@
 			);
 		}
 
-		/* fallow-ignore-next-line css-selector-complexity -- the legends are the cap's children other than its LED and the spinner */
-		& > :not(.sonic-led, .sonic-button-spinner) {
+		& > [data-_sonic-legend] {
 			filter: var(--_sonic-engraving) var(--_sonic-button-legend-glow,);
 		}
 
-		/* fallow-ignore-next-line css-selector-complexity -- a text legend is whichever child is not an icon, an LED or a stacked legend */
-		& > :not(svg, .sonic-led, .sonic-button-spinner, [data-sonic-stacked]) {
+		& > [data-_sonic-legend='text'] {
 			padding-inline: calc(var(--_sonic-button-size) * var(--_sonic-button-padding-ratio));
 			font-size: var(
 				--_sonic-button-font-own,
@@ -448,28 +521,15 @@
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the cap joins the flow only when its legend is more than an LED, which only a relational check can read */
-	.sonic-button-cap:has(> :not(.sonic-led, .sonic-button-spinner)) {
+	:not([data-_sonic-blank]) > .sonic-button-cap {
 		position: relative;
 		inset: auto;
 		block-size: calc(var(--_sonic-button-size) - 2 * var(--_sonic-button-gap));
 		margin: var(--_sonic-button-gap);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- an icon shrinks when it shares the cap with an LED on either side */
-	.sonic-button-cap > svg:is(.sonic-led ~ *, :has(~ .sonic-led)) {
+	.sonic-button-cap[data-_sonic-led] > svg {
 		block-size: calc(var(--_sonic-button-size) * var(--_sonic-button-led-icon-ratio));
-	}
-
-	/* fallow-ignore-next-line css-selector-complexity -- hiding through a property would need a shown value, and a latched button's legend keeps its own display */
-	.sonic-button:not(
-			[aria-pressed='true'],
-			[aria-expanded='true'],
-			:where([momentary]) > [data-sonic-pressed]
-		)
-		.sonic-button-cap
-		> [data-sonic-when='pressed'] {
-		display: none;
 	}
 
 	.sonic-button-cap > [data-sonic-hidden] {
@@ -478,11 +538,11 @@
 
 	/* A colour is no keyframes name, so with the spinner set this declaration fails and nothing pulses */
 
-	/* fallow-ignore-next-line css-selector-complexity -- declared outside these states the pulse would override a legend's own animation, and it gates on the consumer's children */
+	/* fallow-ignore-next-line css-selector-complexity -- only a busy, enabled button may set its legends' animation, since one declared in any wider state would replace an animation a legend brings from a lower layer */
 	[busy]
 		> .sonic-button:not(:disabled, [aria-disabled='true'])
-		> .sonic-button-cap
-		> :where(:not(.sonic-led, .sonic-led ~ *, :has(~ .sonic-led), .sonic-button-spinner)),
+		> .sonic-button-cap:where(:not([data-_sonic-led]))
+		> :where([data-_sonic-legend]),
 	[busy] > .sonic-button:not(:disabled, [aria-disabled='true']) .sonic-led::after {
 		animation: var(--_sonic-button-spinner, sonic-button-busy) 500ms ease-in-out
 			var(--sonic-button-busy-delay, 0s) infinite alternate;
@@ -498,11 +558,6 @@
 	 */
 	.sonic-button-spinner {
 		--_sonic-button-spinner-lap: 1500ms;
-		--_sonic-button-spinner-round: clamp(
-			0,
-			(var(--_sonic-button-radius-ratio) - 0.5) * 1000 + 1,
-			1
-		);
 		--_sonic-button-spinner-inset: calc(0.5 * var(--_sonic-keycap-bevel));
 		--_sonic-button-spinner-height: calc(
 			var(--_sonic-button-cap-height) - 2 * var(--_sonic-button-spinner-inset)
@@ -532,6 +587,7 @@
 		overflow: clip;
 		pointer-events: none;
 		border-radius: inherit;
+		corner-shape: inherit;
 
 		/* Not held once run: a held opacity animation drew the part offscreen every frame */
 		animation: sonic-button-spinner-appear 150ms var(--sonic-button-busy-delay, 0s) backwards;
@@ -540,7 +596,7 @@
 			position: absolute;
 			inset: var(--_sonic-button-spinner-inset);
 			animation: sonic-button-spinner-spin
-				calc(var(--_sonic-button-spinner-lap) * var(--_sonic-button-spinner-round)) linear infinite;
+				calc(var(--_sonic-button-spinner-lap) * var(--_sonic-button-is-round)) linear infinite;
 
 			/*
 			 * On the child, because Chrome runs two opacity animations on one element on the main thread. It starts at
@@ -560,7 +616,7 @@
 	/* Spans the path, so a percentage `translate` crosses it at any width */
 	.sonic-button-spinner-glow {
 		--_sonic-button-spinner-motion: calc(
-				var(--_sonic-button-spinner-lap) * (1 - var(--_sonic-button-spinner-round))
+				var(--_sonic-button-spinner-lap) * (1 - var(--_sonic-button-is-round))
 			)
 			linear
 			calc(
@@ -576,7 +632,7 @@
 		position: absolute;
 		inset: 0;
 		rotate: calc(
-			var(--_sonic-button-spinner-round) * var(--_sonic-button-spinner-index) *
+			var(--_sonic-button-is-round) * var(--_sonic-button-spinner-index) *
 				var(--_sonic-button-spinner-step) * -3.6deg
 		);
 
@@ -588,7 +644,7 @@
 		&::before {
 			position: absolute;
 			top: calc(var(--_sonic-button-spinner-size) / -2);
-			left: calc(var(--_sonic-button-spinner-round) * 50% - var(--_sonic-button-spinner-size) / 2);
+			left: calc(var(--_sonic-button-is-round) * 50% - var(--_sonic-button-spinner-size) / 2);
 			inline-size: var(--_sonic-button-spinner-size);
 			block-size: var(--_sonic-button-spinner-size);
 			content: '';
@@ -605,7 +661,7 @@
 		}
 
 		@media (prefers-reduced-motion: reduce) {
-			translate: calc((1 - var(--_sonic-button-spinner-round)) * 50%) 0;
+			translate: calc((1 - var(--_sonic-button-is-round)) * 50%) 0;
 			animation: none;
 
 			&:not(:last-child) {
@@ -633,6 +689,84 @@
 					transparent
 				);
 			opacity: 1;
+		}
+	}
+
+	/* The bubble opens inside the element that carries the hint, so it takes its size from that element */
+	[data-sonic-hint] {
+		--_sonic-readout-size: var(--sonic-readout-size, 1.5rem);
+		--_sonic-button-hint-delay: var(--sonic-button-hint-delay, 700ms);
+		--_sonic-button-hint-skip-delay: var(--sonic-button-hint-skip-delay, 300ms);
+	}
+
+	.sonic-button-hint {
+		--_sonic-button-hint-gap: calc(var(--_sonic-readout-size) / 3);
+		--_sonic-button-hint-margin: calc(var(--_sonic-readout-size) / 4);
+
+		grid-template-columns: minmax(0, auto);
+		max-inline-size: min(
+			12 * var(--_sonic-readout-size),
+			100% - 2 * var(--_sonic-button-hint-margin)
+		);
+		margin: 0 var(--_sonic-button-hint-margin) var(--_sonic-button-hint-gap);
+		position-try-fallbacks: none;
+		font: inherit;
+		font-size: calc(0.5 * var(--_sonic-readout-size));
+		line-height: 1.5;
+
+		/* Any other value would make the bubble the containing block for its fixed `::after` */
+		translate: none;
+
+		& > span {
+			max-inline-size: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		&:popover-open {
+			pointer-events: auto;
+		}
+
+		/* Inheriting the bubble's top border lets the transparent bridge to the button cover the border too */
+		&::before {
+			position: absolute;
+			inset: 100% 0 auto;
+			box-sizing: content-box;
+			block-size: var(--_sonic-button-hint-gap);
+			content: '';
+			border-block-start: inherit;
+			border-block-start-color: transparent;
+		}
+
+		&::after {
+			position: fixed;
+			inset: auto;
+			box-sizing: border-box;
+			inline-size: calc(var(--_sonic-readout-size) / 3);
+			block-size: calc(var(--_sonic-readout-size) / 3);
+			margin-block: calc(var(--_sonic-button-hint-gap) / 2);
+			position-area: block-start;
+			position-anchor: inherit;
+			content: '';
+			background: var(--_sonic-glass);
+			border: var(--_sonic-glass-edge);
+			border-block-start-width: 0;
+			border-inline-start-width: 0;
+			rotate: 45deg;
+		}
+
+		&[data-_sonic-below] {
+			margin-block: var(--_sonic-button-hint-gap) 0;
+			position-area: block-end;
+
+			&::before {
+				inset: auto 0 100%;
+			}
+
+			&::after {
+				position-area: block-end;
+				rotate: 225deg;
+			}
 		}
 	}
 

@@ -165,8 +165,8 @@ test('the edge follows a legend added or removed later, and lights at full stren
 		.toMatchObject({ edge: expect.stringMatching(clear) });
 	await expect(button.locator('.sonic-button-cap > span')).toHaveText('M');
 
-	await button.locator('.sonic-button-cap > span').evaluate((legend) => {
-		legend.remove();
+	await host.evaluate((element) => {
+		element.querySelector(':scope > span')?.remove();
 	});
 
 	await expect.poll(() => isEdged(button, 'faint')).toBe(true);
@@ -181,48 +181,44 @@ test('the edge follows a legend added or removed later, and lights at full stren
 	expect(latched.text).not.toBe(rest.text);
 });
 
-test(
-	'a bare unlit LED is a tint of the text around it with no bezel, and a themed one keeps its glass',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const bare = await readLed(page, '#bare-led');
-		const amber = await readLed(page, '#amber-led');
+test('a bare unlit LED is a tint of the text around it with no bezel, and a themed one keeps its glass', async ({
+	page,
+}) => {
+	const bare = await readLed(page, '#bare-led');
+	const amber = await readLed(page, '#amber-led');
 
-		expect(bare.lens).toBe(bare.tint);
-		expect(bare.bezel).toMatch(clear);
-		expect(bare.inset).toBe('2px');
+	expect(bare.lens).toBe(bare.tint);
+	expect(bare.bezel).toMatch(clear);
+	expect(bare.inset).toBe('2px');
 
-		expect(amber.lens).toBe(amber.glass);
-		expect(amber.bezel).not.toMatch(clear);
-		expect(amber.inset).toBe('3.75px');
-	},
-);
+	expect(amber.lens).toBe(amber.glass);
+	expect(amber.bezel).not.toMatch(clear);
+	expect(amber.inset).toBe('3.75px');
+});
 
-test(
-	'a bare meter has a clear bed and tinted unlit segments, bar or ladder, and a themed one keeps its bezel and lens',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		for (const id of ['#bare-meter', '#bare-ladder']) {
-			const bare = await readMeter(page, id);
+test('a bare meter has a clear bed and tinted unlit segments, bar or ladder, and a themed one keeps its bezel and lens', async ({
+	page,
+}) => {
+	for (const id of ['#bare-meter', '#bare-ladder']) {
+		const bare = await readMeter(page, id);
 
-			expect(bare.bed, id).toMatch(clear);
-			expect(bare.lens, id).toBe(bare.tint);
-			expect(bare.segments, id).toContain(bare.unlitTinted);
-		}
+		expect(bare.bed, id).toMatch(clear);
+		expect(bare.lens, id).toBe(bare.tint);
+		expect(bare.segments, id).toContain(bare.unlitTinted);
+	}
 
-		const amber = await readMeter(page, '#amber-meter');
+	const amber = await readMeter(page, '#amber-meter');
 
-		expect(amber.bed).toBe(amber.bedModelled);
-		expect(amber.lens).toBe(amber.lensModelled);
-		expect(amber.segments).toContain(amber.unlitModelled);
+	expect(amber.bed).toBe(amber.bedModelled);
+	expect(amber.lens).toBe(amber.lensModelled);
+	expect(amber.segments).toContain(amber.unlitModelled);
 
-		const flat = await readMeter(page, '#flat-meter');
+	const flat = await readMeter(page, '#flat-meter');
 
-		expect(flat.bed).toBe(flat.bezelToken);
-		expect(flat.lens).toBe(flat.lensToken);
-		expect(flat.segments).toContain(flat.unlitModelled);
-	},
-);
+	expect(flat.bed).toBe(flat.bezelToken);
+	expect(flat.lens).toBe(flat.lensToken);
+	expect(flat.segments).toContain(flat.unlitModelled);
+});
 
 test(
 	'bare glass has an edge and follows the colour scheme, and themed glass does neither',
@@ -281,27 +277,25 @@ function probeColour(page: Page, selector: string, colour: string): Promise<stri
 
 const translucent = /\/ [\d.]+\)$/;
 
-test(
-	'a bare slider groove is the text colour around it at 30%, and a themed one keeps its grey',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const tint = await probeColour(
-			page,
-			'#bare',
-			'color-mix(in oklab, currentcolor 30%, transparent)',
-		);
+test('a bare slider groove is the text colour around it at 30%, and a themed one keeps its grey', async ({
+	page,
+}) => {
+	const tint = await probeColour(
+		page,
+		'#bare',
+		'color-mix(in oklab, currentcolor 30%, transparent)',
+	);
 
-		expect(tint).toMatch(/\/ 0\.3\)$/);
-		expect(await readFill(page, '#bare-slider .sonic-slider-groove')).toBe(tint);
-		expect(await readFill(page, '#amber-slider .sonic-slider-groove')).toBe(
-			await probeColour(
-				page,
-				'#amber',
-				'color-mix(in oklab, oklch(27.4% 0.005 286deg) 100%, transparent)',
-			),
-		);
-	},
-);
+	expect(tint).toMatch(/\/ 0\.3\)$/);
+	expect(await readFill(page, '#bare-slider .sonic-slider-groove')).toBe(tint);
+	expect(await readFill(page, '#amber-slider .sonic-slider-groove')).toBe(
+		await probeColour(
+			page,
+			'#amber',
+			'color-mix(in oklab, oklch(27.4% 0.005 286deg) 100%, transparent)',
+		),
+	);
+});
 
 test(
 	'what must hide what is behind it stays solid with no theme: a dark readout’s glass and a disabled puck',

@@ -1,12 +1,10 @@
-import { assert, expect, test } from 'vitest';
-
-import type { SonicNumber } from '#elements/number.ts';
+import { expect, test } from 'vitest';
 
 import '#define/dial.ts';
 import '#define/number.ts';
 import { nearestPosition, parseNumberList } from '#lib/number-list.ts';
 
-import { mountDial, pressKey } from './helpers.ts';
+import { mountDial } from './helpers.ts';
 
 const positions = 'positions="2, 0.25 4 1 0.5"';
 
@@ -19,34 +17,10 @@ test('the list reads back sorted, a value snaps to a position, and the ends boun
 	expect(control.getAttribute('aria-valuemax')).toBe('4');
 });
 
-test('a list of fewer than two numbers is no list', () => {
-	const { dial } = mountDial('positions="5 x" value="37"');
-
-	expect(dial.positions).toBeUndefined();
-	expect(dial.value).toBe(37);
-});
-
-test('a number box steps through its positions and a typed value snaps to the nearest', () => {
-	document.body.innerHTML = `<div><sonic-number ${positions} value="1"></sonic-number></div>`;
-
-	const number = document.querySelector<SonicNumber>('sonic-number');
-	const control = number?.querySelector<HTMLElement>('.sonic-number');
-	const entry = control?.querySelector('input');
-	assert(number && control && entry, 'The number box did not render');
-
-	number.formatValue = (value) => (value < 1 ? `1/${String(1 / value)}` : String(value));
-	pressKey(control, 'ArrowDown');
-	expect(control.querySelector('.sonic-number-value')?.textContent).toBe('1/2');
-
-	pressKey(control, 'Enter');
-	entry.value = '3.1';
-	entry.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
-	expect(number.value).toBe(4);
-});
-
 test('a list drops its repeats, and one left with a single number is no list', () => {
 	expect(parseNumberList('3 1 3 2 1')).toEqual([1, 2, 3]);
 	expect(parseNumberList('5 5, 5')).toBeUndefined();
+	expect(parseNumberList('5 x')).toBeUndefined();
 	expect(parseNumberList('100, 0')).toEqual([0, 100]);
 });
 

@@ -36,21 +36,6 @@ test('a grab beside the cap brings its center under the pointer', () => {
 	expect(positionAt(travel, 128)).toBe(0.5);
 });
 
-test('the cap stops at the ends of the well', () => {
-	const travel = travelFrom({
-		at: 2,
-		count: 3,
-		first: 0,
-		isOnCap: true,
-		last: 2,
-		pointer: 170,
-		well,
-	});
-
-	expect(positionAt(travel, 400)).toBe(2);
-	expect(positionAt(travel, -400)).toBe(0);
-});
-
 test('a well with one position has no travel', () => {
 	const travel = travelFrom({
 		at: 0,

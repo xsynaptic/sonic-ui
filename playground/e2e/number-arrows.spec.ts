@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { centerOf, mouseOnly } from './pointer.ts';
+import { centerOf } from './pointer.ts';
 import { valueNow } from './state.ts';
 
 test.beforeEach(async ({ page }) => {
@@ -36,11 +36,8 @@ function readScroll(page: Page): Promise<number> {
 }
 
 test('a held arrow steps on the press and repeats, with one change on a release off the arrow', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const host = page.locator('#tempo');
 	const spinbutton = page.getByRole('spinbutton', { name: 'Tempo' });
 	const at = await centerOf(host.locator('.sonic-number-increment'));
@@ -98,29 +95,25 @@ test.describe('touch held', () => {
 	test.skip(({ browserName }) => browserName !== 'chromium', 'A touch hold needs CDP');
 	test.use({ hasTouch: true });
 
-	test(
-		'a touch held on an arrow repeats and leaves the page where it was',
-		{ tag: '@mobile' },
-		async ({ page }) => {
-			const host = page.locator('#tempo');
-			const increment = host.locator('.sonic-number-increment');
-			const spinbutton = page.getByRole('spinbutton', { name: 'Tempo' });
+	test('a touch held on an arrow repeats and leaves the page where it was', async ({ page }) => {
+		const host = page.locator('#tempo');
+		const increment = host.locator('.sonic-number-increment');
+		const spinbutton = page.getByRole('spinbutton', { name: 'Tempo' });
 
-			await increment.scrollIntoViewIfNeeded();
+		await increment.scrollIntoViewIfNeeded();
 
-			const at = await centerOf(increment);
-			const scrolled = await readScroll(page);
-			const session = await page.context().newCDPSession(page);
+		const at = await centerOf(increment);
+		const scrolled = await readScroll(page);
+		const session = await page.context().newCDPSession(page);
 
-			await countEvents(host);
-			await session.send('Input.dispatchTouchEvent', { touchPoints: [at], type: 'touchStart' });
-			await expect.poll(() => valueNow(spinbutton)).toBeGreaterThanOrEqual(121.5);
-			await session.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' });
+		await countEvents(host);
+		await session.send('Input.dispatchTouchEvent', { touchPoints: [at], type: 'touchStart' });
+		await expect.poll(() => valueNow(spinbutton)).toBeGreaterThanOrEqual(121.5);
+		await session.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' });
 
-			const { changes } = await readCounts(host);
+		const { changes } = await readCounts(host);
 
-			expect(changes).toBe(1);
-			expect(await readScroll(page)).toBe(scrolled);
-		},
-	);
+		expect(changes).toBe(1);
+		expect(await readScroll(page)).toBe(scrolled);
+	});
 });

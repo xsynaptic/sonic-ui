@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { fc, test } from '@fast-check/vitest';
+import { expect } from 'vitest';
 
 import { resamplePeaks } from '#lib/resample-peaks.ts';
 
@@ -15,18 +16,13 @@ test('the tallest bar stands as tall as the loudest peak, and the rest keep thei
 	expect(rounded(resamplePeaks([0.1, 0.2, 0.8, 0.2, 0.4, 0.2, 0.3], 3))).toEqual([0.24, 0.8, 0.48]);
 });
 
-test('the same peaks reach the same height at every bar count below their own', () => {
-	const peaks = [0.1, 0.2, 0.8, 0.2, 0.4, 0.2, 0.3];
+test.prop([
+	fc.array(fc.double({ max: 1, min: 0, noNaN: true }), { maxLength: 30, minLength: 1 }),
+	fc.nat(),
+])('the tallest bar is the loudest peak at every bar count up to their own', (peaks, pick) => {
+	const count = 1 + (pick % peaks.length);
 
-	for (const count of [2, 3, 4, 5, 6, 7]) {
-		expect(Math.max(...resamplePeaks(peaks, count))).toBeCloseTo(0.8, 9);
-	}
-});
-
-test('a quiet source stays quiet at every bar count', () => {
-	expect(rounded(resamplePeaks([0.1, 0.2, 0.1], 2))).toEqual([0.133, 0.2]);
-	expect(rounded(resamplePeaks([0.1, 0.2, 0.1], 3))).toEqual([0.1, 0.2, 0.1]);
-	expect(rounded(resamplePeaks([0.1, 0.2, 0.1], 4))).toEqual([0.1, 0.167, 0.167, 0.1]);
+	expect(Math.max(...resamplePeaks(peaks, count))).toBeCloseTo(Math.max(...peaks), 9);
 });
 
 test('silence stays silent', () => {

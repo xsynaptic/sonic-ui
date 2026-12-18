@@ -31,6 +31,24 @@ export interface WaveMarker {
 
 export type WaveKeyword = 'ticks' | TintKeyword;
 
+type PrivateProperty = `--_sonic-${string}`;
+
+interface WaveSurfaceSpec<
+	Colour extends string,
+	Length extends string,
+	Numeric extends string,
+	Time extends string,
+	ColourList extends string,
+> {
+	colourLists: Record<ColourList, PrivateProperty>;
+	colours: Record<Colour, PrivateProperty>;
+	keywords: Record<WaveKeyword, PrivateProperty>;
+	lengths: Record<Length, PrivateProperty>;
+	numbers: Record<Numeric, PrivateProperty>;
+	sizeProperty: PrivateProperty;
+	times: Record<Time, PrivateProperty>;
+}
+
 function markerKey(marker: undefined | WaveMarker): string {
 	return marker ? [marker.start, marker.end, marker.kind, marker.label].join('|') : '';
 }
@@ -56,13 +74,22 @@ export abstract class SonicWaveElement<
 		this.reflect('fill', isFilling);
 	}
 
+	get formatClock(): (seconds: Seconds) => string {
+		return this.#formatClock;
+	}
+
+	set formatClock(format: (seconds: Seconds) => string) {
+		this.#formatClock = format;
+		this.render();
+	}
+
 	get markers(): Array<WaveMarker> {
 		return this.#markers.map((marker) => ({ ...marker }));
 	}
 
 	set markers(list: Iterable<WaveMarker> | undefined) {
 		this.#markers = [...(list ?? [])]
-			.filter((marker) => Number.isFinite(marker.start))
+			.filter(({ start }) => Number.isFinite(start))
 			.map((marker) => ({ ...marker }))
 			.toSorted((first, second) => first.start - second.start);
 		this.#inRange = undefined;
@@ -79,29 +106,25 @@ export abstract class SonicWaveElement<
 
 	protected abstract readonly canvas: HTMLCanvasElement;
 
-	protected abstract readonly colourLists: Record<ColourList, `--_sonic-${string}`>;
-
-	protected abstract readonly colours: Record<Colour, `--_sonic-${string}`>;
-
-	protected abstract readonly keywords: Record<WaveKeyword, `--_sonic-${string}`>;
-
-	protected abstract readonly lengths: Record<Length, `--_sonic-${string}`>;
-
 	protected override readonly notation: ValueNotation = {
-		format: formatClock,
+		format: (seconds) => this.#formatClock(seconds),
 		parse: parseClock,
 		speak: (seconds) => spokenDuration(seconds, this.closest<HTMLElement>('[lang]')?.lang),
 	};
 
-	protected abstract readonly numbers: Record<Numeric, `--_sonic-${string}`>;
-
 	protected abstract override readonly sheet: string;
 
-	protected abstract readonly sizeProperty: `--_sonic-${string}`;
-
-	protected abstract readonly times: Record<Time, `--_sonic-${string}`>;
+	protected abstract readonly surfaceSpec: WaveSurfaceSpec<
+		Colour,
+		Length,
+		Numeric,
+		Time,
+		ColourList
+	>;
 
 	#current: undefined | WaveMarker;
+
+	#formatClock: (seconds: Seconds) => string = formatClock;
 
 	#inRange: undefined | { high: number; list: Array<WaveMarker>; low: number };
 
@@ -117,7 +140,7 @@ export abstract class SonicWaveElement<
 	abstract clientXOf(value: Seconds): number;
 
 	override connectedCallback(): void {
-		this.upgradeProperties('fill', 'markers');
+		this.upgradeProperties('fill', 'formatClock', 'markers');
 		super.connectedCallback();
 	}
 
@@ -148,18 +171,13 @@ export abstract class SonicWaveElement<
 	protected connect(signal: AbortSignal): void {
 		const control = this.control;
 
-		this.keepControl(signal);
 		awaitWaveTint(this, signal);
 		this.renderEmpty();
 		this.#surface = bindControlSurface({
+			...this.surfaceSpec,
 			canvas: this.canvas,
-			colourLists: this.colourLists,
-			colours: this.colours,
 			control,
 			fill: this.fill,
-			keywords: this.keywords,
-			lengths: this.lengths,
-			numbers: this.numbers,
 			paint: (context, frame) => {
 				this.paint(context, frame);
 			},
@@ -167,13 +185,15 @@ export abstract class SonicWaveElement<
 				this.renderMarkers();
 			},
 			signal,
-			sizeProperty: this.sizeProperty,
-			times: this.times,
 		});
 		this.render();
 	}
 
 	protected abstract isEmpty(): boolean;
+
+	protected markerIndexAt(seconds: Seconds): number {
+		return this.markerList().findLastIndex(({ start }) => start <= seconds);
+	}
 
 	protected markerList(): ReadonlyArray<WaveMarker> {
 		const [low, high] = this.mapping().bounds;
@@ -223,8 +243,12 @@ export abstract class SonicWaveElement<
 		this.render();
 	}
 
+	protected override scrubsKeyRepeat(): boolean {
+		return true;
+	}
+
 	protected showCurrentMarker(seconds: number): void {
-		const current = this.markerList().findLast((marker) => marker.start <= seconds);
+		const current = this.markerList()[this.markerIndexAt(seconds)];
 		if (markerKey(current) === markerKey(this.#current)) return;
 
 		this.#current = current;

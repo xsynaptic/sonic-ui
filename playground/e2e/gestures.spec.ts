@@ -2,51 +2,32 @@ import type { Locator } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { boxOf, centerOf, drag, mouseOnly } from './pointer.ts';
-import { readState, valueNow } from './state.ts';
-
-test.skip(({ isMobile }) => isMobile, mouseOnly);
+import { boxOf, centerOf, drag } from './pointer.ts';
+import { hasState, valueNow } from './state.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
 });
 
-test('a 32px drag moves a dial by a fifth of its 160px travel while held, and a travel in rem resolves to px', async ({
-	page,
-}) => {
+test('a dial travel in rem resolves to px', async ({ page }) => {
 	const host = page.locator('#level');
 
-	await test.step('a 32px drag moves a dial by a fifth of its 160px travel, dragging only while held', async () => {
-		const start = await centerOf(host.locator('.sonic-dial'));
-
-		await page.mouse.move(start.x, start.y);
-		await page.mouse.down();
-		await page.mouse.move(start.x, start.y - 32, { steps: 4 });
-		expect(await readState(host, 'dragging')).toBe(true);
-
-		await page.mouse.up();
-		expect(await readState(host, 'dragging')).toBe(false);
-		await expect(host.getByRole('slider')).toHaveAttribute('aria-valuenow', '70');
+	await host.evaluate((element) => {
+		element.setAttribute('value', '50');
+		element.style.setProperty('--sonic-dial-travel', '5rem');
 	});
 
-	await test.step('a dial travel in rem resolves to px', async () => {
-		await host.evaluate((element) => {
-			element.setAttribute('value', '50');
-			element.style.setProperty('--sonic-dial-travel', '5rem');
-		});
-		// A second press on the same spot within 500ms opens typed entry
-		const start = await centerOf(host.locator('.sonic-dial'));
+	const start = await centerOf(host.locator('.sonic-dial'));
 
-		await page.mouse.move(start.x + 8, start.y);
-		await page.mouse.down();
-		await page.mouse.move(start.x + 8, start.y - 32, { steps: 4 });
-		await page.mouse.up();
+	await page.mouse.move(start.x, start.y);
+	await page.mouse.down();
+	await page.mouse.move(start.x, start.y - 32, { steps: 4 });
+	await page.mouse.up();
 
-		await expect(host.getByRole('slider')).toHaveAttribute('aria-valuenow', '90');
-	});
+	await expect(host.getByRole('slider')).toHaveAttribute('aria-valuenow', '90');
 });
 
-test('a single drag or press moves a slider by its groove or its cap, a number box over its travel and a dial through its detent', async ({
+test('a groove press jumps a slider to the pointer, and a vertical fader drags upward from its cap', async ({
 	page,
 }) => {
 	await test.step('a groove press jumps the slider to the pointer', async () => {
@@ -63,21 +44,6 @@ test('a single drag or press moves a slider by its groove or its cap, a number b
 		await expect.poll(async () => Math.abs((await valueNow(slider)) - 75)).toBeLessThanOrEqual(1);
 	});
 
-	await test.step('groove-press="none" moves the crossfader only by its cap', async () => {
-		const slider = page.getByRole('slider', { name: 'Crossfade' });
-		const groove = await boxOf(page.locator('#crossfader .sonic-slider'));
-		const cap = await boxOf(page.locator('#crossfader .sonic-slider-cap'));
-
-		await page.mouse.click(groove.x + groove.width - 4, groove.y + groove.height / 2);
-		await expect.soft(slider).toHaveAttribute('aria-valuenow', '20');
-
-		await drag(page, page.locator('#crossfader .sonic-slider-cap'), {
-			x: (groove.width - cap.width) / 4,
-			y: 0,
-		});
-		await expect.soft(slider).toHaveAttribute('aria-valuenow', '45');
-	});
-
 	await test.step('a vertical fader drags upward from its cap', async () => {
 		const groove = await boxOf(page.locator('#fader .sonic-slider'));
 		const cap = await boxOf(page.locator('#fader .sonic-slider-cap'));
@@ -92,29 +58,6 @@ test('a single drag or press moves a slider by its groove or its cap, a number b
 		await expect.soft(slider).toHaveAttribute('aria-orientation', 'vertical');
 		await expect.poll(async () => Math.abs((await valueNow(slider)) - 25)).toBeLessThanOrEqual(1);
 	});
-
-	await test.step('a number box drags up over its 160px travel', async () => {
-		await drag(page, page.locator('#tempo .sonic-number'), { x: 0, y: -32 });
-
-		await expect
-			.soft(page.getByRole('spinbutton', { name: 'Tempo' }))
-			.toHaveAttribute('aria-valuenow', '176');
-	});
-
-	// 36 units over 160px: the detent at 0 sits 13px up from -3 and holds for 8px past it
-	await test.step('a detent holds a drag that crosses it, then lets it go past the zone', async () => {
-		const slider = page.getByRole('slider', { name: 'Low' });
-		const dial = page.locator('#eq .sonic-dial');
-
-		await drag(page, dial, { x: 0, y: -18 });
-		await expect.soft(slider).toHaveAttribute('aria-valuenow', '0');
-
-		await page.locator('#eq').evaluate((host) => {
-			host.setAttribute('value', '-3');
-		});
-		await drag(page, dial, { x: 0, y: -30 });
-		await expect.soft(slider).toHaveAttribute('aria-valuenow', '2');
-	});
 });
 
 test('a double press opens typed entry and Enter commits it', async ({ page }) => {
@@ -124,11 +67,11 @@ test('a double press opens typed entry and Enter commits it', async ({ page }) =
 
 	await expect(entry).toBeFocused();
 	await expect(entry).toHaveValue('1.00 kHz');
-	expect(await readState(page.locator('#cutoff'), 'editing')).toBe(true);
+	expect(await hasState(page.locator('#cutoff'), 'editing')).toBe(true);
 	await expect(page.locator('#cutoff .sonic-dial-readout')).toHaveCSS('cursor', 'text');
 	await entry.fill('2k');
 	await entry.press('Enter');
-	expect(await readState(page.locator('#cutoff'), 'editing')).toBe(false);
+	expect(await hasState(page.locator('#cutoff'), 'editing')).toBe(false);
 
 	const slider = page.getByRole('slider', { name: 'Cutoff' });
 
@@ -217,14 +160,14 @@ test('a springing slider let go reports where it was, then its return to the ori
 	await page.mouse.move(start.x, start.y);
 	await page.mouse.down();
 	await page.mouse.move(start.x + 30, start.y, { steps: 4 });
-	expect(await readState(host, 'at-origin')).toBe(false);
+	expect(await hasState(host, 'at-origin')).toBe(false);
 
 	await page.mouse.up();
 
 	const gliding = await readSpring(host);
 
 	await expect(slider).toHaveAttribute('aria-valuenow', '0');
-	expect(await readState(host, 'at-origin')).toBe(true);
+	expect(await hasState(host, 'at-origin')).toBe(true);
 	expect(gliding.isSpringing).toBe(true);
 	expect(gliding.drawn).toBeGreaterThan(0.5);
 

@@ -2,6 +2,7 @@ import type { RegionSpan } from '#lib/region-drag.ts';
 import type { Seconds } from '#lib/units.ts';
 
 import { SonicFormElement } from '#elements/form-element.ts';
+import { valueEvent } from '#elements/value-event.ts';
 
 declare const __DEV__: boolean;
 
@@ -138,14 +139,6 @@ export class SonicRegion extends SonicFormElement {
 		super.connectedCallback();
 	}
 
-	override formResetCallback(): void {
-		if (this.#held) return;
-
-		this.#readSpan('start');
-		this.#readSpan('end');
-		this.render();
-	}
-
 	protected connect(): void {
 		this.render();
 		if (this.parentElement?.localName !== 'sonic-wavestrip') {
@@ -164,6 +157,14 @@ export class SonicRegion extends SonicFormElement {
 		if (!this.isBound() || !this.parentElement) return;
 
 		owners.get(this.parentElement)?.(this);
+	}
+
+	protected reset(): void {
+		if (this.#held) return;
+
+		this.#readSpan('start');
+		this.#readSpan('end');
+		this.render();
 	}
 
 	protected restoreState(state: string): void {
@@ -222,7 +223,7 @@ export class SonicRegion extends SonicFormElement {
 	}
 
 	#report(type: 'change' | 'input'): void {
-		this.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+		this.dispatchEvent(valueEvent(type, undefined));
 	}
 
 	#writeForm(): void {

@@ -1,5 +1,9 @@
-import { assert, expect, test } from 'vitest';
+import { fc, test } from '@fast-check/vitest';
+import { assert, expect } from 'vitest';
 
+import type { TickerFade, TickerHeading } from '#lib/ticker-leg.ts';
+
+import { clamp } from '#lib/math.ts';
 import {
 	clippedEnds,
 	fadeWidth,
@@ -100,32 +104,33 @@ test('over a leg the fade behind grows as the tape leaves, and the one ahead nar
 	});
 });
 
-test('a leg picked up within reach of an end starts that fade part of the way', () => {
-	const back = tickerLeg(travel, { from: 24, heading: -1, hold: 0 });
-	assert(back, 'No leg');
+function animatedWidth({ delay, duration, widths }: TickerFade, elapsed: number): number {
+	const [from, to] = widths;
+	if (duration === 0) return to;
 
-	expect(legFades(back, 120, 12)).toMatchObject({
-		end: { duration: 0, widths: [12, 12] },
-		start: { delay: 0, duration: 500, widths: [8, 0] },
-	});
-});
+	return from + (to - from) * clamp((elapsed - delay) / duration, 0, 1);
+}
 
-test('a distance shorter than the reach of both fades never shows either in full', () => {
-	const out = tickerLeg({ ...travel, distance: 24 }, { from: 0, heading: 1 });
-	assert(out, 'No leg');
+test.prop([
+	fc.record({
+		distance: fc.integer({ max: 400, min: 1 }),
+		elapsed: fc.integer({ max: 20_000, min: 0 }),
+		fade: fc.integer({ max: 30, min: 0 }),
+		from: fc.double({ max: 1, min: 0, noNaN: true }),
+		heading: fc.constantFrom<TickerHeading>(-1, 1),
+		hold: fc.integer({ max: 2000, min: 0 }),
+		rate: fc.integer({ max: 100, min: 10 }),
+	}),
+])(
+	'at any moment of any leg each animated fade is as wide as the fade of a tape standing there',
+	({ distance, elapsed, fade, from, heading, hold, rate }) => {
+		const leg = tickerLeg({ distance, hold, rate }, { from: from * distance, heading });
+		assert(leg, 'No leg');
 
-	expect(legFades(out, 24, 12)).toEqual({
-		end: { delay: 1500, duration: 500, widths: [8, 0] },
-		start: { delay: 1500, duration: 500, widths: [0, 8] },
-	});
-});
+		const position = legPosition(leg, elapsed);
+		const { end, start } = legFades(leg, distance, fade);
 
-test('a leg picked up midway times its fades by the distance it has left', () => {
-	const midway = tickerLeg({ distance: 120, hold: 0, rate: 50 }, { from: 40, heading: 1 });
-	assert(midway, 'No leg');
-
-	expect(legFades(midway, 120, 12)).toEqual({
-		end: { delay: 880, duration: 720, widths: [12, 0] },
-		start: { delay: 80, duration: 0, widths: [12, 12] },
-	});
-});
+		expect(animatedWidth(start, elapsed)).toBeCloseTo(fadeWidth(position, fade), 6);
+		expect(animatedWidth(end, elapsed)).toBeCloseTo(fadeWidth(distance - position, fade), 6);
+	},
+);

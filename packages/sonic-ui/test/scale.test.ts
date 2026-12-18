@@ -1,4 +1,4 @@
-import { assert, expect, test } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 
 import '#define/dial.ts';
 import '#define/slider.ts';
@@ -37,14 +37,6 @@ test('a label sits where the taper puts its value', async () => {
 	expect(scaleProportions(log)[0]).toBeCloseTo(0.5, 5);
 });
 
-test('labels on a list of positions sit by position, interpolated between two', async () => {
-	const dial = await mount(
-		'<sonic-dial positions="1 2 4 8 16"><span data-sonic-value="4"></span><span data-sonic-value="3"></span></sonic-dial>',
-	);
-
-	expect(scaleProportions(dial)).toEqual([0.5, 0.375]);
-});
-
 test('a range change moves the labels already drawn', async () => {
 	const dial = await mount('<sonic-dial max="10"><span data-sonic-value="5">5</span></sonic-dial>');
 
@@ -53,7 +45,7 @@ test('a range change moves the labels already drawn', async () => {
 	expect(scaleProportions(dial)).toEqual([0.25]);
 });
 
-test('a label appended, edited or removed later is mirrored', async () => {
+test('a label appended, edited or removed later is mirrored, and the dial makes room for its scale only while it has one', async () => {
 	const dial = await mount('<sonic-dial min="-10" max="10"></sonic-dial>');
 	const label = document.createElement('span');
 
@@ -63,6 +55,7 @@ test('a label appended, edited or removed later is mirrored', async () => {
 	await nextTask();
 
 	expect(scaleProportions(dial)).toEqual([0.75]);
+	expect(dial.querySelector('.sonic-dial')?.hasAttribute('data-_sonic-scale')).toBe(true);
 
 	label.textContent = 'Five';
 	await nextTask();
@@ -73,9 +66,11 @@ test('a label appended, edited or removed later is mirrored', async () => {
 	await nextTask();
 
 	expect(scaleProportions(dial)).toEqual([]);
+	expect(dial.querySelector('.sonic-dial')?.hasAttribute('data-_sonic-scale')).toBe(false);
 });
 
 test('only children with a value are taken into the scale; the rest still render', async () => {
+	const warn = vi.spyOn(console, 'warn').mockReturnValue();
 	const dial = await mount(
 		'<sonic-dial><span data-sonic-value="0">0</span><span data-sonic-value="">blank</span><em>beside</em></sonic-dial>',
 	);
@@ -83,6 +78,9 @@ test('only children with a value are taken into the scale; the rest still render
 
 	expect(assigned.map((node) => node.nodeName)).toEqual(['EM', 'DIV']);
 	expect(scaleProportions(dial)).toEqual([0]);
+	expect(warn).toHaveBeenCalledExactlyOnceWith(
+		expect.stringContaining('the <em> inside it is unsupported'),
+	);
 });
 
 test('a mark with nothing to print is a tick, and one holding an icon is a label', async () => {

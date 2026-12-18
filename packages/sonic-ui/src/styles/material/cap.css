@@ -92,7 +92,7 @@
 				color-mix(in srgb, var(--_sonic-shine) calc(12% * var(--_sonic-relief)), transparent);
 		--_sonic-rim-width: max(
 			var(--_sonic-snap),
-			round(0.75 * var(--_sonic-unit), var(--_sonic-snap))
+			round(0.75 * var(--_sonic-unit) * var(--_sonic-rim-scale, 1), var(--_sonic-snap))
 		);
 		--_sonic-rim: 0 0 0 var(--_sonic-rim-width)
 			var(
@@ -132,6 +132,7 @@
 	.sonic-waveform,
 	.sonic-wavestrip-canvas {
 		border-radius: var(--sonic-focus-radius, 0);
+		corner-shape: var(--_sonic-corner-shape);
 	}
 
 	.sonic-dial,
@@ -149,6 +150,9 @@
 	.sonic-switch-position,
 	.sonic-toggle-position {
 		--_sonic-target-outset: min(0px, calc((100% - var(--sonic-target-size, 100%)) / 2));
+
+		/* A transform keeps the target positioned on this box even where a host sets `position: static` */
+		transform: translate(0);
 
 		&::after {
 			position: absolute;
@@ -212,6 +216,7 @@
 		--_sonic-cap-hover: var(--_sonic-cap-rest);
 	}
 
+	/* stylelint-disable-next-line a11y/no-outline-none -- focus draws through `--_sonic-focus-shadow`; forced colours paint the outline */
 	.sonic-dial:focus-visible,
 	.sonic-button:focus-visible,
 	.sonic-number:focus-visible,

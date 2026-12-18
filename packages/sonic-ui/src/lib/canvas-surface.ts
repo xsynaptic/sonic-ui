@@ -64,7 +64,7 @@ interface SurfaceOptions<
 	canvas: HTMLCanvasElement;
 	colourLists?: Record<ColourList, PrivateProperty>;
 	colours: Record<Colour, PrivateProperty>;
-	fill?: { control: HTMLElement; sizeProperty: PrivateProperty };
+	fill: { control: HTMLElement; sizeProperty: PrivateProperty };
 	keywords?: Record<Keyword, PrivateProperty>;
 	lengths?: Record<Length, PrivateProperty>;
 	numbers?: Record<Numeric, PrivateProperty>;
@@ -154,7 +154,6 @@ class CanvasSurface<
 
 	#computed: SurfaceComputed<Colour, Length, Numeric, Time, Keyword, ColourList> | undefined;
 
-	// happy-dom has no canvas context
 	readonly #context: CanvasRenderingContext2D | undefined;
 
 	#cssBox: undefined | { height: number; width: number };
@@ -227,7 +226,7 @@ class CanvasSurface<
 
 	setFill(isFilling: boolean): void {
 		const { fill, signal } = this.#options;
-		if (!fill || signal.aborted || isFilling === (this.#fillWatch !== undefined)) return;
+		if (signal.aborted || isFilling === (this.#fillWatch !== undefined)) return;
 
 		const { style } = fill.control;
 
@@ -278,6 +277,7 @@ class CanvasSurface<
 		style.setProperty('transition-property', watched.join(', '));
 		style.setProperty('transition-duration', '0.001ms');
 		style.setProperty('transition-timing-function', 'step-start');
+		// `transition-behavior` is above the floor; without it, a change to only the tint hue, the tint dynamics or the palette's stop count shows at the next repaint
 		style.setProperty('transition-behavior', 'allow-discrete');
 	}
 
@@ -479,17 +479,6 @@ class CanvasSurface<
 	}
 }
 
-export function bindSurface<
-	Colour extends string,
-	Length extends string = never,
-	Numeric extends string = never,
-	Time extends string = never,
-	Keyword extends string = never,
-	ColourList extends string = never,
->(options: SurfaceOptions<Colour, Length, Numeric, Time, Keyword, ColourList>): Surface {
-	return new CanvasSurface(options);
-}
-
 export function bindControlSurface<
 	Colour extends string,
 	Length extends string = never,
@@ -499,7 +488,7 @@ export function bindControlSurface<
 	ColourList extends string = never,
 >(options: ControlSurfaceOptions<Colour, Length, Numeric, Time, Keyword, ColourList>): Surface {
 	const { control, fill, sizeProperty, ...surfaceOptions } = options;
-	const surface = bindSurface({ ...surfaceOptions, fill: { control, sizeProperty } });
+	const surface = new CanvasSurface({ ...surfaceOptions, fill: { control, sizeProperty } });
 
 	surface.setFill(fill);
 

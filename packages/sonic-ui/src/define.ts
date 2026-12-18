@@ -1,6 +1,7 @@
 import '#define/button.ts';
 import '#define/dial.ts';
 import '#define/envelope.ts';
+import '#define/hint.ts';
 import '#define/keyboard.ts';
 import '#define/meter.ts';
 import '#define/number.ts';

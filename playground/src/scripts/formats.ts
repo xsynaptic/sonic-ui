@@ -6,7 +6,7 @@ import type {
 	SonicWavestrip,
 } from '@xsynaptic/sonic-ui';
 
-import { formatClock } from '@xsynaptic/sonic-ui';
+import { formatClock } from '@xsynaptic/sonic-ui/clock';
 
 import { channelCurves, echoModes, filterTypes, tapeStyles } from '#scripts/stop-names.ts';
 

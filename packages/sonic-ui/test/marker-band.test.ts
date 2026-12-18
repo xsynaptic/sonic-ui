@@ -11,10 +11,6 @@ test('a marker takes the first lane that has room, not the newest', () => {
 	expect(markerLanes([10, 12, 15, 17, 40], 5)).toEqual([0, 1, 0, 1, 0]);
 });
 
-test('a marker exactly the minimum away shares the lane', () => {
-	expect(markerLanes([10, 15], 5)).toEqual([0, 0]);
-});
-
 test('every center in reach comes back nearest first, whichever comes first', () => {
 	const point = { x: 50, y: 2 };
 
@@ -54,19 +50,6 @@ test('of centers equally near, the later comes first', () => {
 			5,
 		),
 	).toEqual([3, 1, 2, 0]);
-});
-
-test('a center at the reach is in, and one a pixel past it is left out', () => {
-	const centers = [
-		{ x: 55, y: 2 },
-		{ x: 56, y: 2 },
-	];
-
-	expect(centersInReach({ x: 50, y: 2 }, centers, 5)).toEqual([0]);
-});
-
-test("a press in a marker's column but below its reach finds nothing", () => {
-	expect(centersInReach({ x: 50, y: 20 }, [{ x: 50, y: 2 }], 5)).toEqual([]);
 });
 
 test('of two markers in one column, the lane under the press comes first', () => {

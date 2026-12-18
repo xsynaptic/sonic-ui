@@ -37,15 +37,6 @@ import { echoModes } from '#scripts/stop-names.ts';
 		value="350"
 	></sonic-dial>
 	<sonic-dial
-		aria-label="Low"
-		detent="0"
-		id="eq"
-		max="6"
-		min="-30"
-		origin="0"
-		value="-3"
-	></sonic-dial>
-	<sonic-dial
 		aria-label="Locked"
 		disabled={true}
 		id="locked"
@@ -81,14 +72,6 @@ import { echoModes } from '#scripts/stop-names.ts';
 		<span data-sonic-value="0"></span>
 		<span data-sonic-value="-20">−20</span>
 	</sonic-slider>
-	<sonic-slider
-		aria-label="Crossfade"
-		default="50"
-		double-press="reset"
-		groove-press="none"
-		id="crossfader"
-		value="20"
-	></sonic-slider>
 	<sonic-slider
 		aria-label="Fader"
 		id="fader"
@@ -466,16 +449,6 @@ import { echoModes } from '#scripts/stop-names.ts';
 		<sonic-slider aria-label="Split A" id="split-a" step="5" value="50"></sonic-slider>
 		<sonic-slider aria-label="Split B" id="split-b" min="10" step="5" value="30"></sonic-slider>
 		<sonic-slider aria-label="Split C" id="split-c" step="5" value="20"></sonic-slider>
-	</sonic-split>
-	<sonic-split aria-label="Locked split" class="split" id="split-locked">
-		<sonic-slider aria-label="Locked A" id="locked-a" value="50"></sonic-slider>
-		<sonic-slider
-			aria-label="Locked B"
-			data-sonic-locked={true}
-			id="locked-b"
-			value="30"
-		></sonic-slider>
-		<sonic-slider aria-label="Locked C" id="locked-c" value="20"></sonic-slider>
 	</sonic-split>
 	<div class="meters">
 		<sonic-meter class="meter" id="meter-percent"></sonic-meter>

@@ -41,19 +41,17 @@ function expectGreen([red = 0, green = 0, blue = 0]: Array<number>): void {
 	expect(Math.max(red, blue)).toBeLessThan(100);
 }
 
-test(
-	'an icon whose ids repeat later on the page paints in the button and after it, as does one styled through its prefixed id',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		for (const name of ['gradient', 'use', 'encoded']) {
-			await test.step(name, async () => {
-				expectGreen(await centerPixel(page, page.locator(`#${name} .sonic-button-cap svg`)));
-				expectGreen(await centerPixel(page, page.locator(`#${name}-twin`)));
-			});
-		}
-		expectGreen(await centerPixel(page, page.locator('#styled .sonic-button-cap svg')));
-	},
-);
+test('an icon whose ids repeat later on the page paints in the button and after it, as does one styled through its prefixed id', async ({
+	page,
+}) => {
+	for (const name of ['gradient', 'use', 'encoded']) {
+		await test.step(name, async () => {
+			expectGreen(await centerPixel(page, page.locator(`#${name} .sonic-button-cap svg`)));
+			expectGreen(await centerPixel(page, page.locator(`#${name}-twin`)));
+		});
+	}
+	expectGreen(await centerPixel(page, page.locator('#styled .sonic-button-cap svg')));
+});
 
 test(
 	'a mirrored original takes no room, no pointer, and no place in the accessibility tree',
@@ -98,22 +96,20 @@ test(
 	},
 );
 
-test(
-	'buttons cloned or written back from their own markup hold one native button and still paint',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		await page.evaluate(() => {
-			const main = document.querySelector('main');
-			const worded = document.querySelector('#worded');
-			if (!main || !worded) throw new Error('The fixture is missing');
+test('buttons cloned or written back from their own markup hold one native button and still paint', async ({
+	page,
+}) => {
+	await page.evaluate(() => {
+		const main = document.querySelector('main');
+		const worded = document.querySelector('#worded');
+		if (!main || !worded) throw new Error('The fixture is missing');
 
-			main.innerHTML = main.getHTML();
-			main.append(worded.cloneNode(true));
-		});
+		main.innerHTML = main.getHTML();
+		main.append(worded.cloneNode(true));
+	});
 
-		await expect(page.locator('sonic-button')).toHaveCount(6);
-		await expect(page.locator('sonic-button button')).toHaveCount(6);
-		await expect(page.locator('#worded .sonic-button-cap').last()).toHaveText('Go');
-		expectGreen(await centerPixel(page, page.locator('#gradient .sonic-button-cap svg')));
-	},
-);
+	await expect(page.locator('sonic-button')).toHaveCount(6);
+	await expect(page.locator('sonic-button button')).toHaveCount(6);
+	await expect(page.locator('#worded .sonic-button-cap').last()).toHaveText('Go');
+	expectGreen(await centerPixel(page, page.locator('#gradient .sonic-button-cap svg')));
+});

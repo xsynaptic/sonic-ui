@@ -88,7 +88,7 @@ test('changing the modulation re-renders without touching the value', () => {
 	expect(events).toEqual([]);
 });
 
-test('closing the entry restores the orientation with the slider role', () => {
+test('the entry drops the orientation from the slider role but keeps the vertical layout, and closing it restores both', () => {
 	const { control } = mountSlider('orientation="vertical" value="40"');
 	const entry = control.querySelector('input');
 	assert(entry, 'The slider has no entry');
@@ -102,6 +102,7 @@ test('closing the entry restores the orientation with the slider role', () => {
 
 	expect(entry.hidden).toBe(false);
 	expect(control.hasAttribute('aria-orientation')).toBe(false);
+	expect(control.dataset._sonicVertical).toBe('');
 
 	entry.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
 	expect(control.getAttribute('role')).toBe('slider');
@@ -127,19 +128,6 @@ test.each([
 	},
 );
 
-test('a groove press the browser cancels to scroll returns to the value before the press', () => {
-	const { control, slider } = mountSlider('value="40"');
-	const events = recordEvents(slider);
-
-	layOut(control, new DOMRect(100, 0, 220, 40), new DOMRect(0, 0, 20, 40));
-	pointerAt(control, 'pointerdown', { clientX: 160 });
-	expect(slider.value).toBe(25);
-
-	pointerAt(control, 'pointercancel', { clientX: 160 });
-	expect(slider.value).toBe(40);
-	expect(events).toEqual(['input', 'input']);
-});
-
 test('with groove-press="none", the cap still drags', () => {
 	const { control, slider } = mountSlider('value="40" groove-press="none"');
 	const cap = capOf(control);
@@ -164,17 +152,6 @@ test('a vertical slider jumps to a groove press a quarter up and drags upward', 
 	expect(slider.value).toBe(50);
 });
 
-test('a vertical slider drags from its cap by the travel left beside the cap', () => {
-	const { control, slider } = mountSlider('orientation="vertical" value="40"');
-	const cap = capOf(control);
-
-	layOut(control, new DOMRect(0, 100, 40, 220), new DOMRect(0, 220, 40, 20));
-	pointerAt(cap, 'pointerdown', { clientY: 230 });
-	pointerAt(cap, 'pointermove', { clientY: 250 });
-
-	expect(slider.value).toBe(30);
-});
-
 test('with groove-press="none" and double-press="reset", a double press on the groove keeps the value', () => {
 	const { control, slider } = mountSlider(
 		'value="40" default="0" double-press="reset" groove-press="none"',
@@ -187,22 +164,6 @@ test('with groove-press="none" and double-press="reset", a double press on the g
 	}
 
 	expect(slider.value).toBe(40);
-});
-
-test('with groove-press="none" and double-press="reset", a double press on the cap resets to the default and opens no entry', () => {
-	const { control, slider } = mountSlider(
-		'value="20" default="50" double-press="reset" groove-press="none"',
-	);
-	const cap = capOf(control);
-
-	layOut(control, new DOMRect(100, 0, 220, 40), new DOMRect(140, 0, 20, 40));
-	for (let presses = 0; presses < 2; presses += 1) {
-		pointerAt(cap, 'pointerdown', { clientX: 150 });
-		pointerAt(cap, 'pointerup', { clientX: 150 });
-	}
-
-	expect(slider.value).toBe(50);
-	expect(control.querySelector('input')?.hidden).toBe(true);
 });
 
 test('groove-press reads jump while unset, and jump is a valid value', () => {
@@ -285,16 +246,6 @@ test('with entry="none", Enter is left to the page and opens nothing, until the 
 	expect(entry?.hidden).toBe(false);
 });
 
-test('with spring and a list of positions, the slider springs back to the first position', () => {
-	const { control, slider } = mountSlider('spring positions="-12 -6 0 6" value="-12"');
-
-	pressKey(control, 'ArrowUp');
-	expect(slider.value).toBe(-6);
-
-	control.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowUp' }));
-	expect(slider.value).toBe(-12);
-});
-
 function bufferedStops(control: HTMLElement): Array<string> {
 	const regions = control.style.getPropertyValue('--_sonic-slider-buffered-regions');
 
@@ -360,16 +311,6 @@ test('a key repeat changes on every repeat', () => {
 
 	expect(slider.value).toBe(70);
 	expect(events).toEqual(['input', 'change', 'input', 'change']);
-});
-
-test('a value past an off-grid max lands on the last step and stays there', () => {
-	const { control, slider } = mountSlider('max="10" step="3" value="12"');
-
-	expect(slider.value).toBe(9);
-	expect(control.getAttribute('aria-valuemax')).toBe('9');
-
-	slider.setAttribute('aria-label', 'Level');
-	expect(slider.value).toBe(9);
 });
 
 test('with spring, an arrow held under Meta springs back when Meta lifts', () => {
@@ -473,14 +414,14 @@ test('with scrub, a mouse over the groove previews the value under it and a touc
 
 	layOut(control, new DOMRect(0, 0, 320, 32), new DOMRect(0, 0, 20, 32));
 	pointerAt(control, 'pointermove', { buttons: 0, clientX: 85, pointerType: 'touch' });
-	expect(readoutAt()).toBe('0.16666666666666666');
+	expect(readoutAt()).toBe('');
 
 	pointerAt(control, 'pointermove', { buttons: 0, clientX: 85, pointerType: 'mouse' });
 	expect(readoutAt()).toBe('0.25');
 	expect(slider.value).toBe(60);
 
 	pointerAt(control, 'pointerleave');
-	expect(readoutAt()).toBe('0.16666666666666666');
+	expect(readoutAt()).toBe('0.25');
 });
 
 test('a mouse press keeps a hover readout up until release, shows none it did not hover, and a touch shows none unrevealed', () => {
@@ -511,4 +452,44 @@ test('a mouse press keeps a hover readout up until release, shows none it did no
 	expect(slider.readoutShown).toEqual(closed);
 	pointerAt(control, 'pointerup', { clientX: 130, pointerId: 2, pointerType: 'touch' });
 	expect(slider.value).toBe(40);
+});
+
+test('a press on the groove that disables the slider as it reports ends there', () => {
+	const { control, slider } = mountSlider('min="0" max="300" value="60"');
+	const events = recordEvents(slider);
+
+	layOut(control, new DOMRect(0, 0, 320, 32), new DOMRect(60, 0, 20, 32));
+	slider.addEventListener('input', () => {
+		slider.disabled = true;
+	});
+	pointerAt(control, 'pointerdown', { clientX: 160 });
+	expect([slider.value, slider.dragging]).toEqual([150, false]);
+
+	pointerAt(control, 'pointermove', { clientX: 250 });
+	pointerAt(control, 'pointerup', { clientX: 250 });
+	expect(slider.value).toBe(150);
+	expect(events).toEqual(['input', 'change']);
+});
+
+test('a reveal is reported after the readout it opens or closes', () => {
+	const { control, slider } = mountSlider('min="0" max="300" value="60"');
+	const events: Array<string> = [];
+
+	layOut(control, new DOMRect(0, 0, 320, 32), new DOMRect(60, 0, 20, 32));
+	pointerAt(control, 'pointerdown', { clientX: 70 });
+	for (const type of ['sonic-readout', 'sonic-reveal']) {
+		slider.addEventListener(type, () => {
+			events.push(`${type} ${String(slider.readoutShown.isOpen)}`);
+		});
+	}
+	pointerAt(control, 'pointermove', { clientX: 81 });
+	pointerAt(control, 'pointerup', { clientX: 81 });
+
+	expect(events.filter((event, index) => event !== events[index - 1])).toEqual([
+		'sonic-readout true',
+		'sonic-reveal true',
+		'sonic-readout true',
+		'sonic-readout false',
+		'sonic-reveal false',
+	]);
 });

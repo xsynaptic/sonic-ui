@@ -71,10 +71,6 @@ export function installWaveTint(tint: WaveTint): void {
 	waiting.clear();
 }
 
-export function installedWaveTint(): undefined | WaveTint {
-	return slot.tint;
-}
-
 export function awaitWaveTint(element: { repaint: () => void }, signal: AbortSignal): void {
 	if (slot.tint) return;
 
@@ -88,8 +84,24 @@ export function awaitWaveTint(element: { repaint: () => void }, signal: AbortSig
 	);
 }
 
-export function warnUntinted(localName: string, keywords: Record<TintKeyword, string>): void {
-	if (!__DEV__ || slot.tint || warnedTags.has(localName)) return;
+// Each wave gets its own tinter, because an installed tinter memoizes the wave it draws
+export function lazyTinter<Inputs, Tint>(
+	pick: (tint: WaveTint) => (localName: string) => (inputs: Inputs) => Tint,
+	localName: string,
+): (inputs: Inputs, keywords: Record<TintKeyword, string>) => Tint | undefined {
+	let tinter: ((inputs: Inputs) => Tint) | undefined;
+
+	return (inputs, keywords) => {
+		if (!tinter && slot.tint) tinter = pick(slot.tint)(localName);
+		if (tinter) return tinter(inputs);
+		if (__DEV__) warnUntinted(localName, keywords);
+
+		return;
+	};
+}
+
+function warnUntinted(localName: string, keywords: Record<TintKeyword, string>): void {
+	if (warnedTags.has(localName)) return;
 
 	const isAsked = [keywords.tintHue, keywords.tintDynamics].some(
 		(keyword) => keyword !== '' && keyword !== 'none',

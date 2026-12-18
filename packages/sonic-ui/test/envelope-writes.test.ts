@@ -113,7 +113,7 @@ function apply(host: SonicEnvelope, attributes: HTMLElement, write: Write): void
 test.prop([steps], { numRuns: 150 })(
 	'sonic-envelope: a connected envelope draws what a fresh one with its attributes would, whatever the order of binding, source writes and lifecycle',
 	async (writes) => {
-		vi.spyOn(console, 'warn').mockReturnValue();
+		const warn = vi.spyOn(console, 'warn').mockReturnValue();
 		document.body.replaceChildren();
 		for (const { attributes, id, tag } of sources) {
 			const source = document.createElement(tag);
@@ -134,6 +134,12 @@ test.prop([steps], { numRuns: 150 })(
 				if (host.isConnected) expect(drawing(host)).toStrictEqual(freshDrawing(attributes));
 			},
 		});
+		expect(
+			warn.mock.calls.filter(
+				([message]) =>
+					message !== '<sonic-envelope> found no dial, slider or number box with the id "absent"',
+			),
+		).toEqual([]);
 	},
 );
 

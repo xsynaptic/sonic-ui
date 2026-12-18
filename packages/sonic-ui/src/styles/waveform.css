@@ -120,6 +120,12 @@
 	initial-value: rgb(96 96 104);
 }
 
+@property --_sonic-waveform-hatch {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(96 96 104);
+}
+
 @property --_sonic-waveform-placeholder {
 	syntax: '<color>';
 	inherits: true;
@@ -240,6 +246,12 @@
 	initial-value: 0;
 }
 
+@property --_sonic-waveform-hatch-pitch {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 8px;
+}
+
 @property --_sonic-waveform-tick-gap {
 	syntax: '<length>';
 	inherits: true;
@@ -300,11 +312,6 @@
 		--_sonic-waveform-length: var(--sonic-waveform-length, 20rem);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-waveform):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-waveform:not(:defined, [hidden]) {
 		display: block;
 		visibility: hidden;
@@ -346,8 +353,11 @@
 		--_sonic-waveform-unlit-solid: var(--_sonic-unlit-solid);
 		--_sonic-waveform-grid: var(--sonic-waveform-grid, var(--_sonic-etch));
 		--_sonic-waveform-ends: var(--sonic-waveform-ends, var(--_sonic-etch));
+		--_sonic-waveform-hatch: var(--sonic-waveform-hatch, var(--_sonic-waveform-ends));
+		--_sonic-waveform-hatch-pitch: var(--sonic-waveform-hatch-pitch, 8px);
 		--_sonic-waveform-placeholder: var(--sonic-waveform-placeholder, var(--_sonic-etch));
 		--_sonic-waveform-ticks: var(--sonic-waveform-ticks, none);
+		--_sonic-waveform-playhead: var(--sonic-waveform-playhead, var(--_sonic-ink));
 		--_sonic-waveform-tick-minor-interval: var(--sonic-waveform-tick-minor-interval, 1s);
 		--_sonic-waveform-tick-major-interval: var(--sonic-waveform-tick-major-interval, 10s);
 		--_sonic-waveform-tick-minor: var(--sonic-waveform-tick-minor, var(--_sonic-etch));
@@ -386,11 +396,6 @@
 			var(--_sonic-waveform-label-inset)
 		);
 
-		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
-		position: relative;
-		display: grid;
-		flex-shrink: 0;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		inline-size: var(--_sonic-waveform-length);
 		block-size: var(--_sonic-waveform-size);
 		container-type: size;
@@ -403,9 +408,8 @@
 		box-shadow: var(--_sonic-focus-shadow);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
 	[fill] > .sonic-waveform,
-	sonic-waveform[fill]:not(:defined, [hidden]) {
+	sonic-waveform[fill]:not(:defined) {
 		block-size: 100%;
 	}
 
@@ -453,11 +457,14 @@
 	}
 
 	.sonic-waveform-playhead {
-		background: var(--sonic-waveform-playhead, var(--_sonic-ink));
+		background: var(--_sonic-waveform-playhead);
 	}
 
 	.sonic-waveform-ghost {
-		background: var(--sonic-waveform-ghost, var(--_sonic-etch));
+		background: var(
+			--sonic-waveform-ghost,
+			color-mix(in oklab, var(--_sonic-waveform-playhead) 50%, transparent)
+		);
 	}
 
 	.sonic-waveform-label {
@@ -478,6 +485,7 @@
 		pointer-events: none;
 		background: var(--sonic-waveform-label-scrim, none);
 		border-radius: 0.2em;
+		corner-shape: var(--_sonic-corner-shape);
 	}
 
 	.sonic-waveform-label[data-sonic-dimmed] {
@@ -493,6 +501,8 @@
 			--_sonic-waveform-tint-off: 1;
 			--_sonic-waveform-grid: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-ends: rgb(from GrayText r g b / 100%);
+			--_sonic-waveform-hatch: rgb(from GrayText r g b / 100%);
+			--_sonic-waveform-playhead: CanvasText;
 			--_sonic-waveform-placeholder: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-tick-minor: rgb(from GrayText r g b / 100%);
 			--_sonic-waveform-tick-major: rgb(from CanvasText r g b / 100%);
@@ -523,10 +533,6 @@
 				color: GrayText;
 				filter: none;
 			}
-		}
-
-		.sonic-waveform-playhead {
-			background: CanvasText;
 		}
 
 		.sonic-waveform-ghost {

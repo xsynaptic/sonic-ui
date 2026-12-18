@@ -12,8 +12,6 @@ export interface Point {
 	y: number;
 }
 
-export const mouseOnly = 'The mouse drives this gesture';
-
 export const noForcedColours = "Playwright's WebKit does not emulate forced colours";
 
 export async function boxOf(target: Locator): Promise<Box> {

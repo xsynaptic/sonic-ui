@@ -1,13 +1,14 @@
 import type { BoxProbe } from '#lib/check-styles.ts';
+import type { PressOwner } from '#lib/press-arbiter.ts';
 import type { ToggleTravel } from '#lib/toggle-travel.ts';
 
 import { SonicPositionGroupElement } from '#elements/position-group.ts';
 import { isUnder } from '#elements/radio-group.ts';
 import { dragThresholdPx } from '#lib/drag-step.ts';
-import { bindDrag } from '#lib/pointer-drag.ts';
 import { enabledEnds } from '#lib/positions.ts';
 import { placeChildren, requireChild, template } from '#lib/render.ts';
 import { positionAt, travelFrom } from '#lib/toggle-travel.ts';
+import { writeAttribute } from '#lib/write-attribute.ts';
 
 declare const __DEV__: boolean;
 
@@ -55,6 +56,12 @@ interface CapDrag {
 }
 
 export class SonicToggle extends SonicPositionGroupElement {
+	static override readonly observedAttributes = [
+		...SonicPositionGroupElement.observedAttributes,
+		'data-sonic-lit',
+		'legends',
+	];
+
 	protected readonly bare = renderBare();
 
 	protected override readonly boxProbe: BoxProbe = {
@@ -77,11 +84,6 @@ export class SonicToggle extends SonicPositionGroupElement {
 
 	readonly #well = requireChild(this.control, '.sonic-toggle-well', HTMLSpanElement);
 
-	// Every press is the toggle's own, so the base's slide-off never starts
-	protected override claimPress(): boolean {
-		return true;
-	}
-
 	protected override connect(signal: AbortSignal): void {
 		super.connect(signal);
 		this.bare.addEventListener(
@@ -94,7 +96,6 @@ export class SonicToggle extends SonicPositionGroupElement {
 			},
 			{ signal },
 		);
-		this.#bindCap(signal);
 	}
 
 	protected override isMirrored(child: Node): boolean {
@@ -111,6 +112,10 @@ export class SonicToggle extends SonicPositionGroupElement {
 		super.placeCopies(positions);
 	}
 
+	protected override pressOwners(): Array<PressOwner<unknown>> {
+		return [this.#capOwner()];
+	}
+
 	protected override render(): void {
 		if (!this.isBound()) return;
 
@@ -118,6 +123,12 @@ export class SonicToggle extends SonicPositionGroupElement {
 		this.control.style.setProperty('--_sonic-toggle-count', String(this.positions().length));
 		this.#placeCap(this.#draggedTo ?? this.#restingAt());
 		super.render();
+		this.#renderLit();
+		writeAttribute(
+			this.control,
+			'data-_sonic-legends',
+			this.isBare() ? undefined : (this.getAttribute('legends') ?? undefined),
+		);
 		for (const [index, option] of this.options().entries()) {
 			option.style.setProperty('--_sonic-toggle-index', String(index));
 		}
@@ -127,39 +138,35 @@ export class SonicToggle extends SonicPositionGroupElement {
 		return renderPosition();
 	}
 
-	#bindCap(signal: AbortSignal): void {
-		bindDrag<CapDrag>(
-			this.control,
-			{
-				grab: (event) => this.#grab(event),
-				lift: (drag, event) => {
-					if (!drag.isPress || drag.isHolding || this.isDisabled()) return;
-					if (!isUnder(this.control, event.clientX, event.clientY)) return;
+	#capOwner(): PressOwner<CapDrag> {
+		return {
+			grab: (event) => this.#grab(event),
+			lift: (drag, event) => {
+				if (!drag.isPress || drag.isHolding || this.isDisabled()) return;
+				if (!isUnder(this.control, event.clientX, event.clientY)) return;
 
-					this.#press(drag.position);
-				},
-				move: (drag, event) => {
-					// A held finger wobbles, and a drag back across halfway would let go
-					if (drag.isHolding || this.isDisabled()) return;
-					const pointer = this.along(event);
-					const moved = Math.abs(pointer - drag.start);
-					if (!drag.hasMoved && moved < drag.thresholdPx) return;
-
-					drag.hasMoved = true;
-					this.toggleState('dragging', true);
-					if (moved >= pressTolerance * drag.thresholdPx) drag.isPress = false;
-					if (this.#slideTo(positionAt(drag.travel, pointer), event.pointerId))
-						drag.isPress = false;
-				},
-				release: (drag) => {
-					delete drag.marked.dataset.sonicActive;
-					this.#draggedTo = undefined;
-					this.toggleState('dragging', false);
-					this.render();
-				},
+				this.#press(drag.position);
 			},
-			signal,
-		);
+			move: (drag, event) => {
+				// A held finger wobbles, and a drag back across halfway would let go
+				if (drag.isHolding || this.isDisabled()) return;
+				const pointer = this.along(event);
+				const moved = Math.abs(pointer - drag.start);
+				if (!drag.hasMoved && moved < drag.thresholdPx) return;
+
+				drag.hasMoved = true;
+				this.toggleState('dragging', true);
+				if (moved >= pressTolerance * drag.thresholdPx) drag.isPress = false;
+				if (this.#slideTo(positionAt(drag.travel, pointer), event.pointerId)) drag.isPress = false;
+			},
+			owns: () => true,
+			release: (drag) => {
+				delete drag.marked.dataset.sonicActive;
+				this.#draggedTo = undefined;
+				this.toggleState('dragging', false);
+				this.render();
+			},
+		};
 	}
 
 	#checkLegends(): void {
@@ -221,6 +228,21 @@ export class SonicToggle extends SonicPositionGroupElement {
 
 		this.select(target);
 		this.refocusAt(target);
+	}
+
+	#renderLit(): void {
+		const control = this.control;
+		const isBare = this.isBare();
+		const source = isBare
+			? this
+			: control.querySelector<HTMLElement | SVGElement>(
+					':scope > [aria-checked="true"] [data-sonic-lit]',
+				);
+		const word = source?.dataset.sonicLit;
+
+		writeAttribute(control, 'data-_sonic-lit', word);
+		control.toggleAttribute('data-_sonic-checked', isBare && this.checked);
+		control.toggleAttribute('data-_sonic-on', word !== undefined && (!isBare || this.checked));
 	}
 
 	#restingAt(): number {

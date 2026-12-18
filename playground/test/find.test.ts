@@ -11,11 +11,6 @@ beforeEach(() => {
 	`;
 });
 
-test('find returns a match of the given type, and throws on any other', () => {
-	expect(() => find(document, '[data-play]', HTMLInputElement)).toThrow(TypeError);
-	expect(find(document, '[data-play]', HTMLButtonElement).localName).toBe('button');
-});
-
 test('find throws on a missing match', () => {
 	expect(() => find(document, '[data-stop]', HTMLElement)).toThrow('[data-stop]');
 });

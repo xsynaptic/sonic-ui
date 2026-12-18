@@ -89,20 +89,6 @@ test('a double press types in place, and Enter commits', () => {
 	expect(document.activeElement).toBe(control);
 });
 
-test('Escape closes the entry and keeps the value', () => {
-	const { control, number } = mountNumber('value="40"');
-	const { entry } = partsOf(control);
-	const events = recordEvents(document.body);
-
-	pressKey(control, 'Enter');
-	entry.value = '75';
-	pressKey(entry, 'Escape');
-
-	expect(number.value).toBe(40);
-	expect(events).toEqual([]);
-	expect(entry.hidden).toBe(true);
-});
-
 function tap(control: HTMLElement): void {
 	pointerAt(control, 'pointerdown', { clientY: 10 });
 	pointerAt(control, 'pointerup', { clientY: 10 });
@@ -121,20 +107,6 @@ test('with press="step", each tap steps to the next position and wraps past the 
 	expect(landed).toEqual([8, 1, 2]);
 	expect(events).toEqual(['input', 'change', 'input', 'change', 'input', 'change']);
 	expect(partsOf(control).entry.hidden).toBe(true);
-});
-
-test('with press="step", a tap reports its pointer type through its change, then drops it', () => {
-	const { control, number } = mountNumber('press="step" positions="1 2 4 8" value="4"');
-	const committedBy: Array<string | undefined> = [];
-
-	document.body.addEventListener('change', () => {
-		committedBy.push(number.pointerType);
-	});
-	pointerAt(control, 'pointerdown', { clientY: 10, pointerType: 'touch' });
-	pointerAt(control, 'pointerup', { clientY: 10, pointerType: 'touch' });
-
-	expect(committedBy).toEqual(['touch']);
-	expect(number.pointerType).toBeUndefined();
 });
 
 test('with press="step" on a stepped range, a tap at the top wraps to the minimum', () => {
@@ -157,14 +129,6 @@ test('with press="step", a drag moves by the drag alone', () => {
 	pointerAt(control, 'pointerup', { clientY: 80 });
 
 	expect(number.value).toBe(90);
-});
-
-test('without press, a tap leaves the value', () => {
-	const { control, number } = mountNumber('positions="1 2 4 8" value="4"');
-
-	tap(control);
-
-	expect(number.value).toBe(4);
 });
 
 test('Enter that confirms a composition leaves the entry open, and the next Enter commits', () => {

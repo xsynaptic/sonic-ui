@@ -1,5 +1,7 @@
 import type { AdjacentWave, SonicButton, SonicWaveform, WaveformBands } from '@xsynaptic/sonic-ui';
 
+import { staticPeaks } from '@xsynaptic/sonic-ui';
+
 import { frameLoop } from '#scripts/frame-loop.ts';
 import { readRegions } from '#scripts/read-regions.ts';
 import {
@@ -69,10 +71,12 @@ function adjacentWave(seed: number, label: string, bandCount: number | undefined
 	fillSamples({ samples }, seededPeaks(seed), [0, durationSeconds * pairsPerSecond]);
 
 	return {
-		...(bandCount === undefined ? {} : { bands: seededBands(durationSeconds, bandCount) }),
 		durationSeconds,
 		markers: [{ label, start: 0 }],
-		peaks: { pairsPerSecond, samples },
+		source: staticPeaks({
+			bands: bandCount === undefined ? undefined : seededBands(durationSeconds, bandCount),
+			peaks: { pairsPerSecond, samples },
+		}),
 	};
 }
 
@@ -102,21 +106,19 @@ for (const waveform of document.querySelectorAll<SonicWaveform>('sonic-waveform[
 		from = Math.ceil(end * pairsPerSecond);
 	}
 	const range = rms && percentileRange(rms, 128);
-
-	waveform.peaks = rms
-		? { pairsPerSecond, rms, ...(range ? { rmsRange: range } : {}), samples }
-		: { pairsPerSecond, samples };
-	waveform.pending = pending;
 	const bandCount =
 		waveform.dataset.bands === undefined ? undefined : Number(waveform.dataset.bands);
 
-	if (bandCount !== undefined) {
-		waveform.bands = seededBands(
-			waveform.max,
-			bandCount,
-			readRegions(waveform.dataset.bandsMissing),
-		);
-	}
+	waveform.source = staticPeaks({
+		bands:
+			bandCount === undefined
+				? undefined
+				: seededBands(waveform.max, bandCount, readRegions(waveform.dataset.bandsMissing)),
+		peaks: rms
+			? { pairsPerSecond, rms, ...(range ? { rmsRange: range } : {}), samples }
+			: { pairsPerSecond, samples },
+		pending,
+	});
 	if (waveform.dataset.adjacent !== undefined) {
 		placeAdjacent(waveform, waveform.dataset.adjacent, bandCount);
 	}

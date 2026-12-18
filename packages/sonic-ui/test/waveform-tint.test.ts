@@ -9,7 +9,7 @@ import type {
 	TintStrip,
 	WaveformTint,
 	WaveformTinter,
-	WaveformTintInputs,
+	WaveformTinterInputs,
 } from '#lib/waveform-tint.ts';
 
 import { bandTable } from '#lib/band-levels.ts';
@@ -52,7 +52,7 @@ function inputsOf({
 	palette = greyRamp,
 	sensitivity = 12,
 	smoothingMs = 0,
-}: TintOptions): WaveformTintInputs {
+}: TintOptions): WaveformTinterInputs {
 	return {
 		canvas: {} as CanvasRenderingContext2D,
 		palette,
@@ -570,14 +570,14 @@ test('a tinter reuses its table for the same palette object, cell, steps and dep
 	const drawnBy = (
 		tinter: WaveformTinter,
 		ready: TintReady,
-		inputs: WaveformTintInputs,
+		inputs: WaveformTinterInputs,
 	): Array<number> => {
 		const strip = tinter.prepare(ready, inputs)?.stripFor({ ...oneFrameEach, width: 3 });
 		assert(strip, 'The tint drew no strip');
 
 		return positionsOf(strip.base, strip.count);
 	};
-	const redrawn = (ready: TintReady, change: Partial<WaveformTintInputs>): Array<number> => {
+	const redrawn = (ready: TintReady, change: Partial<WaveformTinterInputs>): Array<number> => {
 		const palette = { ...greyRamp };
 		const tinter = createWaveformTinter();
 
@@ -586,9 +586,9 @@ test('a tinter reuses its table for the same palette object, cell, steps and dep
 
 		return drawnBy(tinter, ready, { ...inputsOf({ palette }), ...change });
 	};
-	const fresh = (ready: TintReady, change: Partial<WaveformTintInputs>): Array<number> =>
+	const fresh = (ready: TintReady, change: Partial<WaveformTinterInputs>): Array<number> =>
 		drawnBy(createWaveformTinter(), ready, { ...inputsOf({ palette: reversed }), ...change });
-	const changes: Array<[TintReady, Partial<WaveformTintInputs>]> = [
+	const changes: Array<[TintReady, Partial<WaveformTinterInputs>]> = [
 		[spectral, { palette: { ...reversed } }],
 		[spectral, { tintSteps: 2 }],
 		[spectral, { peaksDepth: 0.5 }],

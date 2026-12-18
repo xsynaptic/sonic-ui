@@ -5,7 +5,7 @@ import { focusByPointer } from '#lib/focus-by-pointer.ts';
 import { bindHold } from '#lib/hold.ts';
 import { onLetGo } from '#lib/let-go.ts';
 import { clamp } from '#lib/math.ts';
-import { capturePointer, isInside } from '#lib/pointer-drag.ts';
+import { capturePointer, isInside } from '#lib/pointer.ts';
 import { template } from '#lib/render.ts';
 import { rovingIndex } from '#lib/roving-grid.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
@@ -205,7 +205,6 @@ export class SonicKeyboard extends SonicFormElement {
 	readonly #taps = new Map<number, ReturnType<typeof setTimeout>>();
 
 	attributeChangedCallback(name: string): void {
-		if (name === 'disabled' && this.isDisabled()) this.#releaseAll();
 		if (name === 'octave' || name === 'octaves') this.#releaseAll();
 		this.render();
 	}
@@ -222,7 +221,6 @@ export class SonicKeyboard extends SonicFormElement {
 			'octave',
 			'octaves',
 		);
-		this.keepControl(signal);
 		this.render();
 
 		this.#bindPointer(group, signal);
@@ -259,6 +257,10 @@ export class SonicKeyboard extends SonicFormElement {
 		for (const key of this.#keys()) this.#renderKey(key, shown);
 		this.forwardNaming(this.control, true);
 		if (isRedrawn) this.focusTarget()?.focus();
+	}
+
+	protected reset(): void {
+		this.render();
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-empty-function -- submits nothing, so nothing is restored

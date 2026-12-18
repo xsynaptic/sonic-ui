@@ -13,7 +13,11 @@
 
 	.sonic-region {
 		--_sonic-region-paint: var(--sonic-region-bracket, var(--_sonic-marker, var(--_sonic-ink)));
-		--_sonic-region-colour: var(--_sonic-region-paint);
+		--_sonic-region-colour: color-mix(
+			in oklab,
+			var(--_sonic-region-paint) var(--_sonic-region-strength, 100%),
+			transparent
+		);
 		--_sonic-region-bracket-width: var(
 			--sonic-region-bracket-width,
 			max(var(--_sonic-snap), round(var(--_sonic-unit), var(--_sonic-snap)))
@@ -26,17 +30,13 @@
 		min-inline-size: calc(2 * var(--_sonic-region-bracket-width));
 		pointer-events: none;
 		border-radius: var(--sonic-region-bracket-radius, calc(2 * var(--_sonic-unit)));
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow: var(--_sonic-focus-shadow);
 	}
 
-	.sonic-region[aria-disabled='true'] {
-		--_sonic-region-colour: color-mix(in oklab, var(--_sonic-region-paint) 45%, transparent);
-	}
-
+	.sonic-region[aria-disabled='true'],
 	[dimmed] > .sonic-wavestrip {
-		& .sonic-region {
-			--_sonic-region-colour: color-mix(in oklab, var(--_sonic-region-paint) 45%, transparent);
-		}
+		--_sonic-region-strength: 45%;
 	}
 
 	.sonic-region-bracket {
@@ -46,6 +46,7 @@
 		background: var(--sonic-region-fill, transparent);
 		border: var(--_sonic-region-bracket-width) solid var(--_sonic-region-colour);
 		border-radius: inherit;
+		corner-shape: inherit;
 	}
 
 	.sonic-region[data-sonic-clipped~='start'] {
@@ -68,7 +69,7 @@
 
 	@media (forced-colors: active) {
 		.sonic-region {
-			--_sonic-region-colour: CanvasText;
+			--_sonic-region-colour: var(--_sonic-region-forced, CanvasText);
 		}
 
 		.sonic-region[aria-disabled='true'] {
@@ -76,9 +77,7 @@
 		}
 
 		[dimmed] > .sonic-wavestrip {
-			& .sonic-region {
-				--_sonic-region-colour: GrayText;
-			}
+			--_sonic-region-forced: GrayText;
 		}
 
 		.sonic-region-bracket {

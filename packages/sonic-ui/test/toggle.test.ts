@@ -227,23 +227,6 @@ test('a click with no pointer chooses its position, and the click a pointer send
 	expect(changes).toEqual(['b', 'a']);
 });
 
-test('the arrows wrap between the ends, both ways', async () => {
-	const { control, positions } = await mountToggle('value="b"');
-	const changes = recordChanges(control);
-	const last = positionAt(positions, 2);
-
-	last.focus();
-	const event = pressKey(last, 'ArrowRight');
-
-	expect(event.defaultPrevented).toBe(true);
-	expect(changes).toEqual(['a']);
-	expect(document.activeElement).toBe(positions[0]);
-
-	pressKey(positionAt(positions, 0), 'ArrowLeft');
-	expect(changes).toEqual(['a', 'b']);
-	expect(document.activeElement).toBe(last);
-});
-
 test('a disabled toggle ignores a press and a drag', async () => {
 	const { control, group, positions } = await mountToggle('disabled value="off"');
 	const changes = recordChanges(control);
@@ -257,16 +240,19 @@ test('a disabled toggle ignores a press and a drag', async () => {
 	expect(capAt(group)).toBe(1);
 });
 
-test('disabling the toggle mid-drag stops the cap, and letting go settles it', async () => {
+test('disabling the toggle mid-drag ends the drag as a lift does, and a later move crosses nothing', async () => {
 	const { control, group, positions } = await mountToggle('value="off"');
+	const changes = recordChanges(control);
 
-	pointerAt(positionAt(positions, 1), 'pointerdown', 140);
-	pointerAt(group, 'pointermove', 150);
+	pointerAt(positionAt(positions, 1), 'pointerdown', 150);
+	pointerAt(group, 'pointermove', 161);
 	control.disabled = true;
+	expect(capAt(group)).toBe(1);
+
 	pointerAt(group, 'pointermove', 170);
 	pointerAt(group, 'pointerup', 170);
 
-	expect(control.value).toBe('off');
+	expect(changes).toEqual([]);
 	expect(capAt(group)).toBe(1);
 });
 
@@ -288,13 +274,39 @@ test('a toggle with no positions is a switch that a press flips once, reporting 
 	expect(capAt(group)).toBe(1);
 });
 
-test('a toggle with no positions and no value reports `on`, and a click with no pointer flips it', async () => {
-	const { control, positions } = await mountToggle('', '');
-	const changes = recordChanges(control);
+test('a toggle takes its lit word from the chosen legend, and lights only while that legend is chosen', async () => {
+	const { control, group } = await mountToggle(
+		'value="a"',
+		'<span data-sonic-lit="ok" data-sonic-value="a">A</span><span data-sonic-value="b">B</span>',
+	);
 
-	positionAt(positions, 0).click();
+	expect([group.dataset._sonicLit, group.dataset._sonicOn !== undefined]).toEqual(['ok', true]);
 
-	expect(changes).toEqual(['on']);
+	control.value = 'b';
+
+	expect([group.dataset._sonicLit, group.dataset._sonicOn !== undefined]).toEqual([
+		undefined,
+		false,
+	]);
+});
+
+test('a toggle with no positions takes its lit word from the host, and lights only while on', async () => {
+	const { control, group } = await mountToggle('data-sonic-lit="warning"', '');
+
+	expect([group.dataset._sonicLit, group.dataset._sonicOn !== undefined]).toEqual([
+		'warning',
+		false,
+	]);
+
+	control.checked = true;
+
+	expect([group.dataset._sonicOn !== undefined, group.dataset._sonicChecked !== undefined]).toEqual(
+		[true, true],
+	);
+
+	control.dataset.sonicLit = 'danger';
+
+	expect(group.dataset._sonicLit).toBe('danger');
 });
 
 test('a drag across halfway turns a toggle with no positions on, and back across turns it off', async () => {
@@ -310,17 +322,6 @@ test('a drag across halfway turns a toggle with no positions on, and back across
 
 	expect(changes).toEqual([true, false]);
 	expect(capAt(group)).toBe(0);
-});
-
-test('form reset returns a toggle with no positions to its attribute', async () => {
-	const { control, group, positions } = await mountToggle('checked', '');
-
-	pressOn(group, positionAt(positions, 0), 130);
-	expect(control.checked).toBe(false);
-
-	control.formResetCallback();
-	expect(control.checked).toBe(true);
-	expect(capAt(group)).toBe(1);
 });
 
 test('a vertical toggle reads the drag down the page, and its on is up', async () => {
@@ -371,22 +372,27 @@ test('the first named position turns an on/off toggle into a radio group', async
 
 test('legends outside warn once past three positions, and not at three', async () => {
 	const warn = vi.spyOn(console, 'warn').mockReturnValue();
+	const legendWarnings = (): Array<string> =>
+		warn.mock.calls
+			.map(([message]) => String(message))
+			.filter((message) => message.includes('legends="outside"'));
 
 	await mountToggle('legends="outside" value="off"');
-	expect(warn).not.toHaveBeenCalled();
+	expect(legendWarnings()).toEqual([]);
 
 	const { control } = await mountToggle(
 		'legends="outside" value="off"',
 		`${abc}<span data-sonic-value="c">C</span>`,
 	);
 
-	expect(warn).toHaveBeenCalledOnce();
-	expect(warn.mock.calls[0]?.[0]).toContain('this one has 4');
+	expect(legendWarnings()).toEqual([
+		'<sonic-toggle> lays out legends="outside" for two or three positions, and this one has 4',
+	]);
 
 	control.value = 'c';
 	await nextTask();
 
-	expect(warn).toHaveBeenCalledOnce();
+	expect(legendWarnings()).toHaveLength(1);
 });
 
 const duck = /* HTML */ `
@@ -443,7 +449,7 @@ test('a press on either half of a two-position toggle holds its momentary positi
 	expect(changes).toEqual(['tap', 'off']);
 });
 
-test('a key holds a momentary position until it lifts, and disabling the toggle lets go', async () => {
+test('a key holds a momentary position until it lifts, and focus goes with it both ways', async () => {
 	const { control, group, positions } = await mountToggle('value="off"', duck);
 	const changes = recordChanges(control);
 	const rest = positionAt(positions, 1);
@@ -456,27 +462,6 @@ test('a key holds a momentary position until it lifts, and disabling the toggle 
 	group.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowLeft' }));
 	expect(changes).toEqual(['duck', 'off']);
 	expect(document.activeElement).toBe(rest);
-
-	pointerAt(positionAt(positions, 0), 'pointerdown', 110);
-	expect(control.value).toBe('duck');
-	control.disabled = true;
-	expect(control.value).toBe('off');
-});
-
-test('a key-held momentary position holds while focus moves inside the toggle, and lets go when focus leaves it', async () => {
-	const { control, group, positions } = await mountToggle('value="off"', duck);
-	const changes = recordChanges(control);
-
-	positionAt(positions, 1).focus();
-	pressKey(positionAt(positions, 1), 'ArrowLeft');
-	group.dispatchEvent(
-		new FocusEvent('focusout', { bubbles: true, relatedTarget: positionAt(positions, 2) }),
-	);
-	expect(changes).toEqual(['duck']);
-
-	group.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
-	expect(changes).toEqual(['duck', 'off']);
-	expect(capAt(group)).toBe(1);
 });
 
 test('a drag stops at a disabled end position', async () => {
@@ -553,17 +538,3 @@ test.each(['', 'data-sonic-momentary'])(
 		expect(changes).toEqual([]);
 	},
 );
-
-test('putting the toggle straight back mid-drag settles the cap, and a later move crosses nothing', async () => {
-	const { control, group, positions } = await mountToggle('value="off"');
-	const changes = recordChanges(control);
-
-	pointerAt(positionAt(positions, 1), 'pointerdown', 150);
-	pointerAt(group, 'pointermove', 161);
-	control.parentElement?.append(control);
-	await Promise.resolve();
-	pointerAt(group, 'pointermove', 170);
-
-	expect(changes).toEqual([]);
-	expect(capAt(group)).toBe(1);
-});

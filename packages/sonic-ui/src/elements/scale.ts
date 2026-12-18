@@ -7,6 +7,18 @@ import { placeChildren } from '#lib/render.ts';
 
 type ScaleMark = HTMLElement | SVGElement;
 
+function isScaleMark(child: Node): boolean {
+	return child instanceof Element && child.matches('[data-sonic-value]');
+}
+
+function isScaleLed(child: Node): boolean {
+	return child instanceof Element && child.matches('.sonic-led');
+}
+
+export function isScaleChild(child: Node): boolean {
+	return isScaleMark(child) || isScaleLed(child);
+}
+
 function scaleValue(mark: ScaleMark): number {
 	const text = mark.dataset.sonicValue?.trim();
 
@@ -50,10 +62,11 @@ export function bindScale(
 		{
 			control,
 			copy: scaleMark,
-			isCopied: (child) => child instanceof Element && child.matches('[data-sonic-value]'),
-			isPassed: (child) => child instanceof Element && child.matches('.sonic-led'),
+			isCopied: isScaleMark,
+			isPassed: isScaleLed,
 			place: (copies) => {
 				placeChildren(marks, copies);
+				control.toggleAttribute('data-_sonic-scale', copies.length > 0);
 				render();
 			},
 		},

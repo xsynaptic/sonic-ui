@@ -1,5 +1,6 @@
+import type { PeaksSource } from '@xsynaptic/sonic-ui';
+
 import {
-	formatClock,
 	formatPercent,
 	parsePercent,
 	SonicButton,
@@ -10,6 +11,7 @@ import {
 	SonicWaveform,
 	SonicWavestrip,
 } from '@xsynaptic/sonic-ui';
+import { formatClock } from '@xsynaptic/sonic-ui/clock';
 
 import type { ControlsOf } from '#scripts/find.ts';
 import type { StreamState } from '#scripts/web-player/stream.ts';
@@ -37,8 +39,6 @@ interface Bar extends ControlsOf<typeof barSpec> {
 	seekButtons: Array<SonicButton>;
 	zoomButtons: Array<SonicButton>;
 }
-
-const zoomLadder = [30, 45, 70, 105, 160];
 
 const spokenUnits = [
 	['hour', 3600],
@@ -102,11 +102,10 @@ function renderAvailability(state: StreamState, bar: Bar): void {
 	}
 }
 
-function renderTrack({ samples, track }: StreamState, bar: Bar): void {
+function renderTrack({ track }: StreamState, bar: Bar): void {
 	for (const strip of [bar.seek, bar.wave, bar.detail]) strip.max = track.durationSeconds;
 	for (const strip of [bar.wave, bar.detail]) strip.markers = track.cues;
 	bar.wave.peaks = track.peaks;
-	bar.detail.peaks = { pairsPerSecond, samples };
 }
 
 function renderPosition(state: StreamState, bar: Bar): void {
@@ -117,7 +116,6 @@ function renderPosition(state: StreamState, bar: Bar): void {
 	bar.wave.buffered = state.buffered;
 	if (bar.detail.playing !== isPlaying) bar.detail.playing = isPlaying;
 	if (bar.detail.playbackRate !== state.rate) bar.detail.playbackRate = state.rate;
-	bar.detail.pending = state.pending;
 }
 
 function bindControls(root: Element, stream: ReturnType<typeof createStream>, bar: Bar): void {
@@ -177,14 +175,25 @@ function bindPlayer(root: Element): void {
 	const bar = readBar(root);
 	const stream = createStream(tracks);
 	let shownSamples: Int8Array | undefined;
+	let detail: PeaksSource | undefined;
 	const loop = frameLoop((elapsedSeconds) => {
 		const { hasLanded, isActive } = stream.tick(elapsedSeconds);
 		const { state } = stream;
 
-		if (hasLanded) bar.detail.repaint();
 		if (state.samples !== shownSamples) {
 			shownSamples = state.samples;
 			renderTrack(state, bar);
+			detail = {
+				peaks: { pairsPerSecond, samples: state.samples },
+				pending: () => stream.state.pending,
+				request: (fromSeconds, toSeconds) => {
+					stream.wantSamples(fromSeconds, toSeconds);
+					loop.wake();
+				},
+			};
+			bar.detail.source = detail;
+		} else if (hasLanded) {
+			bar.detail.source = detail;
 		}
 		if (bar.play.pressed !== state.isPlaying) bar.play.pressed = state.isPlaying;
 		renderText(state, bar);
@@ -195,12 +204,8 @@ function bindPlayer(root: Element): void {
 	});
 
 	bindControls(root, stream, bar);
-	bindZoom({ buttons: bar.zoomButtons, ladder: zoomLadder, start: 2, waveform: bar.detail });
+	bindZoom({ buttons: bar.zoomButtons, waveform: bar.detail });
 	bar.detail.readTime = () => stream.state.positionSeconds;
-	bar.detail.requestPeaks = (fromSeconds, toSeconds) => {
-		stream.wantSamples(fromSeconds, toSeconds);
-		loop.wake();
-	};
 	root.addEventListener('change', loop.wake);
 	root.addEventListener('click', loop.wake);
 	loop.start();

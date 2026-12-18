@@ -1,5 +1,11 @@
 # @xsynaptic/sonic-ui
 
+## 0.42.0
+
+### Minor Changes
+
+- Breaking: the waveform draws from a `source`, replacing `peaks`, `bands`, `pending` and `requestPeaks`; `formatClock` and `parseClock` move to `./clock`; `button.css` and `dial.css` need more material sheets (see the README table). New: hints, `popovertarget` on the button, `.sonic-well`, `data-sonic-element`, `--sonic-corner-shape`, `zoom-steps` and the strip's `renderReadout`.
+
 ## 0.41.0
 
 ### Minor Changes

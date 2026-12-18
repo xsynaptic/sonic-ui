@@ -11,7 +11,7 @@ import {
 	tickColumn,
 } from './canvas-probe.ts';
 import { clear, systemColour } from './colour.ts';
-import { mouseOnly, noForcedColours } from './pointer.ts';
+import { noForcedColours } from './pointer.ts';
 import { stillTransitions } from './state.ts';
 
 // A part paints at all only if it opts out; forced colours drop gradients and force backgrounds to Canvas
@@ -162,6 +162,22 @@ test('a hovered or latched cap keeps to system colours, and a disabled latched c
 	const disabledOption = await paintOf(page, '#mode [aria-checked="true"] .sonic-segmented-cap');
 
 	expect([disabledButton.colour, disabledOption.colour]).toEqual([grayText, grayText]);
+});
+
+test('a held button that is off draws no glow and keeps its ink', async ({ page }) => {
+	const button = page.locator('#mute .sonic-button');
+	const legend = button.locator('.sonic-button-cap > svg');
+
+	await button.hover();
+
+	const ink = await legend.evaluate((element) => getComputedStyle(element).color);
+
+	await page.mouse.down();
+	await expect(legend).toHaveCSS('color', ink);
+	expect(await button.evaluate((element) => getComputedStyle(element, '::before').content)).toBe(
+		'none',
+	);
+	await page.mouse.up();
 });
 
 test('a bare blank cap is edged by its rim alone', async ({ page }) => {
@@ -428,11 +444,8 @@ test('each part at rest paints in its system colours', async ({ page }) => {
 });
 
 test('a held or disabled point keeps a Canvas core under its ring, as does a held puck', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await stillTransitions(page);
 
 	const [canvas, grayText, highlight] = [
@@ -531,12 +544,16 @@ test('a wavestrip plays in opaque Highlight, a waveform, its RMS body too, and a
 		host.style.setProperty('--sonic-waveform-tint-palette', 'rgb(255 0 0)');
 		host.style.setProperty('--sonic-waveform-tint-dynamics', 'onsets');
 		host.style.setProperty('--sonic-waveform-edge-shade', '0.8');
-		host.peaks = {
-			pairsPerSecond: 10,
-			rms: new Int8Array(3000).fill(64),
-			samples: Int8Array.from({ length: 6000 }, (_sample, index) => (index % 2 ? 127 : -128)),
+		host.source = {
+			bands: { bandCount: 1, framesPerSecond: 10, levels: new Uint8Array(3000).fill(255) },
+			peaks: {
+				pairsPerSecond: 10,
+				rms: new Int8Array(3000).fill(64),
+				samples: Int8Array.from({ length: 6000 }, (_sample, index) => (index % 2 ? 127 : -128)),
+			},
+			pending: () => [],
+			request: () => [],
 		};
-		host.bands = { bandCount: 1, framesPerSecond: 10, levels: new Uint8Array(3000).fill(255) };
 	});
 
 	const wave = await paintedColour(waveform, canvasText);
@@ -599,11 +616,21 @@ test('a next wave paints in opaque GrayText, untinted and unfaded, whatever its 
 		host.style.setProperty('--sonic-waveform-adjacent-tint-palette', 'rgb(255 0 0), rgb(0 0 255)');
 		host.style.setProperty('--sonic-waveform-adjacent-opacity', '0.5');
 		host.nextWave = {
-			bands: { bandCount: 2, framesPerSecond: 10, levels, medians: [120, 120], minDecibels: -48 },
 			durationSeconds: 60,
-			peaks: {
-				pairsPerSecond: 10,
-				samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+			source: {
+				bands: {
+					bandCount: 2,
+					framesPerSecond: 10,
+					levels,
+					medians: [120, 120],
+					minDecibels: -48,
+				},
+				peaks: {
+					pairsPerSecond: 10,
+					samples: Int8Array.from({ length: 1200 }, (_sample, index) => (index % 2 ? 127 : -128)),
+				},
+				pending: () => [],
+				request: () => [],
 			},
 		};
 		host.value = 299;

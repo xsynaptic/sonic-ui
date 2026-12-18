@@ -12,7 +12,10 @@ export default defineConfig({
 		include: ['**/*.test.ts'],
 		restoreMocks: true,
 		setupFiles: [
+			'packages/sonic-ui/test/fakes.ts',
+			'packages/sonic-ui/test/stand-in.ts',
 			'packages/sonic-ui/test/setup.ts',
+			'packages/sonic-ui/test/console.ts',
 			...(STRYKER_MUTATOR_WORKER === undefined ? [] : ['packages/sonic-ui/test/stryker-seed.ts']),
 		],
 		silent: 'passed-only',

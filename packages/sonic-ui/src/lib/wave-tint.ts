@@ -31,7 +31,7 @@ export interface TintReading {
 	dynamics: number;
 }
 
-export interface ZoneColours {
+export interface ZoneOklch {
 	base: Oklch;
 	peaks: Oklch;
 }
@@ -124,11 +124,7 @@ function bodyAndRest(cell: TintCell, reading: TintReading, palette: TintPalette)
  * With no hue source the dynamics move along the palette, and with one they only brighten or dim the hue
  * The peaks zone moves part of the way toward the surface, so it always sits between the body and the backdrop
  */
-export function zoneColours(
-	cell: TintCell,
-	reading: TintReading,
-	palette: TintPalette,
-): ZoneColours {
+export function zoneColours(cell: TintCell, reading: TintReading, palette: TintPalette): ZoneOklch {
 	const [base, rest] = bodyAndRest(cell, reading, palette);
 	const towardSurface = palette.peaksDepth * (palette.surfaceLightness - rest.lightness);
 

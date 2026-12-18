@@ -1,11 +1,24 @@
-import { expect, test } from 'vitest';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { assert, expect, test } from 'vitest';
 
-import '#define/meter.ts';
-import '#define/number.ts';
-import '#define/segmented.ts';
-import '#define/xy.ts';
+import '#define.ts';
 
 import { mountControl, nextTask } from './helpers.ts';
+
+const definitions = readdirSync(path.join(import.meta.dirname, '../src/define'));
+
+function drawnPart(host: HTMLElement): Element | null {
+	return host.querySelector(`:scope > .sonic-${host.dataset.sonicElement ?? ''}`);
+}
+
+const drawnTags = definitions
+	.map((file) => `sonic-${path.basename(file, '.ts')}`)
+	.filter(
+		(tag) =>
+			customElements.get(tag) !== undefined &&
+			Reflect.get(document.createElement(tag), 'control') instanceof HTMLElement,
+	);
 
 function styleOf(selector: string, name: string): string | undefined {
 	return document.querySelector<HTMLElement>(selector)?.style.getPropertyValue(name);
@@ -29,25 +42,20 @@ test('a meter whose control is removed puts it back and draws on it', async () =
 	expect(styleOf('sonic-meter > .sonic-meter', '--_sonic-meter-bar')).toBe('0.25');
 });
 
-test('an XY pad emptied by innerHTML puts its control back and draws on it', async () => {
-	const { control, host } = mountControl('sonic-xy', 'x-min="-50" x-max="50" y-max="10"');
+test.each([
+	['sonic-xy', 'xy'],
+	['sonic-segmented', 'segmented'],
+] as const)(
+	'a morph that strips the attributes of %s puts back its element attribute',
+	async (tag, kind) => {
+		const { host } = mountControl(tag, '');
 
-	host.replaceChildren();
-	await nextTask();
-	host.x = 25;
+		delete host.dataset.sonicElement;
+		await nextTask();
 
-	expect(host.querySelector('.sonic-xy')).toBe(control);
-	expect(styleOf('sonic-xy > .sonic-xy', '--_sonic-xy-x')).toBe('0.75');
-});
-
-test('a morph back to server HTML that held a stale control leaves the one live control', async () => {
-	const { control, host } = mountControl('sonic-xy', '');
-
-	host.innerHTML = '<div class="sonic-xy"><div class="sonic-xy-puck"></div></div>';
-	await nextTask();
-
-	expect([...host.children]).toEqual([control]);
-});
+		expect(host.dataset.sonicElement).toBe(kind);
+	},
+);
 
 test('a morph that replaces the options of a segmented control leaves one group, redrawn', async () => {
 	const { control, host } = mountControl(
@@ -98,3 +106,21 @@ test('a segmented control parsed from its own outerHTML holds one group and one 
 		['HP', true],
 	]);
 });
+
+test.each(drawnTags)(
+	'%s puts back its control and its element attribute after a morph deletes both',
+	async (tag) => {
+		document.body.innerHTML = `<${tag}></${tag}>`;
+		const host = document.querySelector<HTMLElement>(tag);
+		const control = host && drawnPart(host);
+		const kind = host?.dataset.sonicElement;
+		assert(host && control, `The ${tag} drew no control`);
+
+		delete host.dataset.sonicElement;
+		host.replaceChildren();
+		await nextTask();
+
+		expect(host.dataset.sonicElement).toBe(kind);
+		expect(drawnPart(host)).toBe(control);
+	},
+);

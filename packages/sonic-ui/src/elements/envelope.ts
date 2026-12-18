@@ -1,14 +1,19 @@
-import type { FieldGesture, FieldHold } from '#elements/field-gesture.ts';
+import type { FieldDrag, FieldTravel } from '#elements/field-drag.ts';
+import type { DragGrab } from '#elements/value-drag.ts';
 import type { ValueLink } from '#elements/value-element.ts';
 import type { AdsrCurves, AdsrProportions, AdsrShape } from '#lib/adsr-shape.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { FieldAxis, FieldPoint } from '#lib/field.ts';
+import type { PressArbiter } from '#lib/press-arbiter.ts';
 
-import { bindFieldGesture } from '#elements/field-gesture.ts';
+import { createFieldDrag, fieldGrab } from '#elements/field-drag.ts';
 import { Readout } from '#elements/readout.ts';
 import { SonicElement } from '#elements/sonic-element.ts';
 import { linkValue, SonicValueElement } from '#elements/value-element.ts';
 import { adsrPath, adsrShape, adsrStages, timeStages } from '#lib/adsr-shape.ts';
+import { isMenuPress, isResetPress } from '#lib/modifier-press.ts';
+import { bindPresses } from '#lib/press-arbiter.ts';
+import { createRebindOnce } from '#lib/rebind-once.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
 
@@ -31,11 +36,13 @@ interface Drive {
 	binding: Binding;
 }
 
-interface HandleHold extends FieldHold {
+interface HandlePress {
 	drives: Array<Drive>;
 	isFlipped: boolean;
 	part: HTMLElement;
 }
+
+type HandleGrab = DragGrab & HandlePress;
 
 const curveStages = ['attack', 'decay', 'release'] as const;
 
@@ -142,7 +149,7 @@ export class SonicEnvelope extends SonicElement {
 
 	// fallow-ignore-next-line code-duplication -- one accessor pair per property
 	get pointerType(): string | undefined {
-		return this.#gesture?.pointerType();
+		return this.#presses?.pointerType(this.#gesture.drag);
 	}
 
 	get readout(): boolean {
@@ -198,7 +205,7 @@ export class SonicEnvelope extends SonicElement {
 
 	readonly #floor = requireChild(this.control, '.sonic-envelope-floor', SVGElement);
 
-	#gesture: FieldGesture<HandleHold> | undefined;
+	readonly #gesture = this.#createGesture();
 
 	readonly #graph = requireChild(this.control, '.sonic-envelope-graph', SVGElement);
 
@@ -212,22 +219,29 @@ export class SonicEnvelope extends SonicElement {
 
 	readonly #line = requireChild(this.control, '.sonic-envelope-line', SVGElement);
 
+	#presses: PressArbiter | undefined;
+
 	readonly #readout = new Readout(
 		requireChild(this.control, '.sonic-envelope-readout', HTMLDivElement),
 	);
 
+	readonly #rebindOnce = createRebindOnce({
+		bind: () => {
+			this.#bind();
+		},
+		isBound: () => this.isBound(),
+	});
+
 	readonly #reticle = requireChild(this.control, '.sonic-envelope-reticle', HTMLDivElement);
 
 	#shape: AdsrShape = adsrShape({});
-
-	readonly #waiting = new Set<unknown>();
 
 	readonly #warned = new Set<string>();
 
 	attributeChangedCallback(name: string): void {
 		if (!this.isBound()) return;
 		if (name === 'disabled') {
-			this.#gesture?.end();
+			this.#presses?.end();
 			this.#draw();
 			return;
 		}
@@ -246,9 +260,16 @@ export class SonicEnvelope extends SonicElement {
 	}
 
 	protected connect(signal: AbortSignal): void {
-		this.keepControl(signal);
 		this.#bind();
-		this.#bindPointer(this.control, signal);
+		this.#presses = bindPresses(
+			this.control,
+			{
+				admit: (event) =>
+					!isMenuPress(event) && !(isResetPress(event) && this.#resetCurve(event.target)),
+				owners: [this.#gesture.drag],
+			},
+			signal,
+		);
 		signal.addEventListener(
 			'abort',
 			() => {
@@ -260,7 +281,7 @@ export class SonicEnvelope extends SonicElement {
 
 	#bind(): void {
 		this.#isBindingStale = false;
-		this.#gesture?.end();
+		this.#presses?.end();
 		this.#unbind();
 		for (const name of bindable) {
 			const element = this.#resolve(name);
@@ -276,40 +297,35 @@ export class SonicEnvelope extends SonicElement {
 		this.#draw();
 	}
 
-	#bindPointer(envelope: HTMLElement, signal: AbortSignal): void {
-		this.#gesture = bindFieldGesture(
-			envelope,
-			{
-				element: this,
-				grab: (event) => this.#grab(event),
-				input: ({ drives }, next) => {
-					this.#isDriving = true;
-					for (const { axis, binding } of drives) {
-						const value = next[axis];
-
-						if (value !== undefined) binding.link.input(value, 'drag');
-					}
-					this.#isDriving = false;
-					this.#draw();
-				},
-				release: ({ drives }, moved) => {
-					for (const { axis, binding } of drives) {
-						if (!moved.includes(axis)) continue;
-
-						binding.link.change('drag');
-					}
-				},
-				renderReadout: () => {
-					this.#renderReadout();
-				},
-				reset: (pressed) => this.#resetCurve(pressed),
-				resetsOnDoublePress: () => true,
-				toggle: (state, isOn) => {
-					this.toggleState(state, isOn);
-				},
+	#createGesture(): FieldDrag<HandleGrab> {
+		return createFieldDrag(this, {
+			changed: () => {
+				this.#renderReadout();
 			},
-			signal,
-		);
+			control: this.control,
+			doublePressed: (pressed) => {
+				this.#resetCurve(pressed);
+			},
+			grab: (event) => this.#grab(event),
+			input: ({ drives }, next) => {
+				this.#isDriving = true;
+				for (const { axis, binding } of drives) {
+					const value = next[axis];
+
+					if (value !== undefined) binding.link.input(value, 'drag');
+				}
+				this.#isDriving = false;
+				this.#draw();
+			},
+			release: ({ drives }, moved) => {
+				for (const { axis, binding } of drives) {
+					if (moved.includes(axis)) binding.link.change('drag');
+				}
+			},
+			toggleState: (state, isOn) => {
+				this.toggleState(state, isOn);
+			},
+		});
 	}
 
 	#curveDrives(stage: string): Array<Drive> {
@@ -384,7 +400,7 @@ export class SonicEnvelope extends SonicElement {
 		];
 	}
 
-	#grab(event: PointerEvent): HandleHold | undefined {
+	#grab(event: PointerEvent): HandleGrab | undefined {
 		const pressed = this.#pressed(event.target);
 		if (!pressed || pressed.drives.length === 0) return undefined;
 
@@ -393,16 +409,16 @@ export class SonicEnvelope extends SonicElement {
 
 		const box = this.#graph.getBoundingClientRect();
 		const travel = { x: Math.max(1, box.width * this.#shape.share), y: Math.max(1, box.height) };
-		const axes: HandleHold['axes'] = {};
+		const axes: FieldTravel = {};
 
 		for (const { axis, binding } of pressed.drives) {
 			axes[axis] = { model: binding.link.model, travelPx: travel[axis] };
 		}
 
-		return { ...pressed, axes };
+		return { ...pressed, ...fieldGrab(axes, pressed.isFlipped) };
 	}
 
-	#pressed(target: EventTarget | null): Omit<HandleHold, 'axes'> | undefined {
+	#pressed(target: EventTarget | null): HandlePress | undefined {
 		const part =
 			target instanceof Element
 				? target.closest<HTMLElement>('.sonic-envelope-handle, .sonic-envelope-curve')
@@ -436,28 +452,18 @@ export class SonicEnvelope extends SonicElement {
 		return adsrShape(proportions, curves);
 	}
 
-	#rebindOnce(key: unknown, arrives: (rebind: () => void) => void): void {
-		if (this.#waiting.has(key)) return;
-
-		this.#waiting.add(key);
-		arrives(() => {
-			this.#waiting.delete(key);
-			if (this.isBound()) this.#bind();
-		});
-	}
-
 	#renderReadout(): void {
-		const drag = this.#gesture?.current();
+		const grab = this.#presses?.current(this.#gesture.drag)?.grab;
 
-		if (!drag) {
+		if (!grab) {
 			this.#readout.close();
 			return;
 		}
 
 		this.#readout.show({
-			anchor: drag.part,
-			isOpen: this.#gesture?.isRevealed() === true && this.readout,
-			text: drag.drives.map(({ binding }) => binding.element.valueText).join(', '),
+			anchor: grab.part,
+			isOpen: this.#gesture.reveal.isRevealed && this.readout,
+			text: grab.drives.map(({ binding }) => binding.element.valueText).join(', '),
 		});
 	}
 

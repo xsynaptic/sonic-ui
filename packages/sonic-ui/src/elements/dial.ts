@@ -1,8 +1,9 @@
 import type { BoxProbe } from '#lib/check-styles.ts';
 
 import { createModulation } from '#elements/modulation.ts';
-import { bindScale } from '#elements/scale.ts';
+import { bindScale, isScaleChild } from '#elements/scale.ts';
 import { SonicValueElement } from '#elements/value-element.ts';
+import { entryInput } from '#elements/value-entry.ts';
 import { requireChild, template } from '#lib/render.ts';
 
 declare global {
@@ -22,14 +23,7 @@ const renderDial = template(
 			<div class="sonic-dial-indicator"></div>
 			<div class="sonic-dial-readout" popover="manual">
 				<span></span>
-				<input
-					autocomplete="off"
-					class="sonic-dial-entry"
-					enterkeyhint="done"
-					hidden
-					spellcheck="false"
-					type="text"
-				/>
+				${entryInput('sonic-dial-entry')}
 			</div>
 		</div>
 	`,
@@ -98,7 +92,7 @@ export class SonicDial extends SonicValueElement {
 			signal,
 		);
 		this.render();
-		this.bindGestures(signal, () => this.upwardAxis('--_sonic-dial-travel'));
+		this.bindGestures(signal, () => this.upwardTravel('--_sonic-dial-travel'));
 	}
 
 	protected draw(): void {
@@ -112,5 +106,9 @@ export class SonicDial extends SonicValueElement {
 
 	protected override isWrapping(): boolean {
 		return this.endless;
+	}
+
+	protected override usesChild(child: Node): boolean {
+		return isScaleChild(child);
 	}
 }

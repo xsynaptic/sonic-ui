@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import { expectEdge, paintedLine, paintedRuns, softEdge, softRuns } from './paint-probe.ts';
-import { boxOf, mouseOnly } from './pointer.ts';
+import { boxOf } from './pointer.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
@@ -35,11 +35,8 @@ test(
 );
 
 test('a scrub slider thickens its groove under the pointer without changing its box, reads out there, and paints a drag from the played edge in the scrub colour', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const slider = page.locator('#seek .sonic-slider');
 	const groove = slider.locator('.sonic-slider-groove');
 	const countLayers = (): Promise<number> =>
@@ -79,11 +76,8 @@ test('a scrub slider thickens its groove under the pointer without changing its 
 });
 
 test('a groove with a hover delay stays thin under the pointer until a press or a focus, and thins at once when the pointer leaves', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const host = page.locator('#seek');
 	const slider = host.locator('.sonic-slider');
 	const groove = slider.locator('.sonic-slider-groove');
@@ -247,6 +241,46 @@ test.describe('a capless strip', () => {
 
 test.describe('a long slider', () => {
 	test.use({ reducedMotion: 'reduce' });
+
+	test('an under-edge joins the groove’s top edge, relief and focus glow without dropping any', async ({
+		page,
+	}) => {
+		const strip = page.locator('#strip');
+		const groove = strip.locator('.sonic-slider-groove');
+		const underEdge = 'rgb(4, 5, 6) 0px 1px 2px 0px';
+		const withUnderEdge = (shadow: string): string =>
+			shadow.replace('rgba(0, 0, 0, 0) 0px 0px 0px 0px', () => underEdge);
+		const shadowOf = (): Promise<string> =>
+			groove.evaluate((element) => getComputedStyle(element).boxShadow);
+		const setToken = (name: string, value: string): Promise<void> =>
+			strip.evaluate(
+				(element, [property, setting]) => {
+					element.style.setProperty(property, setting);
+				},
+				[name, value] as const,
+			);
+
+		const resting = await shadowOf();
+
+		await setToken('--sonic-slider-groove-under-edge', '0 1px 2px rgb(4, 5, 6)');
+		await expect(groove).toHaveCSS('box-shadow', withUnderEdge(resting));
+
+		await strip.getByRole('slider').focus();
+		await page.keyboard.press('PageUp');
+		await setToken('--sonic-slider-groove-under-edge', '');
+		await expect(groove).not.toHaveCSS('box-shadow', resting);
+
+		const focused = await shadowOf();
+
+		await setToken('--sonic-slider-groove-under-edge', '0 1px 2px rgb(4, 5, 6)');
+		await expect(groove).toHaveCSS('box-shadow', withUnderEdge(focused));
+
+		await setToken('--sonic-slider-groove-edge', 'rgb(1, 2, 3)');
+		await expect(groove).toHaveCSS(
+			'box-shadow',
+			`rgb(1, 2, 3) 0px -1px 0px 0px, ${withUnderEdge(focused)}`,
+		);
+	});
 
 	test(
 		'a length of 100% fills the parent, and a capless slider shows its focus on the groove and keeps its readout over the cap to the far end',

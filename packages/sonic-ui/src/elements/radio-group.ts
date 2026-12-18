@@ -1,11 +1,12 @@
 import type { Position } from '#lib/positions.ts';
+import type { PressOwner } from '#lib/press-arbiter.ts';
 
 import { SonicFormElement } from '#elements/form-element.ts';
 import { copyNode } from '#lib/copy-node.ts';
 import { bindKeyPress } from '#lib/key-press.ts';
-import { mirrorChildren } from '#lib/mirror-children.ts';
-import { bindDrag, isInside } from '#lib/pointer-drag.ts';
+import { isInside } from '#lib/pointer.ts';
 import { keyTarget, stepFrom } from '#lib/positions.ts';
+import { bindPresses } from '#lib/press-arbiter.ts';
 import { placeChildren } from '#lib/render.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
 
@@ -38,6 +39,14 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 
 	protected abstract override readonly control: HTMLElement;
 
+	protected override readonly mirror = {
+		copy: copyNode,
+		isCopied: (child: Node) => this.isMirrored(child),
+		place: (copies: Array<Node>) => {
+			this.placeCopies(copies);
+		},
+	};
+
 	#value = '';
 
 	attributeChangedCallback(name: string): void {
@@ -54,26 +63,10 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 		this.options()[index]?.focus();
 	}
 
-	protected claimPress(_index: number, _event: PointerEvent): boolean {
-		return false;
-	}
-
 	protected connect(signal: AbortSignal): void {
 		const group = this.control;
 
 		this.upgradeProperties('value');
-		mirrorChildren(
-			this,
-			{
-				control: group,
-				copy: copyNode,
-				isCopied: (child) => this.isMirrored(child),
-				place: (copies) => {
-					this.placeCopies(copies);
-				},
-			},
-			signal,
-		);
 
 		group.addEventListener(
 			'click',
@@ -85,7 +78,7 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 			},
 			{ signal },
 		);
-		this.#bindPress(group, signal);
+		bindPresses(group, { owners: [...this.pressOwners(), this.#slideOff()] }, signal);
 		bindKeyPress(group, signal);
 		group.addEventListener(
 			'keydown',
@@ -156,6 +149,10 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 		});
 	}
 
+	protected pressOwners(): Array<PressOwner<unknown>> {
+		return [];
+	}
+
 	protected refocusAt(index: number): void {
 		if (this.control.matches(':focus-within')) this.options()[index]?.focus();
 	}
@@ -187,6 +184,11 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 
 	protected abstract renderOption(): HTMLButtonElement;
 
+	protected reset(): void {
+		this.#value = this.getAttribute('value') ?? '';
+		this.render();
+	}
+
 	protected restoreState(state: string): void {
 		this.value = state;
 	}
@@ -202,44 +204,6 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 
 	protected stepFrom(from: number, step: number): number | undefined {
 		return stepFrom(this.positions(), from, { isWrapping: false, step });
-	}
-
-	#bindPress(group: HTMLElement, signal: AbortSignal): void {
-		bindDrag<Press>(
-			group,
-			{
-				grab: (event) => {
-					const index = this.indexOf(event.target);
-					if (index === -1 || this.isDisabled() || this.isOptionDisabled(index)) return;
-					if (this.claimPress(index, event)) return;
-
-					const boxes = this.#optionBoxes();
-
-					this.#markPressed(index);
-
-					return { boxes, index };
-				},
-				lift: (press) => {
-					if (press.index === undefined || this.isDisabled()) return;
-
-					const index = this.releaseTarget(press.index);
-					if (index === undefined) return;
-
-					this.select(index);
-					this.refocusAt(index);
-				},
-				move: (press, event) => {
-					press.index = press.boxes.find(([, box]) =>
-						isInside(box, event.clientX, event.clientY),
-					)?.[0];
-					this.#markPressed(press.index);
-				},
-				release: () => {
-					this.#markPressed(undefined);
-				},
-			},
-			signal,
-		);
 	}
 
 	#copyOptions(copies: Array<Node>): void {
@@ -285,5 +249,38 @@ export abstract class SonicRadioGroupElement extends SonicFormElement {
 			options.find((option) => option.tabIndex === 0);
 
 		if (next !== focused) next?.focus();
+	}
+
+	#slideOff(): PressOwner<Press> {
+		return {
+			grab: (event) => {
+				const index = this.indexOf(event.target);
+				if (index === -1 || this.isDisabled() || this.isOptionDisabled(index)) return;
+
+				const boxes = this.#optionBoxes();
+
+				this.#markPressed(index);
+
+				return { boxes, index };
+			},
+			lift: (press) => {
+				if (press.index === undefined || this.isDisabled()) return;
+
+				const index = this.releaseTarget(press.index);
+				if (index === undefined) return;
+
+				this.select(index);
+				this.refocusAt(index);
+			},
+			move: (press, event) => {
+				press.index = press.boxes.find(([, box]) =>
+					isInside(box, event.clientX, event.clientY),
+				)?.[0];
+				this.#markPressed(press.index);
+			},
+			release: () => {
+				this.#markPressed(undefined);
+			},
+		};
 	}
 }

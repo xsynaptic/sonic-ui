@@ -18,11 +18,6 @@
 		--_sonic-number-aspect-ratio: var(--sonic-number-aspect-ratio, 3);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-number):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-number:not(:defined, [hidden]) {
 		display: block;
 		flex-shrink: 0;
@@ -35,11 +30,6 @@
 		--_sonic-number-travel: var(--sonic-number-travel, 160px);
 		--_sonic-unit: calc(var(--_sonic-number-size) / 32);
 
-		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
-		position: relative;
-		display: grid;
-		flex-shrink: 0;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		place-items: center;
 		inline-size: calc(var(--_sonic-number-size) * var(--_sonic-number-aspect-ratio));
 		block-size: var(--_sonic-number-size);
@@ -68,7 +58,7 @@
 	}
 
 	:is(.sonic-number-value, .sonic-number-entry) {
-		grid-area: 1 / 1;
+		grid-area: var(--_sonic-number-value-area, 1 / 1);
 		max-inline-size: 100%;
 		overflow: hidden;
 		white-space: nowrap;
@@ -89,76 +79,68 @@
 		field-sizing: fixed;
 	}
 
-	:is(.sonic-number-decrement, .sonic-number-increment) {
-		display: none;
-	}
-
-	[arrows] > .sonic-number {
+	.sonic-number[data-_sonic-arrows] {
 		--_sonic-number-arrow-size: min(calc(var(--_sonic-number-size) * 0.75), 25%);
+		--_sonic-number-arrow-display: grid;
+		--_sonic-number-value-area: value;
 
 		grid-template:
 			'decrement value increment' minmax(0, 1fr)
 			/ var(--_sonic-number-arrow-size) minmax(0, 1fr) var(--_sonic-number-arrow-size);
+	}
 
-		> .sonic-number-value,
-		> .sonic-number-entry {
-			grid-area: value;
+	:is(.sonic-number-decrement, .sonic-number-increment) {
+		--_sonic-number-arrow-rest: color-mix(in oklab, currentcolor 55%, transparent);
+		--_sonic-number-arrow-ink: var(--_sonic-number-arrow-hover, var(--_sonic-number-arrow-rest));
+
+		display: var(--_sonic-number-arrow-display, none);
+		place-items: center;
+		place-self: stretch;
+		cursor: var(--_sonic-number-arrow-cursor, pointer);
+		-webkit-touch-callout: none;
+
+		&::before {
+			inline-size: min(calc(var(--_sonic-number-size) * 0.36), 100%);
+			aspect-ratio: 1;
+			content: '';
+			background: var(--_sonic-number-arrow-ink);
+			clip-path: polygon(50% 20%, 90% 60%, 78% 72%, 50% 44%, 22% 72%, 10% 60%);
+			rotate: var(--_sonic-number-arrow-turn);
 		}
 
-		> .sonic-number-decrement,
-		> .sonic-number-increment {
-			--_sonic-number-arrow-rest: color-mix(in oklab, currentcolor 55%, transparent);
-			--_sonic-number-arrow-ink: var(--_sonic-number-arrow-hover, var(--_sonic-number-arrow-rest));
+		&[data-sonic-pressed] {
+			--_sonic-number-arrow-rest: var(--_sonic-lit);
+		}
 
-			display: grid;
-			place-items: center;
-			place-self: stretch;
-			cursor: var(--_sonic-number-arrow-cursor, pointer);
-			-webkit-touch-callout: none;
+		@media (hover: hover) {
+			&:hover {
+				--_sonic-number-arrow-hover: var(--_sonic-number-hover-ink);
+			}
+		}
+
+		@media (forced-colors: active) {
+			--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, ButtonText);
 
 			&::before {
-				inline-size: min(calc(var(--_sonic-number-size) * 0.36), 100%);
-				aspect-ratio: 1;
-				content: '';
-				background: var(--_sonic-number-arrow-ink);
-				clip-path: polygon(50% 20%, 90% 60%, 78% 72%, 50% 44%, 22% 72%, 10% 60%);
-				rotate: var(--_sonic-number-arrow-turn);
+				forced-color-adjust: none;
 			}
 
 			&[data-sonic-pressed] {
-				--_sonic-number-arrow-rest: var(--_sonic-lit);
-			}
-
-			@media (hover: hover) {
-				&:hover {
-					--_sonic-number-arrow-hover: var(--_sonic-number-hover-ink);
-				}
-			}
-
-			@media (forced-colors: active) {
-				--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, ButtonText);
-
-				&::before {
-					forced-color-adjust: none;
-				}
-
-				&[data-sonic-pressed] {
-					--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, Highlight);
-				}
+				--_sonic-number-arrow-rest: var(--_sonic-number-forced-ink, Highlight);
 			}
 		}
+	}
 
-		> .sonic-number-decrement {
-			--_sonic-number-arrow-turn: -90deg;
+	.sonic-number-decrement {
+		--_sonic-number-arrow-turn: -90deg;
 
-			grid-area: decrement;
-		}
+		grid-area: decrement;
+	}
 
-		> .sonic-number-increment {
-			--_sonic-number-arrow-turn: 90deg;
+	.sonic-number-increment {
+		--_sonic-number-arrow-turn: 90deg;
 
-			grid-area: increment;
-		}
+		grid-area: increment;
 	}
 
 	:enabled > .sonic-number {

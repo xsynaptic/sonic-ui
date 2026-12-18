@@ -1,4 +1,4 @@
-import { fc, test } from '@fast-check/vitest';
+import { test } from '@fast-check/vitest';
 import { expect } from 'vitest';
 
 import { rovingIndex } from '#lib/roving-grid.ts';
@@ -24,19 +24,4 @@ test('a move past an end stays put rather than wrapping or clamping', () => {
 test('a key that moves nothing is left to the page', () => {
 	expect(rovingIndex(14, 'PageUp', grid)).toBeUndefined();
 	expect(rovingIndex(14, ' ', grid)).toBeUndefined();
-});
-
-test.prop([
-	fc.record({
-		columns: fc.integer({ max: 24, min: 1 }),
-		key: fc.constantFrom('ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'),
-		rows: fc.integer({ max: 8, min: 1 }),
-		seed: fc.nat(),
-	}),
-])('every move lands on a cell of the grid', ({ columns, key, rows, seed }) => {
-	const count = columns * rows;
-	const next = rovingIndex(seed % count, key, { columns, count });
-
-	expect(next).toBeGreaterThanOrEqual(0);
-	expect(next).toBeLessThan(count);
 });

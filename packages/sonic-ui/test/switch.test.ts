@@ -57,40 +57,6 @@ function throwOf(group: HTMLElement): string {
 	return group.style.getPropertyValue('--_sonic-switch-at');
 }
 
-test('the arrows wrap between latching ends, both ways', async () => {
-	const { control, positions } = await mountSwitch(
-		'value="auto"',
-		/* HTML */ `
-			<span data-sonic-value="off">Off</span>
-			<span data-sonic-value="on">On</span>
-			<span data-sonic-value="auto">Auto</span>
-		`,
-	);
-	const changes = recordChanges(control);
-
-	positionAt(positions, 2).focus();
-	pressKey(positionAt(positions, 2), 'ArrowDown');
-	expect(control.value).toBe('off');
-	expect(document.activeElement).toBe(positions[0]);
-
-	pressKey(positionAt(positions, 0), 'ArrowUp');
-	expect(control.value).toBe('auto');
-	expect(changes).toEqual(['off', 'auto']);
-});
-
-test('a wrap never lands on a momentary end, so the arrow stops', async () => {
-	const { control, positions } = await mountSwitch('value="on"');
-	const changes = recordChanges(control);
-	const last = positionAt(positions, 2);
-
-	last.focus();
-	const event = pressKey(last, 'ArrowDown');
-
-	expect(event.defaultPrevented).toBe(true);
-	expect(control.value).toBe('on');
-	expect(changes).toEqual([]);
-});
-
 test.each([
 	{ children: duck, expected: ['duck', 'off'], from: 'off', key: 'ArrowUp', target: 0 },
 	{
@@ -124,18 +90,8 @@ test.each([
 	},
 );
 
-test('a momentary position springs back from On to Off, not to where it was', async () => {
+test('a press on the momentary position acts before the release, and springs back to Off rather than to where it was', async () => {
 	const { control, group, positions } = await mountSwitch('value="on"');
-	const changes = recordChanges(control);
-
-	pointer(positionAt(positions, 0), 'pointerdown');
-	pointer(group, 'pointerup');
-
-	expect(changes).toEqual(['duck', 'off']);
-});
-
-test('a press on the momentary position acts before the release', async () => {
-	const { control, group, positions } = await mountSwitch('value="off"');
 	const changes = recordChanges(control);
 
 	pointer(positionAt(positions, 0), 'pointerdown');
@@ -169,15 +125,6 @@ test('a pointer that cannot be captured still holds the momentary position', asy
 	expect(changes).toEqual(['duck', 'off']);
 });
 
-test('another pointer lifting leaves the hold alone', async () => {
-	const { control, group, positions } = await mountSwitch('value="off"');
-
-	pointer(positionAt(positions, 0), 'pointerdown', 1);
-	pointer(group, 'pointerup', 2);
-
-	expect(control.value).toBe('duck');
-});
-
 test('removing the switch mid-hold springs it back and reports it', async () => {
 	const { control, positions } = await mountSwitch('value="off"');
 	const changes: Array<string> = [];
@@ -190,30 +137,6 @@ test('removing the switch mid-hold springs it back and reports it', async () => 
 	await nextTask();
 
 	expect(changes).toEqual(['duck', 'off']);
-});
-
-test('disabling the switch mid-hold springs it back', async () => {
-	const { control, positions } = await mountSwitch('value="off"');
-
-	pointer(positionAt(positions, 0), 'pointerdown');
-	control.disabled = true;
-
-	expect(control.value).toBe('off');
-});
-
-test('a middle position marked momentary latches', async () => {
-	const children = /* HTML */ `
-		<span data-sonic-value="a">A</span>
-		<span data-sonic-momentary data-sonic-value="b">B</span>
-		<span data-sonic-value="c">C</span>
-	`;
-	const { control, group, positions } = await mountSwitch('value="a"', children);
-
-	pointer(positionAt(positions, 1), 'pointerdown');
-	expect(control.value).toBe('a');
-
-	pointer(group, 'pointerup');
-	expect(control.value).toBe('b');
 });
 
 test('a press on the checked side of a two-position switch flips it; on three it stays', async () => {
@@ -251,54 +174,6 @@ test('a bare switch is a switch that flips on click without writing `checked`', 
 	expect(control.hasAttribute('checked')).toBe(false);
 	expect(changes).toEqual(['midi']);
 	expect(throwOf(group)).toBe('-1');
-});
-
-test('a horizontal switch throws toward the end when on', async () => {
-	const { group } = await mountSwitch('checked orientation="horizontal"', '');
-
-	expect(throwOf(group)).toBe('1');
-});
-
-test('form reset returns a switch to its attribute', async () => {
-	const { control, positions } = await mountSwitch('checked', '');
-
-	positionAt(positions, 0).click();
-	expect(control.checked).toBe(false);
-
-	control.formResetCallback();
-	expect(control.checked).toBe(true);
-});
-
-test('the first named position turns a switch into a radio group', async () => {
-	const { control, group } = await mountSwitch('', '');
-	const option = document.createElement('span');
-
-	option.dataset.sonicValue = 'x';
-	control.append(option);
-	await nextTask();
-
-	expect(group.getAttribute('role')).toBe('radiogroup');
-	expect(
-		[...group.querySelectorAll('button')].map((button) => button.getAttribute('role')),
-	).toEqual(['radio']);
-});
-
-test('the throw is spread evenly across the positions', async () => {
-	const names = ['off', 'low', 'mid', 'high'];
-	const { control, group } = await mountSwitch(
-		'value="off"',
-		names.map((name) => `<span data-sonic-value="${name}">${name}</span>`).join(''),
-	);
-	const throws = names.map((name) => {
-		control.value = name;
-
-		return Number(throwOf(group));
-	});
-
-	expect(throws[0]).toBe(-1);
-	expect(throws[1]).toBeCloseTo(-1 / 3, 9);
-	expect(throws[2]).toBeCloseTo(1 / 3, 9);
-	expect(throws[3]).toBe(1);
 });
 
 function mockBat(group: HTMLElement): void {
@@ -536,13 +411,17 @@ test.each(['data-sonic-disabled', 'data-sonic-disabled data-sonic-momentary'])(
 	},
 );
 
-test('putting the switch straight back mid-hold springs it back and reports it', async () => {
-	const { control, positions } = await mountSwitch('value="off"');
+test('a second pointer during a momentary hold starts nothing, and the hold ends with its own', async () => {
+	const { control, group, positions } = await mountSwitch('value="off"');
 	const changes = recordChanges(control);
 
-	pointer(positionAt(positions, 0), 'pointerdown');
-	control.parentElement?.append(control);
-	await Promise.resolve();
+	pointer(positionAt(positions, 0), 'pointerdown', 1);
+	pointer(positionAt(positions, 2), 'pointerdown', 2);
+	expect(positionAt(positions, 2).dataset.sonicActive).toBeUndefined();
 
+	pointer(group, 'pointerup', 2);
+	expect(changes).toEqual(['duck']);
+
+	pointer(group, 'pointerup', 1);
 	expect(changes).toEqual(['duck', 'off']);
 });

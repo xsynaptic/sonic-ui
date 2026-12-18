@@ -7,24 +7,47 @@
 }
 
 @layer sonic.control {
+	/* `--_sonic-led-lit` and `--_sonic-led-idle` are empty when they apply and `initial` when they don't, so a value built on one is either itself or invalid and falls back */
 	.sonic-led {
 		--_sonic-led-size: var(--sonic-led-size, 0.5rem);
 		--_sonic-led-lens-ratio: var(--sonic-led-lens-ratio, calc(0.8 - 0.175 * var(--_sonic-relief)));
 		--_sonic-unit: calc(var(--_sonic-led-size) / 8);
+		--_sonic-led-halo:
+			var(--_sonic-led-lit)
+				radial-gradient(
+					closest-side,
+					color-mix(in oklab, var(--_sonic-lit) calc(40% * var(--_sonic-relief)), transparent)
+						calc(var(--_sonic-led-lens-ratio) * 100%),
+					transparent
+				),
+			var(--_sonic-lens-bezel);
+		--_sonic-led-lit-lens: var(--_sonic-led-lit)
+			radial-gradient(
+				closest-side,
+				color-mix(
+					in oklab,
+					var(--_sonic-lit) calc(100% - 45% * var(--_sonic-relief)),
+					var(--_sonic-shine)
+				),
+				var(--_sonic-lit)
+			);
+		--_sonic-led-idle-lens:
+			var(--_sonic-led-idle) var(--_sonic-lens-glint),
+			color-mix(in oklab, var(--_sonic-lit) 35%, var(--_sonic-lens-glass));
 
 		position: relative;
 		display: inline-block;
 		flex-shrink: 0;
 		inline-size: var(--_sonic-led-size);
 		block-size: var(--_sonic-led-size);
-		background: var(--_sonic-lens-bezel);
+		background: var(--_sonic-led-halo, var(--_sonic-lens-bezel));
 		border-radius: 50%;
 
 		&::after {
 			position: absolute;
 			inset: calc(var(--_sonic-led-size) * (1 - var(--_sonic-led-lens-ratio)) / 2);
 			content: '';
-			background: var(--_sonic-lens);
+			background: var(--_sonic-led-lit-lens, var(--_sonic-led-idle-lens, var(--_sonic-lens)));
 			border-radius: inherit;
 		}
 
@@ -32,13 +55,17 @@
 			--_sonic-lit-ok: Mark;
 			--_sonic-lit-warning: Highlight;
 			--_sonic-lit-danger: Mark;
+			--_sonic-led-forced-lens: var(--_sonic-led-lit) var(--_sonic-lit);
+			--_sonic-led-forced-lit-edge: var(--_sonic-led-lit) CanvasText;
+			--_sonic-led-forced-idle-edge: var(--_sonic-led-idle) var(--_sonic-lit);
 
 			forced-color-adjust: none;
 			background: none;
 
 			&::after {
-				background: GrayText;
-				box-shadow: 0 0 0 1px CanvasText;
+				background: var(--_sonic-led-forced-lens, GrayText);
+				box-shadow: 0 0 0 1px
+					var(--_sonic-led-forced-lit-edge, var(--_sonic-led-forced-idle-edge, CanvasText));
 			}
 		}
 	}
@@ -55,75 +82,34 @@
 		--_sonic-lit: var(--_sonic-lit-danger);
 	}
 
-	/* Before the lit rule, which a latched button's LED also matches */
-
-	/* fallow-ignore-next-line css-selector-complexity -- an LED reads idle from its own state or from an armed or busy enabled button around it */
-	.sonic-led:is(
-		[data-sonic-lit='idle'],
-		:where(:is([armed], [busy]) > .sonic-button:not(:disabled, [aria-disabled='true'])) *
-	) {
-		&::after {
-			background:
-				var(--_sonic-lens-glint),
-				color-mix(in oklab, var(--_sonic-lit) 35%, var(--_sonic-lens-glass));
-		}
-
-		@media (forced-colors: active) {
-			&::after {
-				background: GrayText;
-				box-shadow: 0 0 0 1px var(--_sonic-lit);
-			}
-		}
+	.sonic-led[data-sonic-lit='idle'],
+	[armed] > .sonic-button,
+	[busy] > .sonic-button {
+		--_sonic-led-idle: ;
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- an LED reads lit from its own state, a latched button or option, a toggle position, or sitting beside a control at its origin */
-	.sonic-led:is(
-		[data-sonic-lit]:where(:not([data-sonic-lit='idle'])),
-		:where(
-				.sonic-button:is([aria-pressed='true'], [aria-expanded='true']),
-				[momentary] > .sonic-button[data-sonic-pressed],
-				.sonic-segmented-option[aria-checked='true']
-			)
-			*,
-		:where(:not(:disabled) > :is([data-sonic-at-origin] ~ *, :has(~ [data-sonic-at-origin])))
-	),
-	:where(
-			.sonic-toggle:has(
-				> [role='switch'][aria-checked='true'],
-				> [aria-checked='true'] [data-sonic-lit]
-			)
-		)
-		> .sonic-toggle-cap
-		> .sonic-led {
-		background:
-			radial-gradient(
-				closest-side,
-				color-mix(in oklab, var(--_sonic-lit) calc(40% * var(--_sonic-relief)), transparent)
-					calc(var(--_sonic-led-lens-ratio) * 100%),
-				transparent
-			),
-			var(--_sonic-lens-bezel);
+	.sonic-button:is(:disabled, [aria-disabled='true']) {
+		--_sonic-led-idle: initial;
+	}
 
-		&::after {
-			background: radial-gradient(
-				closest-side,
-				color-mix(
-					in oklab,
-					var(--_sonic-lit) calc(100% - 45% * var(--_sonic-relief)),
-					var(--_sonic-shine)
-				),
-				var(--_sonic-lit)
-			);
-		}
+	.sonic-led[data-sonic-lit]:not([data-sonic-lit='idle']),
+	.sonic-button[aria-pressed='true'],
+	.sonic-button[aria-expanded='true'],
+	[momentary] > .sonic-button[data-sonic-pressed],
+	.sonic-segmented-option[aria-checked='true'],
+	[data-_sonic-checked] > .sonic-toggle-cap,
+	[data-_sonic-on] > .sonic-toggle-cap,
+	[data-sonic-at-origin] ~ .sonic-led {
+		--_sonic-led-lit: ;
+	}
 
-		@media (forced-colors: active) {
-			background: none;
+	/* fallow-ignore-next-line css-selector-complexity -- an LED written before its control is lit by the at-origin state on the control's drawn part, which comes after it, so only `:has()` reaches back; carrying the state on the host instead would add a public host attribute for this one case */
+	.sonic-led:has(~ [data-sonic-at-origin]) {
+		--_sonic-led-lit: ;
+	}
 
-			&::after {
-				background: var(--_sonic-lit);
-				box-shadow: 0 0 0 1px CanvasText;
-			}
-		}
+	:disabled > .sonic-led {
+		--_sonic-led-lit: initial;
 	}
 
 	.sonic-button:disabled .sonic-led,

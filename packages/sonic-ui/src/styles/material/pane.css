@@ -11,62 +11,77 @@
 }
 
 @layer sonic.material {
-	/* A definite cell, so percentage-sized content fills the glass; a canvas sized to its own box would feed back */
-
 	.sonic-screen {
 		--_sonic-glass-depth: var(--sonic-glass-depth, var(--_sonic-relief));
 		--_sonic-glass-texture: var(--sonic-glass-texture, var(--_sonic-relief));
+		--_sonic-glass-bloom: var(--sonic-glass-bloom, var(--_sonic-glass-depth));
+		--_sonic-glass-scan: var(--sonic-glass-scan, var(--_sonic-glass-texture));
+		--_sonic-glass-curve: var(--sonic-glass-curve, 0);
 		--_sonic-glass-pitch: max(2px, round(2 * var(--_sonic-unit), 1px));
+		--_sonic-glass-breath: none;
+		--_sonic-glass-padded: clamp(0, 1000 * var(--_sonic-screen-inset-ratio), 1);
+		--_sonic-glass-inset: var(--_sonic-glass-padded);
+		--_sonic-sheen-turn: var(--sonic-sheen-turn, 0deg);
 
-		position: relative;
-		box-sizing: border-box;
-		display: grid;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-		place-items: center;
-		font-family: var(--sonic-glass-font, inherit);
-		color: var(--_sonic-glass-text);
-		background: var(--_sonic-glass-fill);
+		background:
+			repeating-linear-gradient(
+				to bottom,
+				color-mix(in srgb, var(--_sonic-shade) calc(2.5% * var(--_sonic-glass-scan)), transparent) 0
+					calc(var(--_sonic-glass-pitch) / 2),
+				transparent 0 var(--_sonic-glass-pitch)
+			),
+			radial-gradient(
+				farthest-corner,
+				transparent 55%,
+				color-mix(in srgb, var(--_sonic-shade) calc(40% * var(--_sonic-glass-texture)), transparent)
+			),
+			linear-gradient(
+				calc(var(--_sonic-light-fall) + 180deg * clamp(0, -1000 * var(--_sonic-glass-curve), 1)),
+				color-mix(
+					in srgb,
+					var(--_sonic-shade)
+						calc(30% * max(var(--_sonic-glass-curve), -1 * var(--_sonic-glass-curve))),
+					transparent
+				),
+				transparent 55%,
+				color-mix(
+					in srgb,
+					var(--_sonic-shine)
+						calc(5% * max(var(--_sonic-glass-curve), -1 * var(--_sonic-glass-curve))),
+					transparent
+				)
+			),
+			var(--_sonic-glass-fill);
 		border: var(--_sonic-glass-edge);
+		box-shadow:
+			var(--_sonic-well-lip),
+			var(--_sonic-well),
+			inset 0 0 calc(3 * var(--_sonic-glass-depth) * var(--_sonic-unit))
+				color-mix(in srgb, var(--_sonic-shade) calc(45% * var(--_sonic-glass-inset)), transparent);
 
 		@media (forced-colors: active) {
 			--_sonic-glass-texture: 0;
+			--_sonic-glass-curve: 0;
 		}
 
 		&::after {
+			--_sonic-glass-inset: calc(1 - var(--_sonic-glass-padded));
+
 			position: absolute;
 			inset: 0;
 			pointer-events: none;
 			content: '';
-			background:
-				linear-gradient(
-					var(--_sonic-light-fall),
-					color-mix(in srgb, var(--_sonic-shine) calc(7% * var(--_sonic-glass-depth)), transparent),
-					transparent 45%
-				),
-				radial-gradient(
-					farthest-corner,
-					transparent 55%,
-					color-mix(
-						in srgb,
-						var(--_sonic-shade) calc(40% * var(--_sonic-glass-texture)),
-						transparent
-					)
-				),
-				repeating-linear-gradient(
-					to bottom,
-					color-mix(
-							in srgb,
-							var(--_sonic-shade) calc(2.5% * var(--_sonic-glass-texture)),
-							transparent
-						)
-						0 calc(var(--_sonic-glass-pitch) / 2),
-					transparent 0 var(--_sonic-glass-pitch)
-				);
+			background: linear-gradient(
+				calc(var(--_sonic-light-fall) + var(--_sonic-sheen-turn)),
+				color-mix(in srgb, var(--_sonic-shine) calc(7% * var(--_sonic-glass-depth)), transparent),
+				transparent 45%
+			);
 			border-radius: inherit;
+			corner-shape: inherit;
 			box-shadow:
 				var(--_sonic-well),
 				inset 0 0 calc(3 * var(--_sonic-glass-depth) * var(--_sonic-unit))
-					color-mix(in srgb, var(--_sonic-shade) 45%, transparent);
+					color-mix(in srgb, var(--_sonic-shade) calc(45% * var(--_sonic-glass-inset)), transparent);
 		}
 
 		@media (forced-colors: none) {
@@ -74,6 +89,7 @@
 			&::before {
 				position: absolute;
 				inset: 0;
+				z-index: -1;
 				color: color-mix(in oklab, var(--_sonic-glass-text) 7.5%, transparent);
 				pointer-events: none;
 				content: '';
@@ -82,20 +98,21 @@
 					url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.056 -0.01925'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")
 						0 0 / 128px 128px repeat;
 				border-radius: inherit;
+				corner-shape: inherit;
 				opacity: min(1, var(--_sonic-glass-texture));
+				animation: var(--_sonic-glass-breath) 3s ease-in-out infinite alternate;
 			}
 
 			@media (prefers-reduced-motion: no-preference) {
-				/* fallow-ignore-next-line css-selector-complexity -- the glass breathes while a control inside it is dragged, which only `:has()` sees */
-				&:has([data-sonic-dragging])::before,
-				&:focus-visible::before,
-				&:focus-within::before {
-					animation: sonic-glass-breathe 3s ease-in-out infinite alternate;
+				&:has([data-sonic-dragging]),
+				&:focus-visible,
+				&:focus-within {
+					--_sonic-glass-breath: sonic-glass-breathe;
 				}
 
 				@media (hover: hover) {
-					&:hover::before {
-						animation: sonic-glass-breathe 3s ease-in-out infinite alternate;
+					&:hover {
+						--_sonic-glass-breath: sonic-glass-breathe;
 					}
 				}
 			}

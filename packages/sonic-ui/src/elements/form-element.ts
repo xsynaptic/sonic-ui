@@ -1,16 +1,17 @@
 import { SonicElement } from '#elements/sonic-element.ts';
+import { letGo } from '#lib/let-go.ts';
 
 export abstract class SonicFormElement extends SonicElement {
 	static readonly formAssociated = true;
 
+	static override readonly observedAttributes = [...SonicElement.namingAttributes];
+
 	get form(): HTMLFormElement | null {
-		// eslint-disable-next-line unicorn/no-null -- as on native inputs
-		return this.internals?.form ?? null;
+		return this.internals.form;
 	}
 
 	get labels(): NodeList | null {
-		// eslint-disable-next-line unicorn/no-null -- as on native inputs
-		return this.internals?.labels ?? null;
+		return this.internals.labels;
 	}
 
 	get name(): string {
@@ -25,7 +26,7 @@ export abstract class SonicFormElement extends SonicElement {
 		super();
 
 		// Otherwise the host takes the label's name and shows as a named generic beside the control
-		if (this.internals) this.internals.role = 'none';
+		this.internals.role = 'none';
 
 		// A click inside the control bubbles here with its own target; only a label's click targets the host
 		this.addEventListener('click', (event) => {
@@ -47,11 +48,11 @@ export abstract class SonicFormElement extends SonicElement {
 
 	// Never writes the attribute, or re-enabling the fieldset would leave the control disabled
 	formDisabledCallback(): void {
-		this.attributeChangedCallback('disabled');
+		this.disabledChanged();
 	}
 
 	formResetCallback(): void {
-		this.attributeChangedCallback('value');
+		this.reset();
 	}
 
 	// Firefox hands a restored state to the wrong control when tags upgrade out of document order
@@ -67,16 +68,22 @@ export abstract class SonicFormElement extends SonicElement {
 		this.focus();
 	}
 
-	protected override namingLabels(): Array<Element> {
-		const internals = this.internals;
-		if (!internals || this.hasAttribute('aria-label') || this.hasAttribute('aria-labelledby')) {
-			return [];
-		}
+	protected disabledChanged(): void {
+		const signal = this.connectionSignal();
 
-		return [...internals.labels].filter((label) => label instanceof Element);
+		if (signal && this.isDisabled()) letGo(signal);
+		this.render();
+	}
+
+	protected override namingLabels(): Array<Element> {
+		if (this.hasAttribute('aria-label') || this.hasAttribute('aria-labelledby')) return [];
+
+		return [...this.internals.labels].filter((label) => label instanceof Element);
 	}
 
 	protected abstract render(): void;
+
+	protected abstract reset(): void;
 
 	protected abstract restoreState(state: string): void;
 
@@ -98,6 +105,6 @@ export abstract class SonicFormElement extends SonicElement {
 	}
 
 	protected writeFormValue(value: FormData | null | string, state: string): void {
-		this.internals?.setFormValue(value, `${this.localName}:${state}`);
+		this.internals.setFormValue(value, `${this.localName}:${state}`);
 	}
 }

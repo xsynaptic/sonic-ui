@@ -1,3 +1,5 @@
+import { writeAttribute } from '#lib/write-attribute.ts';
+
 declare const __DEV__: boolean;
 
 const checkedChildren = new WeakSet<object>();
@@ -8,7 +10,7 @@ function isContent(child: Node): boolean {
 	return child instanceof Text && child.data.trim() !== '';
 }
 
-export function appendOnce(host: HTMLElement, control: Element): void {
+function appendOnce(host: HTMLElement, control: Element): void {
 	const [hook] = control.classList;
 	const stale = [...host.children].filter(
 		(child) => child !== control && hook !== undefined && child.classList.contains(hook),
@@ -30,4 +32,16 @@ export function checkChildren(host: HTMLElement, undocumented: Array<Node>): voi
 			found instanceof Element ? `<${found.localName}>` : 'text'
 		} inside it is unsupported`,
 	);
+}
+
+export const hostWatch: MutationObserverInit = {
+	attributeFilter: ['data-sonic-element'],
+	childList: true,
+};
+
+export function attachControl(host: HTMLElement, control: Element): void {
+	const [hook = ''] = control.classList;
+
+	appendOnce(host, control);
+	writeAttribute(host, 'data-sonic-element', hook.replace(/^sonic-/, ''));
 }

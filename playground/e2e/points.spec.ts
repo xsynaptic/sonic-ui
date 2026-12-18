@@ -3,7 +3,6 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import { expectRuns, paintedLine, paintedRuns } from './paint-probe.ts';
-import { mouseOnly } from './pointer.ts';
 import { stillTransitions } from './state.ts';
 
 interface DiscSizes {
@@ -48,26 +47,105 @@ async function openLargePad(page: Page): Promise<{ disc: DiscSizes; puck: Locato
 	return { disc: { gap, ring }, puck };
 }
 
-test('a handle and a curve handle brighten on hover and keep their ring while held', async ({
-	isMobile,
-	page,
-}) => {
-	test.skip(isMobile, mouseOnly);
+test(
+	'a handle and a curve handle brighten on hover and keep their ring while held',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		await page.goto('/fixtures/');
+		await stillTransitions(page);
 
-	await page.goto('/fixtures/');
-	await stillTransitions(page);
+		for (const selector of points) {
+			const point = page.locator(selector);
+			const read = () =>
+				point.evaluate((element) => {
+					const style = getComputedStyle(element);
 
-	for (const selector of points) {
-		const point = page.locator(selector);
+					return { core: style.backgroundColor, ring: style.borderTopColor };
+				});
+			const rest = await read();
+
+			await point.hover();
+
+			const hovered = await read();
+
+			await page.mouse.down();
+
+			const held = await read();
+
+			await page.mouse.up();
+			expect.soft(rest.core, selector).toBe(rest.ring);
+			expect.soft(hovered.ring, selector).not.toBe(rest.ring);
+			expect.soft(hovered.core, selector).toBe(hovered.ring);
+			expect.soft(held.ring, selector).toBe(rest.ring);
+			expect.soft(held.core, selector).toBe(held.ring);
+		}
+	},
+);
+
+test(
+	'a held handle keeps its core, and a relief theme gives it a glow, not a reticle',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		await page.goto('/fixtures/');
+		await stillTransitions(page);
+
+		const handle = page.locator(points[0] ?? '');
 		const read = () =>
-			point.evaluate((element) => {
+			handle.evaluate((element) => {
 				const style = getComputedStyle(element);
+				const reticle = element.parentElement?.querySelector('.sonic-envelope-reticle');
 
-				return { core: style.backgroundColor, ring: style.borderTopColor };
+				return {
+					halo: style.boxShadow,
+					reticle: reticle ? getComputedStyle(reticle, '::before').opacity : '',
+				};
+			});
+
+		await handle.hover();
+		await page.mouse.down();
+
+		const held = await read();
+
+		await page.mouse.up();
+		await handle.evaluate((element) => {
+			element.closest<HTMLElement>('sonic-envelope')?.style.setProperty('--sonic-relief', '0');
+		});
+		await handle.hover();
+		await page.mouse.down();
+
+		const heldFlat = await read();
+
+		await page.mouse.up();
+		expect(isClear(held.halo)).toBe(false);
+		expect(held.reticle).toBe('0');
+		expect(isClear(heldFlat.halo)).toBe(true);
+		expect(heldFlat.reticle).toBe('1');
+	},
+);
+
+test(
+	'the puck lifts on hover, and held it keeps its fill under a glow, or a reticle on a flat theme',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		await page.goto('/fixtures/');
+		await stillTransitions(page);
+
+		const puck = page.locator('#xy .sonic-xy-puck');
+		const read = () =>
+			puck.evaluate((element) => {
+				const disc = getComputedStyle(element, '::before');
+				const reticle = element.parentElement?.querySelector('.sonic-xy-reticle');
+
+				return {
+					edge: disc.borderTopColor,
+					fill: disc.backgroundColor,
+					glow: getComputedStyle(element).filter,
+					reticle: reticle ? getComputedStyle(reticle).opacity : '',
+				};
 			});
 		const rest = await read();
 
-		await point.hover();
+		await puck.hover();
 
 		const hovered = await read();
 
@@ -76,107 +154,25 @@ test('a handle and a curve handle brighten on hover and keep their ring while he
 		const held = await read();
 
 		await page.mouse.up();
-		expect.soft(rest.core, selector).toBe(rest.ring);
-		expect.soft(hovered.ring, selector).not.toBe(rest.ring);
-		expect.soft(hovered.core, selector).toBe(hovered.ring);
-		expect.soft(held.ring, selector).toBe(rest.ring);
-		expect.soft(held.core, selector).toBe(held.ring);
-	}
-});
-
-test('a held handle keeps its core, and a relief theme gives it a glow, not a reticle', async ({
-	isMobile,
-	page,
-}) => {
-	test.skip(isMobile, mouseOnly);
-
-	await page.goto('/fixtures/');
-	await stillTransitions(page);
-
-	const handle = page.locator(points[0] ?? '');
-	const read = () =>
-		handle.evaluate((element) => {
-			const style = getComputedStyle(element);
-			const reticle = element.parentElement?.querySelector('.sonic-envelope-reticle');
-
-			return {
-				halo: style.boxShadow,
-				reticle: reticle ? getComputedStyle(reticle, '::before').opacity : '',
-			};
+		await page.locator('#xy').evaluate((pad) => {
+			pad.style.setProperty('--sonic-relief', '0');
 		});
+		await puck.hover();
+		await page.mouse.down();
 
-	await handle.hover();
-	await page.mouse.down();
+		const heldFlat = await read();
 
-	const held = await read();
-
-	await page.mouse.up();
-	await handle.evaluate((element) => {
-		element.closest<HTMLElement>('sonic-envelope')?.style.setProperty('--sonic-relief', '0');
-	});
-	await handle.hover();
-	await page.mouse.down();
-
-	const heldFlat = await read();
-
-	await page.mouse.up();
-	expect(isClear(held.halo)).toBe(false);
-	expect(held.reticle).toBe('0');
-	expect(isClear(heldFlat.halo)).toBe(true);
-	expect(heldFlat.reticle).toBe('1');
-});
-
-test('the puck lifts on hover, and held it keeps its fill under a glow, or a reticle on a flat theme', async ({
-	isMobile,
-	page,
-}) => {
-	test.skip(isMobile, mouseOnly);
-
-	await page.goto('/fixtures/');
-	await stillTransitions(page);
-
-	const puck = page.locator('#xy .sonic-xy-puck');
-	const read = () =>
-		puck.evaluate((element) => {
-			const disc = getComputedStyle(element, '::before');
-			const reticle = element.parentElement?.querySelector('.sonic-xy-reticle');
-
-			return {
-				edge: disc.borderTopColor,
-				fill: disc.backgroundColor,
-				glow: getComputedStyle(element).filter,
-				reticle: reticle ? getComputedStyle(reticle).opacity : '',
-			};
-		});
-	const rest = await read();
-
-	await puck.hover();
-
-	const hovered = await read();
-
-	await page.mouse.down();
-
-	const held = await read();
-
-	await page.mouse.up();
-	await page.locator('#xy').evaluate((pad) => {
-		pad.style.setProperty('--sonic-relief', '0');
-	});
-	await puck.hover();
-	await page.mouse.down();
-
-	const heldFlat = await read();
-
-	await page.mouse.up();
-	expect(hovered.fill).not.toBe(rest.fill);
-	expect(hovered.glow).toBe(rest.glow);
-	expect(held.fill).toBe(rest.fill);
-	expect(held.edge).toBe(rest.edge);
-	expect(held.glow).not.toBe(rest.glow);
-	expect(held.reticle).toBe('0');
-	expect(heldFlat.fill).toBe(rest.fill);
-	expect(heldFlat.reticle).toBe('1');
-});
+		await page.mouse.up();
+		expect(hovered.fill).not.toBe(rest.fill);
+		expect(hovered.glow).toBe(rest.glow);
+		expect(held.fill).toBe(rest.fill);
+		expect(held.edge).toBe(rest.edge);
+		expect(held.glow).not.toBe(rest.glow);
+		expect(held.reticle).toBe('0');
+		expect(heldFlat.fill).toBe(rest.fill);
+		expect(heldFlat.reticle).toBe('1');
+	},
+);
 
 test(
 	'a key-focused puck is ringed by a circle that stands clear of its disc',

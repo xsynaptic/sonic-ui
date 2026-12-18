@@ -56,6 +56,26 @@ test(
 	},
 );
 
+test('a target stays on its button where a page makes the button static', async ({ page }) => {
+	const { button, clicks } = await openButton(page);
+
+	await button.evaluate((element) => {
+		const inner = element.querySelector('button');
+		if (!inner) throw new Error('The host drew no button');
+
+		element.style.setProperty('--sonic-target-size', '44px');
+		inner.style.position = 'static';
+	});
+
+	const box = await boxOf(button.locator('.sonic-button'));
+
+	await page.mouse.click(box.x + box.width / 2, box.y - 60);
+	expect(await clicks()).toBe(0);
+
+	await pressBeside(page, button, 4);
+	expect(await clicks()).toBe(1);
+});
+
 test(
 	"a press just past a slider's breadth lands only with a target size set, and only within it; a press past its length never lands",
 	{ tag: '@mobile' },

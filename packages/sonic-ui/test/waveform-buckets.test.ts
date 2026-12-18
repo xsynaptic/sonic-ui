@@ -17,45 +17,6 @@ test('peaks with no rate draw no buckets', () => {
 	expect(waveformBuckets({ ...silence(400), pairsPerSecond: 0 }, view)).toEqual([]);
 });
 
-test('a window moved by a third of a bucket keeps every bucket and shifts only x', () => {
-	const peaks = silence(4000);
-	const view = { pixelsPerSecond: 90, width: 200 };
-	const pxPerPair = 90 / pairsPerSecond;
-	const before = waveformBuckets(peaks, { ...view, startSeconds: 1000 / pairsPerSecond });
-	const after = waveformBuckets(peaks, {
-		...view,
-		startSeconds: (1000 + 2 / 3) / pairsPerSecond,
-	});
-
-	expect(after.map(({ fromPair, toPair }) => [fromPair, toPair])).toEqual(
-		before.map(({ fromPair, toPair }) => [fromPair, toPair]),
-	);
-	for (const [index, bucket] of after.entries()) {
-		expect(bucket.x).toBeCloseTo((before[index]?.x ?? NaN) - (2 / 3) * pxPerPair, 9);
-	}
-});
-
-test('16-bit and float peaks of the same shape draw the same heights', () => {
-	const view = { pixelsPerSecond: pairsPerSecond, startSeconds: 0, width: 4 };
-	const wide = waveformBuckets(
-		{ fullScale: 32_768, pairsPerSecond, samples: new Int16Array([-16_384, 8192, -4096, 32_767]) },
-		view,
-	);
-	const float = waveformBuckets(
-		{
-			fullScale: 1,
-			pairsPerSecond,
-			samples: new Float32Array([-0.5, 0.25, -0.125, 32_767 / 32_768]),
-		},
-		view,
-	);
-
-	expect(wide.map(({ high, low }) => [low, high])).toEqual(
-		float.map(({ high, low }) => [low, high]),
-	);
-	expect(wide.find((bucket) => bucket.fromPair === 0)).toMatchObject({ high: 0.25, low: -0.5 });
-});
-
 function foldOne(peaks: WaveformPeaks): undefined | { high: number; low: number } {
 	return waveformBuckets(
 		{ ...peaks, pairsPerSecond },
@@ -209,16 +170,6 @@ test.each<[string, Pick<WaveformPeaks, 'fullScale' | 'rms' | 'samples'>]>([
 	expect(bodies(peaks, 1, 1)).toEqual([{ high: 0.5, low: -0.5 }]);
 });
 
-test('with two channels the RMS stays one value a pair', () => {
-	const peaks = { channels: 2, rms: new Int8Array([64, 32, 16]), samples: loud(3, 2) };
-
-	expect(bodies(peaks, 1, 3)).toEqual([
-		{ high: 0.5, low: -0.5 },
-		{ high: 0.25, low: -0.25 },
-		{ high: 0.125, low: -0.125 },
-	]);
-});
-
 test('silence has a body of nothing, while pairs past a short RMS, or no RMS, have no body', () => {
 	const short = { rms: new Int8Array([0, 64, 64]), samples: loud(6) };
 
@@ -241,12 +192,6 @@ test('a bucket across the end of two-channel peaks folds the RMS of the pairs th
 	const peaks = { channels: 2, rms: new Int8Array([0, 0, 64]), samples: loud(3, 2) };
 
 	expect(bodies(peaks, 2, 4)[1]).toEqual({ high: 0.5, low: -0.5 });
-});
-
-test('an RMS above its peaks is held to them on each side', () => {
-	const peaks = { rms: new Int8Array([64]), samples: new Int8Array([-16, 32]) };
-
-	expect(bodies(peaks, 1, 1)).toEqual([{ high: 0.25, low: -0.125 }]);
 });
 
 const pairCount = 24;

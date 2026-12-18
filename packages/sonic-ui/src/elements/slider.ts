@@ -1,10 +1,12 @@
-import type { ValueAxis } from '#elements/value-gestures.ts';
+import type { ReadoutOptions } from '#elements/readout.ts';
+import type { DragTravel } from '#elements/value-drag.ts';
 import type { BoxProbe } from '#lib/check-styles.ts';
 import type { TimeRegions } from '#lib/time-regions.ts';
 
 import { createModulation } from '#elements/modulation.ts';
-import { bindScale } from '#elements/scale.ts';
+import { bindScale, isScaleChild } from '#elements/scale.ts';
 import { SonicValueElement } from '#elements/value-element.ts';
+import { entryInput } from '#elements/value-entry.ts';
 import { clampProportion } from '#lib/math.ts';
 import { requireChild, template } from '#lib/render.ts';
 import { scrubRegions } from '#lib/scrub.ts';
@@ -16,7 +18,7 @@ declare global {
 	}
 }
 
-interface SliderAxis extends ValueAxis {
+interface SliderTravel extends DragTravel {
 	startPx: number;
 }
 
@@ -37,14 +39,7 @@ const renderSlider = template(
 			<div class="sonic-slider-cap"></div>
 			<div class="sonic-slider-readout" popover="manual">
 				<span></span>
-				<input
-					autocomplete="off"
-					class="sonic-slider-entry"
-					enterkeyhint="done"
-					hidden
-					spellcheck="false"
-					type="text"
-				/>
+				${entryInput('sonic-slider-entry')}
 			</div>
 		</div>
 	`,
@@ -167,12 +162,9 @@ export class SonicSlider extends SonicValueElement {
 		);
 		this.bindHover(slider, signal, {
 			canShow: () => this.scrub && this.orientation === 'horizontal',
-			place: () => {
-				this.#placeReadout(slider);
-			},
 			valueAt: (event) => {
-				const axis = this.#axis(slider, cap);
-				const at = clampProportion((axis.position(event) - axis.startPx) / axis.travelPx);
+				const travel = this.#travel(slider, cap);
+				const at = clampProportion((travel.position(event) - travel.startPx) / travel.travelPx);
 				const mapping = this.mapping();
 
 				return mapping.snap(mapping.valueAt(at));
@@ -180,17 +172,14 @@ export class SonicSlider extends SonicValueElement {
 		});
 		this.render();
 		this.bindGestures(signal, (event) => {
-			const axis = this.#axis(slider, cap);
-			if (event.target instanceof Node && cap.contains(event.target)) return axis;
+			const travel = this.#travel(slider, cap);
+			if (event.target instanceof Node && cap.contains(event.target)) return travel;
 
 			if (this.groovePress === 'none') return;
 
-			this.input(
-				this.mapping().valueAt((axis.position(event) - axis.startPx) / axis.travelPx),
-				'drag',
-			);
+			const at = (travel.position(event) - travel.startPx) / travel.travelPx;
 
-			return axis;
+			return { ...travel, jump: this.mapping().valueAt(at) };
 		});
 	}
 
@@ -199,6 +188,7 @@ export class SonicSlider extends SonicValueElement {
 	}
 
 	protected draw(): void {
+		this.control.toggleAttribute('data-_sonic-vertical', this.orientation === 'vertical');
 		this.#modulation.draw({
 			mapping: this.mapping(),
 			modulation: this.modulation,
@@ -207,7 +197,14 @@ export class SonicSlider extends SonicValueElement {
 		});
 		this.#renderBuffered(this.control);
 		this.#renderScrub(this.control);
-		this.#placeReadout(this.control);
+	}
+
+	protected override readoutOptions(): ReadoutOptions {
+		return {
+			place: () => {
+				this.#placeReadout(this.control);
+			},
+		};
 	}
 
 	protected override scrubChanged(): void {
@@ -222,21 +219,8 @@ export class SonicSlider extends SonicValueElement {
 		return this.spring ? this.originValue() : undefined;
 	}
 
-	#axis(slider: HTMLElement, cap: HTMLElement): SliderAxis {
-		const box = slider.getBoundingClientRect();
-		const capBox = cap.getBoundingClientRect();
-
-		return this.orientation === 'vertical'
-			? {
-					position: (event) => -event.clientY,
-					startPx: capBox.height / 2 - box.bottom,
-					travelPx: Math.max(1, box.height - capBox.height),
-				}
-			: {
-					position: (event) => event.clientX,
-					startPx: box.left + capBox.width / 2,
-					travelPx: Math.max(1, box.width - capBox.width),
-				};
+	protected override usesChild(child: Node): boolean {
+		return isScaleChild(child);
 	}
 
 	#placeReadout(slider: HTMLElement): void {
@@ -298,5 +282,22 @@ export class SonicSlider extends SonicValueElement {
 			'--_sonic-slider-scrub-region',
 			`linear-gradient(var(--_sonic-slider-toward), transparent ${from}, var(--_sonic-slider-scrub) ${from} ${to}, transparent ${to})`,
 		);
+	}
+
+	#travel(slider: HTMLElement, cap: HTMLElement): SliderTravel {
+		const box = slider.getBoundingClientRect();
+		const capBox = cap.getBoundingClientRect();
+
+		return this.orientation === 'vertical'
+			? {
+					position: (event) => -event.clientY,
+					startPx: capBox.height / 2 - box.bottom,
+					travelPx: Math.max(1, box.height - capBox.height),
+				}
+			: {
+					position: (event) => event.clientX,
+					startPx: box.left + capBox.width / 2,
+					travelPx: Math.max(1, box.width - capBox.width),
+				};
 	}
 }

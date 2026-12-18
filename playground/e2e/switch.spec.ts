@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { boxOf, centerOf, mouseOnly } from './pointer.ts';
+import { boxOf, centerOf } from './pointer.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
@@ -15,11 +15,8 @@ function readCheckedPosition(page: Page): Promise<null | string> {
 }
 
 test('a trusted press or a drag on the bat throws a switch through its positions, a momentary one springs back, and the focus and the bat follow', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await test.step('a trusted press holds the momentary position and a release springs it back', async () => {
 		const box = await boxOf(page.getByRole('radio', { name: 'Duck' }));
 
@@ -80,11 +77,8 @@ test('a trusted press or a drag on the bat throws a switch through its positions
 });
 
 test('a trusted press on a switch flips it once, and a drag sets it by direction', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const bare = page.getByRole('switch', { name: 'Sync' });
 	const at = await centerOf(bare);
 

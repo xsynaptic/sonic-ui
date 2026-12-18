@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect } from '@playwright/test';
 
-import { drag, mouseOnly, noForcedColours } from './pointer.ts';
+import { drag, noForcedColours } from './pointer.ts';
 import { test } from './stripped.ts';
 
 test.beforeEach(async ({ page }) => {
@@ -228,12 +228,7 @@ test('the form submits each value, a latching button only when pressed, and a re
 	expect(await readFormData(page)).toEqual(initial);
 });
 
-test('a disabled fieldset disables the dial inside it until re-enabled', async ({
-	isMobile,
-	page,
-}) => {
-	test.skip(isMobile, mouseOnly);
-
+test('a disabled fieldset disables the dial inside it until re-enabled', async ({ page }) => {
 	const host = page.locator('#drive');
 	const control = host.locator('.sonic-dial');
 
@@ -283,77 +278,57 @@ test('back navigation restores what each control held, never what another held',
 	browserName,
 	page,
 }) => {
-	const controls = ['cutoff', 'mode', 'mute', 'send', 'solo'] as const;
-	const original = { cutoff: '40', mode: 'lp', mute: 'false', send: '30', solo: 'true' };
-	const changed = { cutoff: '45', mode: 'hp', mute: 'true', send: '31', solo: 'false' };
-
-	await page.locator('#cutoff .sonic-dial').press('ArrowUp');
-	await page.locator('#send .sonic-slider').press('ArrowUp');
-	await page.locator('#mute .sonic-button').click();
-	await page.locator('#solo .sonic-button').click();
-	await page.getByRole('radio', { name: 'HP' }).click();
-	await page.goto('/fixtures/docked/');
-	await page.goBack();
-	await expect(page.locator('#send .sonic-slider')).toHaveAttribute('aria-valuenow');
-
 	const reads = {
 		cutoff: ['#cutoff .sonic-dial', 'aria-valuenow'],
-		mode: ['#mode [aria-checked="true"] [data-sonic-value]', 'data-sonic-value'],
-		mute: ['#mute .sonic-button', 'aria-pressed'],
-		send: ['#send .sonic-slider', 'aria-valuenow'],
-		solo: ['#solo .sonic-button', 'aria-pressed'],
-	} as const;
-	const held = Object.fromEntries(
-		await Promise.all(
-			controls.map(async (control) => {
-				const [selector, name] = reads[control];
-
-				return [control, await page.locator(selector).getAttribute(name)] as const;
-			}),
-		),
-	);
-
-	for (const control of controls) {
-		expect([original[control], changed[control]], control).toContain(held[control]);
-	}
-	if (browserName !== 'firefox') expect(held).toEqual(changed);
-});
-
-test('back navigation restores an XY pad, a bare switch and toggle, a number box, both wave controls and a region', async ({
-	browserName,
-	page,
-}) => {
-	const reads = {
 		detail: ['#detail .sonic-waveform', 'aria-valuenow'],
 		link: ['#link [role="switch"]', 'aria-checked'],
 		loop: ['#position .sonic-region', 'aria-valuenow'],
+		mode: ['#mode [aria-checked="true"] [data-sonic-value]', 'data-sonic-value'],
+		mute: ['#mute .sonic-button', 'aria-pressed'],
 		position: ['#position .sonic-wavestrip-canvas', 'aria-valuenow'],
+		send: ['#send .sonic-slider', 'aria-valuenow'],
+		solo: ['#solo .sonic-button', 'aria-pressed'],
 		sync: ['#sync [role="switch"]', 'aria-checked'],
 		tempo: ['#tempo .sonic-number', 'aria-valuenow'],
 		touchX: ['#touch [data-sonic-axis="x"]', 'aria-valuenow'],
 		touchY: ['#touch [data-sonic-axis="y"]', 'aria-valuenow'],
 	} as const;
 	const original = {
+		cutoff: '40',
 		detail: '90',
 		link: 'false',
 		loop: '60',
+		mode: 'lp',
+		mute: 'false',
 		position: '150',
+		send: '30',
+		solo: 'true',
 		sync: 'false',
 		tempo: '120',
 		touchX: '40',
 		touchY: '60',
 	};
 	const changed = {
+		cutoff: '45',
 		detail: '92',
 		link: 'true',
 		loop: '65',
+		mode: 'hp',
+		mute: 'true',
 		position: '155',
+		send: '31',
+		solo: 'false',
 		sync: 'true',
 		tempo: '120.5',
 		touchX: '45',
 		touchY: '61',
 	};
 
+	await page.locator('#cutoff .sonic-dial').press('ArrowUp');
+	await page.locator('#send .sonic-slider').press('ArrowUp');
+	await page.locator('#mute .sonic-button').click();
+	await page.locator('#solo .sonic-button').click();
+	await page.getByRole('radio', { name: 'HP' }).click();
 	await page.locator('#tempo .sonic-number').press('ArrowUp');
 	await page.locator('#touch [data-sonic-axis="x"]').press('ArrowRight');
 	await page.locator('#touch [data-sonic-axis="x"]').press('ArrowUp');
@@ -366,16 +341,7 @@ test('back navigation restores an XY pad, a bare switch and toggle, a number box
 	await page.goBack();
 	await expect(page.locator('#tempo .sonic-number')).toHaveAttribute('aria-valuenow');
 
-	const controls = [
-		'detail',
-		'link',
-		'loop',
-		'position',
-		'sync',
-		'tempo',
-		'touchX',
-		'touchY',
-	] as const;
+	const controls = Object.keys(reads) as Array<keyof typeof reads>;
 	const held = Object.fromEntries(
 		await Promise.all(
 			controls.map(async (control) => {

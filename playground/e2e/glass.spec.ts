@@ -2,8 +2,6 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { mouseOnly } from './pointer.ts';
-
 function readGlass(page: Page): Promise<{ bloom: string; breath: string }> {
 	return page.locator('#screen').evaluate((glass) => {
 		const before = getComputedStyle(glass, '::before');
@@ -71,11 +69,8 @@ function sizeOf(
 }
 
 test('glass breathes only while hovered, and holds still under reduced motion', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await page.goto('/fixtures/');
 	expect(await readGlass(page)).toMatchObject({ breath: 'none' });
 
@@ -259,9 +254,7 @@ test('a screen with no glass depth leaves the well of a button inside it alone',
 	expect(inside).toBe(await wellOf('#next'));
 });
 
-test('the text on a screen can be selected', async ({ isMobile, page }) => {
-	test.skip(isMobile, mouseOnly);
-
+test('the text on a screen can be selected', async ({ page }) => {
 	await page.goto('/fixtures/');
 
 	// The middle of `440 Hz` is its space, so the press lands on the first figure
@@ -278,4 +271,67 @@ test('the text on a screen can be selected', async ({ isMobile, page }) => {
 	await page.mouse.dblclick(figure.x, figure.y);
 
 	expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe('440');
+});
+
+test('a padded screen draws its inset under its content and a flush one over it', async ({
+	page,
+}) => {
+	await page.goto('/fixtures/');
+
+	const readInsets = (ratio: string) =>
+		page.locator('#screen').evaluate((screen, inset) => {
+			screen.style.setProperty('--sonic-relief', '1');
+			screen.style.setProperty('--sonic-screen-inset-ratio', inset);
+
+			const [box = [], after = []] = [
+				getComputedStyle(screen).boxShadow,
+				getComputedStyle(screen, '::after').boxShadow,
+			].map((shadow) =>
+				shadow
+					.split(/,(?![^(]*\))/)
+					.filter((layer) => layer.includes('inset'))
+					.map((layer) => Number(/\/ ([\d.]+)\)/.exec(layer)?.[1] ?? 1)),
+			);
+
+			return { after, box };
+		}, ratio);
+
+	const padded = await readInsets('0.1');
+
+	expect.soft(padded.box.length).toBeGreaterThan(0);
+	expect.soft(Math.min(...padded.box)).toBeGreaterThan(0);
+	expect.soft(padded.after.every((alpha) => alpha === 0)).toBe(true);
+
+	const flush = await readInsets('0');
+
+	expect.soft(flush.box.every((alpha) => alpha === 0)).toBe(true);
+	expect.soft(flush.after.length).toBeGreaterThan(0);
+	expect.soft(Math.min(...flush.after)).toBeGreaterThan(0);
+});
+
+test("a screen's curve shades its face along the light, turned round when the glass is domed", async ({
+	page,
+}) => {
+	await page.goto('/fixtures/');
+
+	const readShading = (curve: string) =>
+		page.locator('#screen').evaluate((screen, value) => {
+			screen.style.setProperty('--sonic-glass-curve', value);
+
+			const shading = /linear-gradient\((\d+(?:\.\d+)?)deg, ([^)]+\))/.exec(
+				getComputedStyle(screen).backgroundImage,
+			);
+
+			return { angle: Number(shading?.[1]), shade: shading?.[2] ?? '' };
+		}, curve);
+
+	const recessed = await readShading('1');
+	const domed = await readShading('-1');
+	const flat = await readShading('0');
+
+	expect.soft(recessed.angle).toBe(163);
+	expect.soft(recessed.shade).toMatch(/srgb 0 0 0 \/ 0\.3\)/);
+	expect.soft(domed.angle).toBe(343);
+	expect.soft(domed.shade).toBe(recessed.shade);
+	expect.soft(flat.shade).toMatch(/\/ 0\)/);
 });

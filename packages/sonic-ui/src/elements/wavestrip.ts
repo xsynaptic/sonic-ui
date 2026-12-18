@@ -1,17 +1,20 @@
-import type { ValueAxis } from '#elements/value-gestures.ts';
+import type { ReadoutOptions } from '#elements/readout.ts';
+import type { DragTravel, LineTravel } from '#elements/value-drag.ts';
 import type { WaveKeyword, WaveMarker } from '#elements/wave-element.ts';
 import type { StripTint, WaveTint } from '#elements/wave-tint-slot.ts';
 import type { BandLevels } from '#lib/band-levels.ts';
 import type { SurfaceFrame } from '#lib/canvas-surface.ts';
 import type { Point } from '#lib/marker-band.ts';
+import type { PressOwner } from '#lib/press-arbiter.ts';
 import type { StripRegions } from '#lib/strip-scene.ts';
 import type { TimeRegions } from '#lib/time-regions.ts';
 import type { Seconds } from '#lib/units.ts';
 
 import { RegionLayer } from '#elements/region-layer.ts';
+import { entryInput } from '#elements/value-entry.ts';
 import { SonicValueEvent } from '#elements/value-event.ts';
 import { SonicWaveElement } from '#elements/wave-element.ts';
-import { installedWaveTint, warnUntinted } from '#elements/wave-tint-slot.ts';
+import { lazyTinter } from '#elements/wave-tint-slot.ts';
 import { outsideCancelZone } from '#lib/cancel-zone.ts';
 import { queueLayout } from '#lib/layout-batch.ts';
 import { createMarkerBand } from '#lib/marker-band.ts';
@@ -21,8 +24,6 @@ import { scrubRegions } from '#lib/scrub.ts';
 import { stripBars, stripGroove, stripRegions } from '#lib/strip-scene.ts';
 import { sortedRegions } from '#lib/time-regions.ts';
 import { layTicks } from '#lib/wave-ticks.ts';
-
-declare const __DEV__: boolean;
 
 declare global {
 	interface HTMLElementTagNameMap {
@@ -45,12 +46,27 @@ interface StripShapes {
 	ticks: Array<{ colour: 'tickMajor' | 'tickMinor'; path: Path2D }>;
 }
 
-interface StripAxis extends ValueAxis {
+interface StripTravel extends DragTravel {
 	startPx: number;
 	topPx: number;
 }
 
+interface StripPress {
+	event: PointerEvent;
+	marker: Seconds | undefined;
+	travel: StripTravel;
+}
+
 export type MarkerRender = (marker: WaveMarker, element: HTMLElement) => void;
+
+export interface StripReadout {
+	/** True while the readout follows a hovering pointer; false under a press, a drag or a key */
+	isHover: boolean;
+	marker: undefined | WaveMarker;
+	seconds: Seconds;
+}
+
+export type ReadoutRender = (shown: StripReadout, element: HTMLElement) => void;
 
 const colours = {
 	buffered: '--_sonic-wavestrip-buffered',
@@ -103,21 +119,23 @@ const renderWavestrip = template(
 			<div class="sonic-wavestrip-regions"></div>
 			<div class="sonic-wavestrip-readout" popover="manual">
 				<span></span>
-				<input
-					autocomplete="off"
-					class="sonic-wavestrip-entry"
-					enterkeyhint="done"
-					hidden
-					spellcheck="false"
-					type="text"
-				/>
+				${entryInput('sonic-wavestrip-entry')}
 			</div>
 		</div>
 	`,
 	HTMLDivElement,
 );
 
+function pickWavestripTint(tint: WaveTint): WaveTint['wavestrip'] {
+	return tint.wavestrip;
+}
+
 export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Time, 'tintPalette'> {
+	static override readonly observedAttributes = [
+		...SonicWaveElement.observedAttributes,
+		'readout-placement',
+	];
+
 	/** One row per slice of the whole track, in any number of slices, stretched to fit the bars as `peaks` is */
 	get bands(): BandLevels | undefined {
 		return this.#bands;
@@ -189,6 +207,14 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		this.render();
 	}
 
+	get readoutPlacement(): 'above' | 'lane' {
+		return this.getAttribute('readout-placement') === 'lane' ? 'lane' : 'above';
+	}
+
+	set readoutPlacement(placement: 'above' | 'lane' | undefined) {
+		this.reflect('readout-placement', placement);
+	}
+
 	/** Runs once per point marker on each `markers` or `renderMarker` write; the element lasts until the next */
 	get renderMarker(): MarkerRender | undefined {
 		return this.#renderMarker;
@@ -204,6 +230,19 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		if (this.isBound()) this.renderMarkers();
 	}
 
+	/** Fills the readout. The element is kept between calls, so build its content once; a readout left empty doesn't show */
+	get renderReadout(): ReadoutRender | undefined {
+		return this.#renderReadout;
+	}
+
+	set renderReadout(render: ReadoutRender | undefined) {
+		if (render === this.#renderReadout) return;
+
+		this.#renderReadout = render;
+		requireChild(this.#bubble, 'span', HTMLElement).replaceChildren();
+		if (this.isBound()) this.drawReadout();
+	}
+
 	protected override readonly control = renderWavestrip();
 
 	protected readonly canvas = requireChild(
@@ -212,33 +251,29 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		HTMLCanvasElement,
 	);
 
-	protected readonly colourLists = { tintPalette: '--_sonic-wavestrip-tint-palette' } as const;
-
-	protected readonly colours = colours;
-
-	protected readonly keywords = keywords;
-
-	protected readonly lengths = lengths;
-
-	protected readonly numbers = numbers;
-
 	protected override readonly sheet = 'wavestrip.css';
 
-	protected readonly sizeProperty = '--_sonic-wavestrip-size';
-
-	protected readonly times = times;
+	protected readonly surfaceSpec = {
+		colourLists: { tintPalette: '--_sonic-wavestrip-tint-palette' },
+		colours,
+		keywords,
+		lengths,
+		numbers,
+		sizeProperty: '--_sonic-wavestrip-size',
+		times,
+	} as const;
 
 	#bands: BandLevels | undefined;
 
 	#bandsWrite = {};
+
+	readonly #bubble = requireChild(this.control, '.sonic-wavestrip-readout', HTMLDivElement);
 
 	#buffered: Array<[number, number]> = [];
 
 	#drawMarker: MarkerRender | undefined;
 
 	#formatSpokenRegion: ((start: Seconds, end: Seconds) => string) | undefined;
-
-	#heldAxis: StripAxis | undefined;
 
 	#laidMarkerStep: number | undefined;
 
@@ -252,19 +287,23 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 
 	#peaksRange: readonly [number, number] | undefined;
 
+	#press: StripPress | undefined;
+
 	#preview: Seconds | undefined;
 
 	#regions: RegionLayer | undefined;
 
 	#renderMarker: MarkerRender | undefined;
 
+	#renderReadout: ReadoutRender | undefined;
+
 	#shapes: StripShapes | undefined;
 
-	#tinter: ReturnType<WaveTint['wavestrip']> | undefined;
+	readonly #tinter = lazyTinter(pickWavestripTint, this.localName);
 
 	/** Viewport x of a time, clamped to the strip */
 	clientXOf(value: Seconds): number {
-		const { startPx, travelPx } = this.#axis();
+		const { startPx, travelPx } = this.#travel();
 
 		return startPx + this.mapping().proportionOf(value) * travelPx;
 	}
@@ -278,13 +317,15 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 			'peaks',
 			'peaksRange',
 			'preview',
+			'readoutPlacement',
 			'renderMarker',
+			'renderReadout',
 		);
 		super.connectedCallback();
 	}
 
 	valueFromPoint(clientX: number, _clientY: number): Seconds {
-		const { startPx, travelPx } = this.#axis();
+		const { startPx, travelPx } = this.#travel();
 		const mapping = this.mapping();
 
 		return clamp(
@@ -298,13 +339,14 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 
 		this.#regions = new RegionLayer(
 			{
-				axis: () => this.#axis(),
-				control,
 				element: this,
 				isDisabled: () => this.isDisabled(),
+				keyTarget: (key, from) => this.keyTarget(key, from),
 				layer: requireChild(control, '.sonic-wavestrip-regions', HTMLDivElement),
 				mapping: () => this.mapping(),
 				outside: () => this.#outside(),
+				pressAt: (event) => this.#pressAt(event),
+				presses: () => this.presses(),
 				seek: (event) => {
 					if (this.input(this.valueFromPoint(event.clientX, event.clientY), 'tap')) {
 						this.dispatchEvent(new SonicValueEvent('change', 'tap'));
@@ -322,11 +364,8 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 			changed: () => {
 				if (this.#preview !== undefined) this.render();
 			},
-			place: () => {
-				this.#placeReadout();
-			},
 			valueAt: (event) =>
-				this.#markerStartAt(event, this.#axis()) ??
+				this.#markerStartAt(event, this.#travel()) ??
 				this.mapping().snap(this.valueFromPoint(event.clientX, event.clientY)),
 		});
 		this.bindGestures(signal, (event) => this.#grab(event));
@@ -335,7 +374,6 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 	protected draw(): void {
 		const surface = this.surface();
 
-		this.#placeReadout();
 		this.#regions?.follow();
 		this.showCurrentMarker(this.scrubState().played);
 		if (surface && this.#stripRegions(surface.size.width).key !== this.#paintedKey) {
@@ -377,31 +415,62 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		}
 	}
 
+	protected override pressOwners(): Array<PressOwner<unknown>> {
+		return this.#regions ? [this.#regions.owner] : [];
+	}
+
 	protected override proportionsChanged(): void {
 		super.proportionsChanged();
 		this.surface()?.invalidate();
 	}
 
-	protected override renderMarkers(): void {
-		queueLayout(this, () =>
-			this.#markerBand.layout(this.markerList(), this.markerProportions(), this.#drawMarker),
-		);
+	protected override readoutOptions(): ReadoutOptions {
+		return {
+			drawing: () => {
+				const render = this.#renderReadout;
+				if (!render) return;
+
+				const seconds = this.readoutValue();
+				const isHover = this.readoutFollowsHover();
+				const marker = this.markerList()[this.markerIndexAt(seconds)];
+
+				return {
+					of: [render, seconds, isHover, this.markerList()],
+					write: (element) => {
+						render({ isHover, marker: marker && { ...marker }, seconds }, element);
+					},
+				};
+			},
+			place: () => {
+				this.#placeReadout();
+			},
+		};
 	}
 
-	protected override scrubsKeyRepeat(): boolean {
-		return true;
+	protected override renderMarkers(): void {
+		queueLayout(this, () => {
+			const pass = this.#markerBand.layout(
+				this.markerList(),
+				this.markerProportions(),
+				this.#drawMarker,
+			);
+
+			return {
+				...pass,
+				measure: () => {
+					const place = pass.measure();
+
+					return () => {
+						place();
+						if (this.readoutShown.isOpen) this.drawReadout();
+					};
+				},
+			};
+		});
 	}
 
 	protected override usesChild(child: Node): boolean {
 		return child instanceof Element && child.localName === 'sonic-region';
-	}
-
-	// Measured at the press and kept through the drag, since the strip writes before `input` and a read there forces a restyle
-	// The pointer is captured for the drag, so the canvas cannot move under it
-	#axis(): StripAxis {
-		if (this.#heldAxis && this.hasState('dragging')) return this.#heldAxis;
-
-		return this.#measureAxis();
 	}
 
 	#barsPath({ computed, size }: StripFrame): Path2D | undefined {
@@ -427,30 +496,23 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		if (laid !== undefined && laid !== step) this.renderMarkers();
 	}
 
-	#grab(event: PointerEvent): undefined | ValueAxis {
-		const axis = this.#measureAxis();
-		const marker = this.#markerStartAt(event, axis);
-		const regions = this.#regions;
-
-		this.#heldAxis = axis;
-
-		if (regions?.isHeld() === true) {
-			regions.abandon();
-			return undefined;
-		}
-		if (marker === undefined && regions?.take(event) === true) return undefined;
-
-		const at = (event.clientX - axis.startPx) / axis.travelPx;
+	#grab(event: PointerEvent): LineTravel {
+		const { marker, travel } = this.#pressAt(event);
 		const outside = this.#outside();
-		const grabbed = {
-			fromProportion: clampProportion(at),
-			position: axis.position,
-			travelPx: axis.travelPx,
+
+		return {
+			fromProportion: clampProportion((event.clientX - travel.startPx) / travel.travelPx),
+			jump: marker ?? this.valueFromPoint(event.clientX, event.clientY),
+			...(outside ? { outside } : {}),
+			position: travel.position,
+			travelPx: travel.travelPx,
 		};
+	}
 
-		this.input(marker ?? this.valueFromPoint(event.clientX, event.clientY), 'drag');
-
-		return outside ? { ...grabbed, outside } : grabbed;
+	#isReadoutAbove(): boolean {
+		return (
+			this.readoutPlacement === 'above' || this.pointerType === 'touch' || this.hasState('editing')
+		);
 	}
 
 	#markerStartAt(
@@ -465,7 +527,7 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 		return index === undefined ? undefined : this.markerList()[index]?.start;
 	}
 
-	#measureAxis(): StripAxis {
+	#measureTravel(): StripTravel {
 		const box = this.canvas.getBoundingClientRect();
 
 		return {
@@ -510,9 +572,30 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 	}
 
 	#placeReadout(): void {
-		const at = this.mapping().proportionOf(this.readoutValue());
+		const seconds = this.readoutValue();
+		const isAbove = this.#isReadoutAbove();
 
-		this.control.style.setProperty('--_sonic-wavestrip-readout-at', String(at));
+		this.control.style.setProperty(
+			'--_sonic-wavestrip-readout-at',
+			String(this.mapping().proportionOf(seconds)),
+		);
+		this.#bubble.dataset.sonicPlacement = isAbove ? 'above' : 'lane';
+		if (!isAbove) {
+			const lane = this.#markerBand.laneOf(this.markerIndexAt(seconds)) ?? 0;
+
+			this.#bubble.style.setProperty('--_sonic-wavestrip-readout-lane', String(lane));
+		}
+	}
+
+	#pressAt(event: PointerEvent): StripPress {
+		if (this.#press?.event === event) return this.#press;
+
+		const travel = this.#measureTravel();
+		const press = { event, marker: this.#markerStartAt(event, travel), travel };
+
+		this.#press = press;
+
+		return press;
 	}
 
 	#shapesFor(frame: StripFrame): StripShapes {
@@ -562,20 +645,24 @@ export class SonicWavestrip extends SonicWaveElement<Colour, Length, Numeric, Ti
 	}
 
 	#tint(frame: StripFrame): StripTint | undefined {
-		this.#tinter = this.#tinter ?? installedWaveTint()?.wavestrip(this.localName);
-		if (!this.#tinter) {
-			if (__DEV__) warnUntinted(this.localName, frame.computed.keywords);
+		return this.#tinter(
+			{
+				bands: this.#bands,
+				bandsWrite: this.#bandsWrite,
+				frame,
+				palette: frame.computed.colourLists.tintPalette,
+				peaks: this.#peaks,
+				peaksRange: this.#peaksRange,
+			},
+			frame.computed.keywords,
+		);
+	}
 
-			return undefined;
-		}
+	// Measured at the press and kept through the drag, since the strip writes before `input` and a read there forces a restyle
+	// The pointer is captured for the drag, so the canvas cannot move under it
+	#travel(): StripTravel {
+		if (this.#press && this.hasState('dragging')) return this.#press.travel;
 
-		return this.#tinter({
-			bands: this.#bands,
-			bandsWrite: this.#bandsWrite,
-			frame,
-			palette: frame.computed.colourLists.tintPalette,
-			peaks: this.#peaks,
-			peaksRange: this.#peaksRange,
-		});
+		return this.#measureTravel();
 	}
 }

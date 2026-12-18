@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
-import { centerOf, mouseOnly } from './pointer.ts';
+import { centerOf } from './pointer.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
@@ -49,7 +49,7 @@ test(
 
 		expect(ok).not.toBe(unlit);
 
-		await route.locator('.sonic-toggle [data-sonic-lit="ok"]').evaluate((legend) => {
+		await route.locator(':scope > [data-sonic-lit="ok"]').evaluate((legend) => {
 			legend.dataset.sonicLit = 'danger';
 		});
 
@@ -63,11 +63,8 @@ test(
 );
 
 test('a trusted drag carries the cap, sets the value on crossing halfway, and settles on release', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const route = page.locator('#route');
 	const at = await centerOf(page.locator('#route .sonic-toggle-cap'));
 
@@ -88,11 +85,8 @@ test('a trusted drag carries the cap, sets the value on crossing halfway, and se
 });
 
 test('a trusted press flips a toggle with no positions once, and a drag back turns it off', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const link = page.getByRole('switch', { name: 'Link' });
 	const well = await centerOf(link);
 
@@ -110,11 +104,8 @@ test('a trusted press flips a toggle with no positions once, and a drag back tur
 });
 
 test('with no theme or no relief, a held cap shrinks, and a trusted press that wobbles on the cap still flips, shrinking once and growing once', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	await test.step('with no theme, a trusted press that wobbles on the cap still flips, and the cap shrinks once and grows once', async () => {
 		await page.evaluate(() => {
 			document.documentElement.classList.remove('sonic-theme-amber');
@@ -222,7 +213,7 @@ const litLegends = [
 	},
 ];
 
-test('a lit legend glows while its position is checked', async ({ page }) => {
+test('a lit legend glows while its position is checked', { tag: '@chromium' }, async ({ page }) => {
 	const route = page.locator('#route');
 	const readFilter = (): Promise<string> =>
 		route
@@ -238,7 +229,7 @@ test('a lit legend glows while its position is checked', async ({ page }) => {
 
 test(
 	'a lit legend takes the lit colour where the ink is light, and the ink where the ink is dark',
-	{ tag: '@mobile' },
+	{ tag: '@chromium' },
 	async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.getByRole('radio', { name: 'Dry' }).click();
@@ -279,89 +270,90 @@ test(
 	},
 );
 
-test('with no theme an LED on a lit cap has a ring that is not the lens colour, and a theme takes the ring away', async ({
-	page,
-}) => {
-	const readRing = (): Promise<{ lens: Colour; ring: Colour; ringAlpha: number }> =>
-		page.locator('#record .sonic-toggle-cap > .sonic-led').evaluate((led) => {
-			const context = document
-				.createElement('canvas')
-				.getContext('2d', { willReadFrequently: true });
-			if (!context) throw new Error('No 2d context');
+test(
+	'with no theme an LED on a lit cap has a ring that is not the lens colour, and a theme takes the ring away',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const readRing = (): Promise<{ lens: Colour; ring: Colour; ringAlpha: number }> =>
+			page.locator('#record .sonic-toggle-cap > .sonic-led').evaluate((led) => {
+				const context = document
+					.createElement('canvas')
+					.getContext('2d', { willReadFrequently: true });
+				if (!context) throw new Error('No 2d context');
 
-			const paint = (colour: string): [number, number, number, number] => {
-				context.clearRect(0, 0, 1, 1);
-				context.fillStyle = colour;
-				context.fillRect(0, 0, 1, 1);
+				const paint = (colour: string): [number, number, number, number] => {
+					context.clearRect(0, 0, 1, 1);
+					context.fillStyle = colour;
+					context.fillRect(0, 0, 1, 1);
 
-				const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
+					const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
 
-				return [red, green, blue, alpha];
-			};
-			const probe = document.createElement('span');
+					return [red, green, blue, alpha];
+				};
+				const probe = document.createElement('span');
 
-			led.append(probe);
-			probe.style.color = 'var(--_sonic-lit)';
-			probe.style.backgroundColor = getComputedStyle(led).boxShadow.replace(
-				/\s-?[\d.]+px.*$|\sinset.*$/,
-				'',
-			);
+				led.append(probe);
+				probe.style.color = 'var(--_sonic-lit)';
+				probe.style.backgroundColor = getComputedStyle(led).boxShadow.replace(
+					/\s-?[\d.]+px.*$|\sinset.*$/,
+					'',
+				);
 
-			const [lensRed, lensGreen, lensBlue] = paint(getComputedStyle(probe).color);
-			const [red, green, blue, ringAlpha] = paint(getComputedStyle(probe).backgroundColor);
+				const [lensRed, lensGreen, lensBlue] = paint(getComputedStyle(probe).color);
+				const [red, green, blue, ringAlpha] = paint(getComputedStyle(probe).backgroundColor);
 
-			probe.remove();
+				probe.remove();
 
-			return {
-				lens: [lensRed, lensGreen, lensBlue],
-				ring: [red, green, blue],
-				ringAlpha,
-			};
+				return {
+					lens: [lensRed, lensGreen, lensBlue],
+					ring: [red, green, blue],
+					ringAlpha,
+				};
+			});
+
+		const themed = await readRing();
+
+		expect(themed.ringAlpha).toBe(0);
+
+		await page.evaluate(() => {
+			document.documentElement.classList.remove('sonic-theme-amber');
 		});
 
-	const themed = await readRing();
+		const bare = await readRing();
 
-	expect(themed.ringAlpha).toBe(0);
+		expect(bare.ringAlpha).toBe(255);
+		expect(farthestChannel(bare.ring, bare.lens)).toBeGreaterThan(100);
+	},
+);
 
-	await page.evaluate(() => {
-		document.documentElement.classList.remove('sonic-theme-amber');
-	});
+test(
+	'a momentary position takes no pan, and in a two-position toggle neither does its partner',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const positions = page.locator('#spring .sonic-toggle-position');
 
-	const bare = await readRing();
-
-	expect(bare.ringAlpha).toBe(255);
-	expect(farthestChannel(bare.ring, bare.lens)).toBeGreaterThan(100);
-});
-
-test('a momentary position takes no pan, and in a two-position toggle neither does its partner', async ({
-	page,
-}) => {
-	const positions = page.locator('#spring .sonic-toggle-position');
-
-	await page.locator('main').evaluate((main) => {
-		main.insertAdjacentHTML(
-			'beforeend',
-			'<sonic-toggle aria-label="Spring" id="spring" value="off"><span data-sonic-value="off">Off</span><span data-sonic-momentary data-sonic-value="on">On</span></sonic-toggle>',
+		await page.locator('main').evaluate((main) => {
+			main.insertAdjacentHTML(
+				'beforeend',
+				'<sonic-toggle aria-label="Spring" id="spring" value="off"><span data-sonic-value="off">Off</span><span data-sonic-momentary data-sonic-value="on">On</span></sonic-toggle>',
+			);
+		});
+		await expect(positions.nth(0)).toHaveCSS('touch-action', 'none');
+		await expect(positions.nth(1)).toHaveCSS('touch-action', 'none');
+		await expect(page.locator('#cue .sonic-toggle-position').nth(0)).toHaveCSS(
+			'touch-action',
+			'none',
 		);
-	});
-	await expect(positions.nth(0)).toHaveCSS('touch-action', 'none');
-	await expect(positions.nth(1)).toHaveCSS('touch-action', 'none');
-	await expect(page.locator('#cue .sonic-toggle-position').nth(0)).toHaveCSS(
-		'touch-action',
-		'none',
-	);
-	await expect(page.locator('#cue .sonic-toggle-position').nth(1)).toHaveCSS(
-		'touch-action',
-		'auto',
-	);
-});
+		await expect(page.locator('#cue .sonic-toggle-position').nth(1)).toHaveCSS(
+			'touch-action',
+			'auto',
+		);
+	},
+);
 
 test('a trusted press holds a momentary position, and the release springs the cap back', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const cue = page.locator('#cue');
 
 	await cue.locator('.sonic-toggle').scrollIntoViewIfNeeded();

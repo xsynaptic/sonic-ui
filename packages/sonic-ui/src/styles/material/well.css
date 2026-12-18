@@ -1,5 +1,9 @@
 @layer sonic.material {
-	:is(.sonic-button, .sonic-segmented, .sonic-toggle) {
+	.sonic-button,
+	.sonic-dial,
+	.sonic-segmented,
+	.sonic-toggle,
+	.sonic-well {
 		--_sonic-well:
 			inset var(--_sonic-cast-x) var(--_sonic-cast-y) calc(4 * var(--_sonic-unit))
 				color-mix(in srgb, var(--_sonic-shade) calc(45% * var(--_sonic-relief)), transparent),
@@ -8,15 +12,19 @@
 				color-mix(in srgb, var(--_sonic-shine) calc(8% * var(--_sonic-relief)), transparent);
 	}
 
-	.sonic-screen {
+	.sonic-screen,
+	.sonic-screen::after {
 		--_sonic-well-depth: var(--_sonic-glass-depth, 1);
-		--_sonic-well:
-			inset calc(var(--_sonic-well-depth) * var(--_sonic-cast-x))
-				calc(var(--_sonic-well-depth) * var(--_sonic-cast-y))
-				calc(2 * var(--_sonic-well-depth) * var(--_sonic-unit))
-				color-mix(in srgb, var(--_sonic-shade) calc(60% * var(--_sonic-relief)), transparent),
-			calc(0.5 * var(--_sonic-well-depth) * var(--_sonic-cast-x))
-				calc(0.5 * var(--_sonic-well-depth) * var(--_sonic-cast-y)) 0
-				color-mix(in srgb, var(--_sonic-shine) calc(6% * var(--_sonic-relief)), transparent);
+		--_sonic-well: inset calc(var(--_sonic-well-depth) * var(--_sonic-cast-x))
+			calc(var(--_sonic-well-depth) * var(--_sonic-cast-y))
+			calc(2 * var(--_sonic-well-depth) * var(--_sonic-unit))
+			color-mix(
+				in srgb,
+				var(--_sonic-shade) calc(60% * var(--_sonic-relief) * var(--_sonic-glass-inset, 1)),
+				transparent
+			);
+		--_sonic-well-lip: calc(0.5 * var(--_sonic-well-depth) * var(--_sonic-cast-x))
+			calc(0.5 * var(--_sonic-well-depth) * var(--_sonic-cast-y)) 0
+			color-mix(in srgb, var(--_sonic-shine) calc(6% * var(--_sonic-relief)), transparent);
 	}
 }

@@ -23,6 +23,7 @@ interface Scene extends View {
 	lengths: Record<Length, number>;
 	numbers: Record<Numeric, number>;
 	times: Record<Time, ReadonlyArray<number>>;
+	widestZoom: number;
 }
 
 type MarkerLine = Readonly<{ dimmed?: boolean; kind?: string; start: number }>;
@@ -57,6 +58,7 @@ export const waveformColours = {
 	base: '--_sonic-waveform-base',
 	ends: '--_sonic-waveform-ends',
 	grid: '--_sonic-waveform-grid',
+	hatch: '--_sonic-waveform-hatch',
 	marker: '--_sonic-waveform-marker',
 	peaks: '--_sonic-waveform-peaks',
 	placeholder: '--_sonic-waveform-placeholder',
@@ -69,6 +71,7 @@ export const waveformColours = {
 export const waveformKeywords = { ticks: '--_sonic-waveform-ticks' } as const;
 
 export const waveformLengths = {
+	hatchPitch: '--_sonic-waveform-hatch-pitch',
 	tickGap: '--_sonic-waveform-tick-gap',
 	tickMajorLength: '--_sonic-waveform-tick-major-length',
 	tickMinorLength: '--_sonic-waveform-tick-minor-length',
@@ -93,9 +96,12 @@ export const waveformTimes = {
 	tintSmoothing: '--_sonic-waveform-tint-smoothing',
 } as const;
 
-const hatchPitchPx = 8;
 const placeholderWavelengthPx = 48;
 const placeholderAmplitude = 0.2;
+
+export function hatchPitch(widestPitchPx: number, zoom: number, widestZoom: number): number {
+	return widestPitchPx * Math.sqrt(Math.max(1, zoom / widestZoom));
+}
 
 function paintHatch(
 	context: CanvasRenderingContext2D,
@@ -104,9 +110,13 @@ function paintHatch(
 ): void {
 	if (to <= from) return;
 
-	const { dpr, height } = scene;
-	const pitch = Math.max(2, Math.round(hatchPitchPx * dpr));
-	const offset = scene.startSeconds * scene.pixelsPerSecond;
+	const { dpr, height, pixelsPerSecond } = scene;
+	const widestPitch = scene.lengths.hatchPitch;
+	const pitch = Math.max(
+		2,
+		Math.round(hatchPitch(widestPitch, pixelsPerSecond / dpr, scene.widestZoom) * dpr),
+	);
+	const offset = scene.startSeconds * pixelsPerSecond;
 
 	context.save();
 	context.beginPath();
@@ -118,7 +128,7 @@ function paintHatch(
 		context.lineTo(x + height, 0);
 	}
 	context.lineWidth = Math.max(1, Math.round(dpr));
-	context.strokeStyle = scene.colours.ends;
+	context.strokeStyle = scene.colours.hatch;
 	context.stroke();
 	context.restore();
 }

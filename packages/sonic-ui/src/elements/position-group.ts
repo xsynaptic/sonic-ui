@@ -2,6 +2,7 @@ import type { Hold } from '#lib/hold.ts';
 import type { Position } from '#lib/positions.ts';
 
 import { optionValue, SonicRadioGroupElement } from '#elements/radio-group.ts';
+import { dirtyBoolean } from '#lib/dirty-boolean.ts';
 import { bindHold } from '#lib/hold.ts';
 import { isMomentaryAt, pressTarget, restOf } from '#lib/positions.ts';
 import { writeAttribute } from '#lib/write-attribute.ts';
@@ -18,12 +19,11 @@ export abstract class SonicPositionGroupElement extends SonicRadioGroupElement {
 	];
 
 	get checked(): boolean {
-		return this.#isDirty ? this.#checked : this.defaultChecked;
+		return this.#checked.isOn;
 	}
 
 	set checked(isChecked: boolean | undefined) {
-		this.#isDirty = true;
-		this.#checked = isChecked === true;
+		this.#checked.set(isChecked === true);
 		this.render();
 	}
 
@@ -61,21 +61,13 @@ export abstract class SonicPositionGroupElement extends SonicRadioGroupElement {
 
 	protected abstract readonly defaultOrientation: Orientation;
 
-	#checked = false;
+	readonly #checked = dirtyBoolean(this, 'checked');
 
 	#holding: Hold | undefined;
 
-	#isDirty = false;
-
 	override attributeChangedCallback(name: string): void {
-		if (name === 'checked') this.#isDirty = false;
-		if (this.isDisabled()) this.#holding?.release();
+		if (name === 'checked') this.#checked.attributeChanged();
 		super.attributeChangedCallback(name);
-	}
-
-	override formResetCallback(): void {
-		this.#isDirty = false;
-		super.formResetCallback();
 	}
 
 	protected override activate(): void {
@@ -188,6 +180,11 @@ export abstract class SonicPositionGroupElement extends SonicRadioGroupElement {
 		writeAttribute(group, 'role', 'radiogroup');
 		writeAttribute(group, 'data-sonic-position-count', String(count));
 		super.render();
+	}
+
+	protected override reset(): void {
+		this.#checked.reset();
+		super.reset();
 	}
 
 	protected override restoreState(state: string): void {

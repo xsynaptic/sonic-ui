@@ -210,11 +210,6 @@
 		--_sonic-wavestrip-length: var(--sonic-wavestrip-length, 16rem);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-wavestrip):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-wavestrip:not(:defined, [hidden]) {
 		display: block;
 		visibility: hidden;
@@ -274,11 +269,6 @@
 			var(--_sonic-wavestrip-size) * var(--sonic-wavestrip-tick-gap-ratio, 0.125)
 		);
 
-		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
-		position: relative;
-		display: grid;
-		flex-shrink: 0;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		inline-size: var(--_sonic-wavestrip-length);
 		block-size: var(--_sonic-wavestrip-size);
 		container-type: size;
@@ -287,9 +277,8 @@
 		user-select: none;
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- before the definition loads no script has run, so the host is known only by its tag and the consumer's markup */
 	[fill] > .sonic-wavestrip,
-	sonic-wavestrip[fill]:not(:defined, [hidden]) {
+	sonic-wavestrip[fill]:not(:defined) {
 		block-size: 100%;
 	}
 
@@ -341,10 +330,20 @@
 		inline-size: var(--_sonic-marker-size);
 		block-size: var(--_sonic-marker-size);
 		color: var(--_sonic-marker-colour);
-		background: var(--_sonic-marker-paint, var(--_sonic-marker-colour));
+		background: var(
+			--_sonic-marker-paint,
+			var(--sonic-wavestrip-marker-paint, var(--_sonic-marker-colour))
+		);
 		border-radius: 50%;
-		box-shadow: 0 0 0 var(--_sonic-marker-edge)
-			var(--_sonic-marker-paint, var(--sonic-wavestrip-marker-edge, transparent));
+
+		/* A drawn marker sets its paint to a colour, which isn't a valid shadow, so its shadow falls back to none */
+		box-shadow: var(
+			--_sonic-marker-paint,
+			var(
+				--sonic-wavestrip-marker-shadow,
+				0 0 0 var(--_sonic-marker-edge) var(--sonic-wavestrip-marker-edge, transparent)
+			)
+		);
 	}
 
 	.sonic-wavestrip-region {
@@ -359,11 +358,31 @@
 	/* Bare `block-start` spans the viewport; `translate` belongs to the open transition */
 	.sonic-wavestrip-readout {
 		inset-inline: 0;
+		grid-template-columns: minmax(0, 1fr);
 		justify-self: start;
+		max-inline-size: min(var(--sonic-wavestrip-readout-max, 100cqi), 100cqi);
 		position-area: block-start center;
 		transform: translateX(
 			clamp(0px, var(--_sonic-wavestrip-readout-at, 0) * 100cqi - 50%, 100cqi - 100%)
 		);
+
+		/* No flip here, because a strip docked at the foot of the page would send the readout above */
+		&[data-sonic-placement='lane'] {
+			align-self: start;
+			margin-block-start: calc(
+				(var(--_sonic-wavestrip-readout-lane, 0) + 1) * var(--_sonic-marker-step) + 0.25 *
+					var(--_sonic-readout-size)
+			);
+			position-area: center;
+			position-try-fallbacks: none;
+		}
+
+		> span {
+			max-inline-size: 100%;
+			padding-block: 0.25em;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
 
 	/* Opaque, since a system highlight carries alpha that would blend the bars into what is behind them */

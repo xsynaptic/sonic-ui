@@ -1,6 +1,8 @@
 ---
 import Circle from '@lucide/astro/icons/circle';
 import Play from '@lucide/astro/icons/play';
+import Repeat from '@lucide/astro/icons/repeat';
+import SkipBack from '@lucide/astro/icons/skip-back';
 import SkipForward from '@lucide/astro/icons/skip-forward';
 import Volume from '@lucide/astro/icons/volume';
 import Volume1 from '@lucide/astro/icons/volume-1';
@@ -44,6 +46,48 @@ const hotCues = ['oklch(76.9% 0.165 70deg)', '#22c55e', '#38bdf8', '#e879f9'];
 			<sonic-button class="pill">
 				<span>Clear</span>
 			</sonic-button>
+		</Cell>
+	</SpecimenGrid>
+</Section>
+<Section title="Hints">
+	<SpecimenGrid>
+		<Cell id="button-transport" label="Transport" span="wide">
+			<sonic-button aria-label="Previous track" hint="Previous track">
+				<SkipBack aria-hidden="true" />
+			</sonic-button>
+			<sonic-button aria-label="Play" hint="Play">
+				<Play aria-hidden="true" />
+			</sonic-button>
+			<sonic-button aria-label="Next track" hint="Next track">
+				<SkipForward aria-hidden="true" />
+			</sonic-button>
+			<sonic-button aria-label="Repeat" hint="Repeat" latching={true}>
+				<Repeat aria-hidden="true" />
+			</sonic-button>
+		</Cell>
+		<Cell id="button-signal" label="Signal">
+			<span
+				class="sonic-led"
+				data-sonic-hint="Signal present"
+				data-sonic-hint-press={true}
+				data-sonic-lit="ok"
+			></span>
+		</Cell>
+	</SpecimenGrid>
+</Section>
+<Section title="Popovers">
+	<SpecimenGrid>
+		<Cell id="button-volume" label="Volume">
+			<sonic-button aria-labelledby="button-volume" popovertarget="button-volume-popover">
+				<Volume2 aria-hidden="true" />
+			</sonic-button>
+			<div class="volume-popover" id="button-volume-popover" popover={true}>
+				<sonic-slider
+					aria-labelledby="button-volume"
+					orientation="vertical"
+					value="70"
+				></sonic-slider>
+			</div>
 		</Cell>
 	</SpecimenGrid>
 </Section>
@@ -116,5 +160,21 @@ const hotCues = ['oklch(76.9% 0.165 70deg)', '#22c55e', '#38bdf8', '#e879f9'];
 
 	.spinner {
 		--sonic-button-spinner: currentcolor;
+	}
+
+	#button-volume .sonic-button {
+		anchor-name: --button-volume;
+	}
+
+	.volume-popover {
+		inset: auto;
+		padding: 0.5rem;
+		margin: 0.25rem;
+		position-area: block-start;
+		position-anchor: --button-volume;
+		color: inherit;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 0.5rem;
 	}
 </style>

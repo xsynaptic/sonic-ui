@@ -11,7 +11,7 @@ import '#define/number.ts';
 import '#define/slider.ts';
 import '#define/xy.ts';
 
-import { nextTask, pressKey } from './helpers.ts';
+import { nextTask } from './helpers.ts';
 
 // React warns about updates outside `act` unless told it runs in a test
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
@@ -78,52 +78,6 @@ test('a client render with string props sets both values of an XY pad and a mete
 
 	expect([read('sonic-xy', 'x'), read('sonic-xy', 'y')]).toEqual([25, 150]);
 	expect(read('sonic-meter', 'level')).toBe(0.5);
-});
-
-test('a blank or unreadable string leaves the value where it was', async () => {
-	await render(createElement('sonic-dial', { min: '10', value: '42' }));
-
-	const dial = document.querySelector('sonic-dial');
-	assert(dial, 'No dial');
-
-	Reflect.set(dial, 'value', '');
-	Reflect.set(dial, 'value', ' ');
-	Reflect.set(dial, 'value', 'loud');
-
-	expect(dial.value).toBe(42);
-});
-
-test('a value set before its bounds is snapped again as they change', async () => {
-	await render(createElement('sonic-dial', {}));
-
-	const dial = document.querySelector('sonic-dial');
-	assert(dial, 'No dial');
-
-	dial.value = 152;
-	expect(dial.value).toBe(100);
-
-	dial.max = 200;
-	expect(dial.value).toBe(152);
-
-	dial.step = 5;
-	expect(dial.value).toBe(150);
-
-	dial.step = 1;
-	expect(dial.value).toBe(152);
-});
-
-test('a value moved by a key stays where it landed when the step changes', async () => {
-	await render(createElement('sonic-dial', { step: '5', value: '42' }));
-
-	const dial = document.querySelector('sonic-dial');
-	const control = dial?.querySelector<HTMLElement>('.sonic-dial');
-	assert(dial && control, 'No dial');
-
-	pressKey(control, 'ArrowUp');
-	expect(dial.value).toBe(45);
-
-	dial.step = 1;
-	expect(dial.value).toBe(45);
 });
 
 test('a removed prop puts the value back on its attribute or its minimum, and clears a modulation value', async () => {

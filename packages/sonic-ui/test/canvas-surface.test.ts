@@ -2,7 +2,7 @@ import { assert, expect, test, vi } from 'vitest';
 
 import type { SurfaceComputed, SurfaceFrame } from '#lib/canvas-surface.ts';
 
-import { bindSurface } from '#lib/canvas-surface.ts';
+import { bindControlSurface } from '#lib/canvas-surface.ts';
 
 import {
 	FakeIntersectionObserver,
@@ -16,7 +16,7 @@ function mountSurface(): {
 	frames: Array<SurfaceFrame<'ink'>>;
 	paints: () => number;
 	resize: FakeResizeObserver;
-	surface: ReturnType<typeof bindSurface>;
+	surface: ReturnType<typeof bindControlSurface>;
 	view: FakeIntersectionObserver;
 } {
 	const canvas = document.createElement('canvas');
@@ -25,13 +25,16 @@ function mountSurface(): {
 
 	document.body.replaceChildren(canvas);
 
-	const surface = bindSurface({
+	const surface = bindControlSurface({
 		canvas,
 		colours: { ink: '--_sonic-test-colour' },
+		control: canvas,
+		fill: false,
 		paint: (_context, frame) => {
 			frames.push(frame);
 		},
 		signal: controller.signal,
+		sizeProperty: '--_sonic-test-size',
 	});
 	const resize = FakeResizeObserver.instances.at(-1);
 	const view = FakeIntersectionObserver.instances.at(-1);
@@ -277,9 +280,11 @@ test('resize hears each new size once, and lengths read their registered propert
 	vi.stubGlobal('devicePixelRatio', 2);
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-pitch', '4.5px');
-	bindSurface({
+	bindControlSurface({
 		canvas,
 		colours: {},
+		control: canvas,
+		fill: false,
 		lengths: { pitch: '--_sonic-test-pitch', unset: '--_sonic-test-unset' },
 		paint: (_context, frame) => {
 			reads.push(frame.computed.lengths);
@@ -288,6 +293,7 @@ test('resize hears each new size once, and lengths read their registered propert
 			sizes.push([size.width, size.height, size.dpr]);
 		},
 		signal: new AbortController().signal,
+		sizeProperty: '--_sonic-test-size',
 	});
 
 	const resize = FakeResizeObserver.instances.at(-1);
@@ -312,14 +318,17 @@ test('numbers read as numbers and times as milliseconds, and a change to either 
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-from', '-4.5');
 	canvas.style.setProperty('--_sonic-test-hold', '1.5s 20ms');
-	bindSurface({
+	bindControlSurface({
 		canvas,
 		colours: { ink: '--_sonic-test-colour' },
+		control: canvas,
+		fill: false,
 		numbers: { from: '--_sonic-test-from' },
 		paint: (_context, { computed }) => {
 			reads.push({ numbers: computed.numbers, times: computed.times });
 		},
 		signal: new AbortController().signal,
+		sizeProperty: '--_sonic-test-size',
 		times: { hold: '--_sonic-test-hold' },
 	});
 	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
@@ -338,15 +347,18 @@ test('keywords read as trimmed strings, and every kind of property is watched', 
 
 	document.body.replaceChildren(canvas);
 	canvas.style.setProperty('--_sonic-test-hue', ' spectral ');
-	bindSurface({
+	bindControlSurface({
 		canvas,
 		colours: { ink: '--_sonic-test-colour' },
+		control: canvas,
+		fill: false,
 		keywords: { hue: '--_sonic-test-hue' },
 		lengths: { pitch: '--_sonic-test-pitch' },
 		paint: (_context, { computed }) => {
 			reads.push(computed.keywords);
 		},
 		signal: new AbortController().signal,
+		sizeProperty: '--_sonic-test-size',
 	});
 	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
 	flushFrames();
@@ -371,14 +383,17 @@ test('a colour list splits on its top-level commas, swaps in the text colour and
 		'--_sonic-test-list',
 		'rgb(1, 2, 3), color-mix(in srgb, currentcolor 50%, red), blue',
 	);
-	bindSurface({
+	bindControlSurface({
 		canvas,
 		colourLists: { palette: '--_sonic-test-list' },
 		colours: { ink: '--_sonic-test-colour' },
+		control: canvas,
+		fill: false,
 		paint: (_context, { computed }) => {
 			lists.push(computed.colourLists.palette);
 		},
 		signal: new AbortController().signal,
+		sizeProperty: '--_sonic-test-size',
 	});
 	FakeResizeObserver.instances.at(-1)?.report([100, 20], [100, 20]);
 	flushFrames();

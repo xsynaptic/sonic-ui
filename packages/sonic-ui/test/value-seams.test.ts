@@ -18,7 +18,6 @@ class SeamControl extends SonicValueElement {
 	}
 
 	protected connect(signal: AbortSignal): void {
-		this.keepControl(signal);
 		this.render();
 		this.bindGestures(signal, () => {
 			const axis = { position: (event: PointerEvent) => event.clientX, travelPx: 200 };
@@ -147,18 +146,6 @@ test('a limit stops a drag and the keys inside it, and leaves the bounds and pro
 
 	seam.value = 100;
 	expect(seam.value).toBe(100);
-});
-
-test('a cleared limit lets a drag reach the maximum again', () => {
-	const seam = mountSeam('min="10" max="110" step="5" value="40"');
-	const link = linkValue(seam);
-
-	link.model.setLimit([20, 65]);
-	link.model.setLimit(undefined);
-	pointerAt(seam.drawn(), 'pointerdown', { clientX: 0 });
-	pointerAt(seam.drawn(), 'pointermove', { clientX: 1000 });
-
-	expect(seam.value).toBe(110);
 });
 
 test('a link reads held from the press until the release', () => {

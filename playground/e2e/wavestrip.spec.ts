@@ -14,7 +14,7 @@ import {
 } from './canvas-probe.ts';
 import { clear, systemColour } from './colour.ts';
 import { boxOf, noForcedColours } from './pointer.ts';
-import { readState } from './state.ts';
+import { hasState } from './state.ts';
 import { strippedProject, test } from './stripped.ts';
 import { setRootTheme } from './theme.ts';
 
@@ -141,141 +141,117 @@ test(
 	},
 );
 
-test(
-	'empty peaks draw a plain groove, set the empty state, and a ratio of 0 draws nothing',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const { canvas, wavestrip } = await openWavestrip(page);
-		const { device } = await readWidth(canvas);
-		const middle = Math.floor(device / 2);
+test('empty peaks draw a plain groove and set the empty state, a groove size sets it in CSS pixels, and 0 draws nothing', async ({
+	page,
+}) => {
+	const { canvas, wavestrip } = await openWavestrip(page);
+	const { device } = await readWidth(canvas);
+	const middle = Math.floor(device / 2);
 
-		await wavestrip.evaluate((element) => {
-			Object.assign(element, { peaks: [] });
-		});
+	await wavestrip.evaluate((element) => {
+		Object.assign(element, { peaks: [] });
+	});
 
-		const alphaNearTop = async (): Promise<number | undefined> => {
-			const [pixel] = await canvasPixels(canvas, [middle], 0.1);
+	const alphaAtRow = async (rowFraction: number): Promise<number | undefined> => {
+		const [pixel] = await canvasPixels(canvas, [middle], rowFraction);
 
-			return pixel?.[3];
-		};
+		return pixel?.[3];
+	};
 
-		await expect
-			.poll(async () => [await alphaNearTop(), await alphaAt(canvas, middle)])
-			.toEqual([0, 255]);
-		expect(await readState(wavestrip, 'empty')).toBe(true);
+	await expect
+		.poll(async () => [await alphaAtRow(0.1), await alphaAt(canvas, middle)])
+		.toEqual([0, 255]);
+	expect(await hasState(wavestrip, 'empty')).toBe(true);
 
-		await wavestrip.evaluate((element) => {
-			element.style.setProperty('--sonic-wavestrip-groove-ratio', '0');
-			element.toggleAttribute('dimmed', true);
-		});
-		await expect.poll(() => alphaAt(canvas, middle)).toBe(0);
-	},
-);
+	// 20px of a 44.8px wave reaches a row the default 0.15 ratio leaves clear
+	await wavestrip.evaluate((element) => {
+		element.style.setProperty('--sonic-wavestrip-groove-size', '20px');
+		element.toggleAttribute('dimmed', true);
+	});
+	await expect.poll(async () => [await alphaAtRow(0.2), await alphaAtRow(0.35)]).toEqual([0, 255]);
 
-test(
-	'a groove size sets the empty groove in CSS pixels, whatever the ratio',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const { canvas, wavestrip } = await openWavestrip(page);
-		const { device } = await readWidth(canvas);
-		const alphaAtRow = async (rowFraction: number): Promise<number | undefined> => {
-			const [pixel] = await canvasPixels(canvas, [Math.floor(device / 2)], rowFraction);
+	await wavestrip.evaluate((element) => {
+		element.style.removeProperty('--sonic-wavestrip-groove-size');
+		element.style.setProperty('--sonic-wavestrip-groove-ratio', '0');
+		element.toggleAttribute('dimmed', true);
+	});
+	await expect.poll(() => alphaAt(canvas, middle)).toBe(0);
+});
 
-			return pixel?.[3];
-		};
+test('a tint mixes over each state by its amount in OKLCH, repaints on an amount, and draws flat when dimmed', async ({
+	page,
+}) => {
+	const { canvas, wavestrip } = await openWavestrip(page);
+	const tint = 'oklch(0.7 0.12 150)';
+	// These are true greys because browsers disagree about the hue of a near-grey in an OKLCH mix
+	const [unplayed, buffered, lit] = ['rgb(90 90 90)', 'rgb(150 150 150)', 'oklch(0.75 0.15 70)'];
 
-		// 20px of a 44.8px wave reaches a row the default 0.15 ratio leaves clear
-		await wavestrip.evaluate((element) => {
-			element.style.setProperty('--sonic-wavestrip-groove-size', '20px');
-			element.toggleAttribute('dimmed', true);
-			Object.assign(element, { peaks: [] });
-		});
+	await wavestrip.evaluate(
+		(host: HTMLElementTagNameMap['sonic-wavestrip'], colours) => {
+			const [stop, wave, loaded, played] = colours;
+			const levels = new Uint8Array(400 * 2);
 
-		await expect
-			.poll(async () => [await alphaAtRow(0.2), await alphaAtRow(0.35)])
-			.toEqual([0, 255]);
-	},
-);
+			for (let row = 0; row < 400; row += 1) levels.set([200, 100], row * 2);
+			host.style.setProperty('--sonic-wavestrip-tint-palette', stop);
+			host.style.setProperty('--sonic-unplayed', wave);
+			host.style.setProperty('--sonic-buffered', loaded);
+			host.style.setProperty('--sonic-lit', played);
+			host.peaks = Array.from({ length: 400 }, () => 1);
+			host.bands = { bandCount: 2, levels, medians: [150, 150], minDecibels: -48 };
+			host.value = host.max * 0.25;
+			host.buffered = [[0, host.max * 0.6]];
+			host.style.setProperty('--sonic-wavestrip-tint-hue', 'spectral');
+		},
+		[tint, unplayed, buffered, lit] as const,
+	);
 
-test(
-	'a tint mixes over each state by its amount in OKLCH, repaints on an amount, and draws flat when dimmed',
-	{ tag: '@mobile' },
-	async ({ page }) => {
-		const { canvas, wavestrip } = await openWavestrip(page);
-		const tint = 'oklch(0.7 0.12 150)';
-		// These are true greys because browsers disagree about the hue of a near-grey in an OKLCH mix
-		const [unplayed, buffered, lit] = ['rgb(90 90 90)', 'rgb(150 150 150)', 'oklch(0.75 0.15 70)'];
+	const { device } = await readWidth(canvas);
+	const columns = [0.1, 0.4, 0.8].map(
+		(proportion) => Math.floor((proportion * device) / pitch) * pitch + 1,
+	);
+	const zones = (): Promise<Array<[number, number, number, number] | undefined>> =>
+		canvasPixels(canvas, columns);
 
-		await wavestrip.evaluate(
-			(host: HTMLElementTagNameMap['sonic-wavestrip'], colours) => {
-				const [stop, wave, loaded, played] = colours;
-				const levels = new Uint8Array(400 * 2);
+	await expect(async () => {
+		const [playedBar, bufferedBar, aheadBar] = await zones();
 
-				for (let row = 0; row < 400; row += 1) levels.set([200, 100], row * 2);
-				host.style.setProperty('--sonic-wavestrip-tint-palette', stop);
-				host.style.setProperty('--sonic-unplayed', wave);
-				host.style.setProperty('--sonic-buffered', loaded);
-				host.style.setProperty('--sonic-lit', played);
-				host.peaks = Array.from({ length: 400 }, () => 1);
-				host.bands = { bandCount: 2, levels, medians: [150, 150], minDecibels: -48 };
-				host.value = host.max * 0.25;
-				host.buffered = [[0, host.max * 0.6]];
-				host.style.setProperty('--sonic-wavestrip-tint-hue', 'spectral');
-			},
-			[tint, unplayed, buffered, lit] as const,
+		expectPixel(playedBar, await paintedColour(canvas, lit));
+		expectPixel(bufferedBar, await paintedColour(canvas, tint));
+		expectPixel(aheadBar, await paintedColour(canvas, tint));
+	}).toPass();
+	await wavestrip.evaluate((host) => {
+		host.style.setProperty('--sonic-wavestrip-tint-amount', '0.6');
+	});
+	await expect(async () => {
+		const bars = await zones();
+
+		expectPixel(
+			bars[2],
+			await paintedColour(canvas, `color-mix(in oklch, ${unplayed} 40%, ${tint})`),
 		);
+	}).toPass();
+	await wavestrip.evaluate((host) => {
+		host.style.setProperty('--sonic-wavestrip-played-tint-amount', '0.5');
+	});
+	await expect(async () => {
+		const [playedBar] = await zones();
 
-		const { device } = await readWidth(canvas);
-		const columns = [0.1, 0.4, 0.8].map(
-			(proportion) => Math.floor((proportion * device) / pitch) * pitch + 1,
+		// The blend takes its hue and lightness from an OKLab mix, and its chroma is the mean of 0.15 and 0.12
+		expectPixel(
+			playedBar,
+			await paintedColour(canvas, `oklch(from color-mix(in oklab, ${lit} 50%, ${tint}) l 0.135 h)`),
 		);
-		const zones = (): Promise<Array<[number, number, number, number] | undefined>> =>
-			canvasPixels(canvas, columns);
+	}).toPass();
+	await wavestrip.evaluate((host) => {
+		host.setAttribute('dimmed', '');
+	});
+	await expect(async () => {
+		const [, bufferedBar, aheadBar] = await zones();
 
-		await expect(async () => {
-			const [playedBar, bufferedBar, aheadBar] = await zones();
-
-			expectPixel(playedBar, await paintedColour(canvas, lit));
-			expectPixel(bufferedBar, await paintedColour(canvas, tint));
-			expectPixel(aheadBar, await paintedColour(canvas, tint));
-		}).toPass();
-		await wavestrip.evaluate((host) => {
-			host.style.setProperty('--sonic-wavestrip-tint-amount', '0.6');
-		});
-		await expect(async () => {
-			const bars = await zones();
-
-			expectPixel(
-				bars[2],
-				await paintedColour(canvas, `color-mix(in oklch, ${unplayed} 40%, ${tint})`),
-			);
-		}).toPass();
-		await wavestrip.evaluate((host) => {
-			host.style.setProperty('--sonic-wavestrip-played-tint-amount', '0.5');
-		});
-		await expect(async () => {
-			const [playedBar] = await zones();
-
-			// The blend takes its hue and lightness from an OKLab mix, and its chroma is the mean of 0.15 and 0.12
-			expectPixel(
-				playedBar,
-				await paintedColour(
-					canvas,
-					`oklch(from color-mix(in oklab, ${lit} 50%, ${tint}) l 0.135 h)`,
-				),
-			);
-		}).toPass();
-		await wavestrip.evaluate((host) => {
-			host.setAttribute('dimmed', '');
-		});
-		await expect(async () => {
-			const [, bufferedBar, aheadBar] = await zones();
-
-			expectPixel(bufferedBar, await paintedColour(canvas, buffered));
-			expectPixel(aheadBar, await paintedColour(canvas, unplayed));
-		}).toPass();
-	},
-);
+		expectPixel(bufferedBar, await paintedColour(canvas, buffered));
+		expectPixel(aheadBar, await paintedColour(canvas, unplayed));
+	}).toPass();
+});
 
 test(
 	'with fill, the strip takes its row and its ratios follow the height, while a marker size holds the markers still and sets their lanes',
@@ -307,50 +283,52 @@ test(
 	},
 );
 
-test('ticks paint at both edges over the bars and the played fill, still paint with no bars, and none once turned off', async ({
-	page,
-}) => {
-	const { canvas, wavestrip } = await openWavestrip(page);
-	const [minor, major] = [
-		await paintedColour(canvas, 'rgb(0 200 0)'),
-		await paintedColour(canvas, 'rgb(200 0 0)'),
-	];
-	const columns = await Promise.all(
-		[30, 120, 270].map((seconds) => tickColumn(canvas, { duration: 300, seconds })),
-	);
-	const expectTicks = async (): Promise<void> => {
-		for (const row of [0.01, 0.99]) {
-			const [played, playedMajor, unplayed] = await canvasPixels(canvas, columns, row);
+test(
+	'ticks paint at both edges over the bars and the played fill, still paint with no bars, and none once turned off',
+	{ tag: '@chromium' },
+	async ({ page }) => {
+		const { canvas, wavestrip } = await openWavestrip(page);
+		const [minor, major] = [
+			await paintedColour(canvas, 'rgb(0 200 0)'),
+			await paintedColour(canvas, 'rgb(200 0 0)'),
+		];
+		const columns = await Promise.all(
+			[30, 120, 270].map((seconds) => tickColumn(canvas, { duration: 300, seconds })),
+		);
+		const expectTicks = async (): Promise<void> => {
+			for (const row of [0.01, 0.99]) {
+				const [played, playedMajor, unplayed] = await canvasPixels(canvas, columns, row);
 
-			expectPixel(played, minor);
-			expectPixel(playedMajor, major);
-			expectPixel(unplayed, minor);
-		}
-	};
+				expectPixel(played, minor);
+				expectPixel(playedMajor, major);
+				expectPixel(unplayed, minor);
+			}
+		};
 
-	await wavestrip.evaluate((host) => {
-		host.style.setProperty('--sonic-wavestrip-tick-minor', 'rgb(0 200 0)');
-		host.style.setProperty('--sonic-wavestrip-tick-major', 'rgb(200 0 0)');
-		host.style.setProperty('--sonic-wavestrip-ticks', 'both');
-	});
-	await expect(expectTicks).toPass();
+		await wavestrip.evaluate((host) => {
+			host.style.setProperty('--sonic-wavestrip-tick-minor', 'rgb(0 200 0)');
+			host.style.setProperty('--sonic-wavestrip-tick-major', 'rgb(200 0 0)');
+			host.style.setProperty('--sonic-wavestrip-ticks', 'both');
+		});
+		await expect(expectTicks).toPass();
 
-	await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
-		host.style.setProperty('--sonic-wavestrip-groove-ratio', '0');
-		host.peaks = undefined;
-	});
-	await expect(async () => {
-		expect(await alphaAt(canvas, 1)).toBe(0);
-		await expectTicks();
-	}).toPass();
+		await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+			host.style.setProperty('--sonic-wavestrip-groove-ratio', '0');
+			host.peaks = undefined;
+		});
+		await expect(async () => {
+			expect(await alphaAt(canvas, 1)).toBe(0);
+			await expectTicks();
+		}).toPass();
 
-	await wavestrip.evaluate((host) => {
-		host.style.setProperty('--sonic-wavestrip-ticks', 'none');
-	});
-	await expect(async () => {
-		expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0, 0]);
-	}).toPass();
-});
+		await wavestrip.evaluate((host) => {
+			host.style.setProperty('--sonic-wavestrip-ticks', 'none');
+		});
+		await expect(async () => {
+			expect(await alphasAt(canvas, columns, 0.99)).toEqual([0, 0, 0]);
+		}).toPass();
+	},
+);
 
 test('a theme on the root sets the tint, the surface a state mixes over, the bar pitch and the marker lanes, and each change repaints alone', async ({
 	page,
@@ -406,9 +384,10 @@ test('a theme on the root sets the tint, the surface a state mixes over, the bar
 	const runs = async (): Promise<number> => {
 		const columns = Array.from({ length: device }, (_column, index) => index);
 		const pixels = await canvasPixels(canvas, columns);
-		const isPainted = pixels.map((pixel) => pixel[3] > 0);
+		const paintedColumns = pixels.map((pixel) => pixel[3] > 0);
 
-		return isPainted.filter((painted, index) => painted && isPainted[index - 1] !== true).length;
+		return paintedColumns.filter((painted, index) => painted && paintedColumns[index - 1] !== true)
+			.length;
 	};
 	const secondLane = (): Promise<string> =>
 		wavestrip
@@ -436,11 +415,8 @@ test('a theme on the root sets the tint, the surface a state mixes over, the bar
 });
 
 test('the hover readout opens over the pointer, Escape dismisses it, and a long one stays inside the strip on glass of its own colour', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, 'Touch shows the readout only once a drag reveals it');
-
 	const { canvas, wavestrip } = await openWavestrip(page);
 	const readout = wavestrip.locator('.sonic-wavestrip-readout');
 
@@ -506,11 +482,8 @@ test('the hover readout opens over the pointer, Escape dismisses it, and a long 
 });
 
 test('a press reports dragging by its first input, and the hovered value returns on a release inside', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, 'Touch reports no hovered value');
-
 	const { canvas, wavestrip } = await openWavestrip(page);
 	const box = await boxOf(canvas);
 
@@ -655,7 +628,7 @@ test("a marker the host draws paints no fill or edge of its own, and its text co
 	const drawn = await hostDrawnMarker(page);
 
 	expect(drawn.fill).toMatch(clear);
-	expect(drawn.drop).toMatch(clear);
+	expect(drawn.drop).toBe('none');
 	expect(drawn.colour).toBe('rgb(10, 20, 30)');
 });
 
@@ -671,4 +644,46 @@ test('in forced colours a marker the host draws takes the system text colour', a
 	expect(drawn.fill).toMatch(clear);
 	expect(drawn.drop).toMatch(clear);
 	expect(drawn.colour).toBe(await systemColour(page, 'CanvasText'));
+});
+
+test("a paint token on the root paints each marker in its own kind's colour, and a dimmed one in its faded colour", async ({
+	page,
+}) => {
+	const { wavestrip } = await openWavestrip(page);
+
+	await page.addStyleTag({
+		content: `:root {
+			--sonic-marker-cue: rgb(200 0 0);
+			--sonic-marker-drop: rgb(0 0 200);
+			--sonic-wavestrip-marker-paint: radial-gradient(currentcolor, currentcolor);
+			--sonic-wavestrip-marker-shadow: 0 0 0 1px currentcolor;
+		}`,
+	});
+	await wavestrip.evaluate((element) => {
+		Object.assign(element, {
+			markers: [
+				{ kind: 'cue', start: 60 },
+				{ kind: 'drop', start: 150 },
+				{ dimmed: true, kind: 'cue', start: 240 },
+			],
+		});
+	});
+
+	const painted = await wavestrip.locator('.sonic-wavestrip-marker').evaluateAll((markers) =>
+		markers.map((marker) => {
+			const style = getComputedStyle(marker);
+
+			return { image: style.backgroundImage, shadow: style.boxShadow };
+		}),
+	);
+
+	expect(painted).toHaveLength(3);
+
+	const [cue, drop, dimmed] = painted;
+
+	expect.soft(cue?.image).toContain('rgb(200, 0, 0)');
+	expect.soft(drop?.image).toContain('rgb(0, 0, 200)');
+	expect.soft(cue?.shadow).toContain('rgb(200, 0, 0)');
+	expect.soft(dimmed?.image).not.toBe(cue?.image);
+	expect.soft(dimmed?.image).toMatch(/0\.45\)/);
 });

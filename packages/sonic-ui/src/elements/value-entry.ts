@@ -1,17 +1,32 @@
-import { createDoublePress } from '#lib/double-press.ts';
+import { onLetGo } from '#lib/let-go.ts';
+import { requireChild } from '#lib/render.ts';
 
 interface ValueEntryOptions {
 	commit: (text: string) => void;
+	isDisabled: () => boolean;
 	text: () => string;
 	toggle: (isOpen: boolean) => void;
+}
+
+export function entryInput(hookClass: string): string {
+	return /* HTML */ `<input
+		autocomplete="off"
+		class="${hookClass}"
+		enterkeyhint="done"
+		hidden
+		spellcheck="false"
+		type="text"
+	/>`;
+}
+
+export function entryInputIn(control: HTMLElement): HTMLInputElement {
+	return requireChild(control, 'input', HTMLInputElement);
 }
 
 export class ValueEntry {
 	get isOpen(): boolean {
 		return this.#isOpen;
 	}
-
-	readonly #doublePress = createDoublePress();
 
 	readonly #input: HTMLInputElement;
 
@@ -64,6 +79,9 @@ export class ValueEntry {
 			},
 			{ once: true },
 		);
+		onLetGo(signal, () => {
+			this.close(!this.#options.isDisabled());
+		});
 	}
 
 	close(isCommitting: boolean): void {
@@ -76,10 +94,6 @@ export class ValueEntry {
 			this.#options.commit(this.#input.value);
 	}
 
-	forgetPress(): void {
-		this.#doublePress.forget();
-	}
-
 	open(): void {
 		const input = this.#input;
 
@@ -90,9 +104,5 @@ export class ValueEntry {
 		this.#options.toggle(true);
 		input.focus();
 		input.select();
-	}
-
-	press(event: PointerEvent): boolean {
-		return this.#doublePress.press(event);
 	}
 }

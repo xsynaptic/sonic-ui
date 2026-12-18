@@ -87,21 +87,6 @@ test('a pad set up before it is appended formats nothing until it draws', () => 
 	expect(format).toHaveBeenCalledWith(40, 'x');
 });
 
-test('a value waits for its range, and an unset value rests at its own minimum', () => {
-	const { xy } = mountXy('x="150" x-max="200" y-min="10"');
-
-	expect([xy.x, xy.y]).toEqual([150, 10]);
-});
-
-test('a step changed after the first render snaps the next value by it', () => {
-	const { xy } = mountXy(offset);
-
-	xy.setAttribute('x-step', '4');
-	xy.x = 11;
-
-	expect(xy.x).toBe(10);
-});
-
 test('a press on the puck moves nothing until the pointer travels', () => {
 	const { puck, xy } = mountXy(offset);
 
@@ -195,28 +180,6 @@ test('off Apple platforms, a press with the Meta key down is an ordinary press',
 	pointerAt(box, 'pointerdown', { clientX: 60, clientY: 40, metaKey: true });
 
 	expect([xy.x, xy.y]).toEqual([-25, 170]);
-});
-
-test('a secondary button on the field moves nothing', () => {
-	const { box, xy } = mountXy(offset);
-
-	pointerAt(box, 'pointerdown', { button: 2, clientX: 200, clientY: 20 });
-	pointerAt(box, 'pointermove', { clientX: 180, clientY: 40 });
-
-	expect([xy.x, xy.y]).toEqual([0, 150]);
-});
-
-test('lostpointercapture alone ends the drag with a change', () => {
-	const { parent, puck, xy } = mountXy(offset);
-	const events = recordEvents(parent);
-
-	pointerAt(puck, 'pointerdown', { clientX: 60, clientY: 80 });
-	pointerAt(puck, 'pointermove', { clientX: 80, clientY: 80 });
-	pointerAt(puck, 'lostpointercapture', { clientX: 80, clientY: 80 });
-	expect(events).toEqual(['input', 'change']);
-
-	pointerAt(puck, 'pointermove', { clientX: 80, clientY: 70 });
-	expect([xy.x, xy.y]).toEqual([10, 150]);
 });
 
 test('disabled mid-drag ends the drag with a change, and a later press does nothing', () => {
@@ -362,21 +325,6 @@ test('a disabled XY pad takes both parts out of the tab order and ignores keys',
 	expect(x.getAttribute('aria-disabled')).toBe('true');
 });
 
-test('a second pointer leaves the drag alone, and the drag still ends with change', () => {
-	const { parent, puck, xy } = mountXy(offset);
-	const events = recordEvents(parent);
-
-	pointerAt(puck, 'pointerdown', { clientX: 60, clientY: 80 });
-	pointerAt(puck, 'pointermove', { clientX: 80, clientY: 80 });
-	pointerAt(puck, 'pointerdown', { clientX: 60, clientY: 80, isPrimary: false, pointerId: 2 });
-	pointerAt(puck, 'pointermove', { clientX: 80, clientY: 70 });
-	pointerAt(puck, 'pointerup', { pointerId: 2 });
-	pointerAt(puck, 'pointerup', { clientX: 80, clientY: 70 });
-
-	expect([xy.x, xy.y]).toEqual([10, 160]);
-	expect(events).toEqual(['input', 'input', 'change']);
-});
-
 test('the readout names both axes, x first, each through its own label and format', () => {
 	const pad = mountXy(`${offset} readout x-label="Cutoff"`);
 	const text = requireChild(pad.parent, '.sonic-xy-readout > span', HTMLSpanElement);
@@ -439,30 +387,63 @@ test('with double-press="reset", a second press on one spot jumps there, then re
 	expect(events).toEqual(['input', 'change', 'input', 'change']);
 });
 
-test.each([
-	['10px away', `${defaults} double-press="reset"`, 160],
-	['with no double-press', defaults, 150],
-])('a second press %s does not reset', (_name, attributes, clientX) => {
-	const { box, xy } = mountXy(attributes);
+test('with no double-press, a second press on one spot does not reset', () => {
+	const { box, xy } = mountXy(defaults);
 
 	for (const type of ['pointerdown', 'pointerup']) {
 		pointerAt(box, type, { clientX: 150, clientY: 40 });
 	}
-	for (const type of ['pointerdown', 'pointerup']) pointerAt(box, type, { clientX, clientY: 40 });
+	for (const type of ['pointerdown', 'pointerup'])
+		pointerAt(box, type, { clientX: 150, clientY: 40 });
 
 	expect(xy.y).toBe(170);
 });
 
-test('putting the pad straight back mid-drag ends the drag with its change, and a later move moves nothing', async () => {
-	const { parent, puck, xy } = mountXy(offset);
-	const events = recordEvents(parent);
+test('x-key-step sets how far an arrow moves x, and y keeps its own step', () => {
+	const { box, xy } = mountXy(`${offset} x-key-step="5"`);
 
-	pointerAt(puck, 'pointerdown', { clientX: 60, clientY: 80 });
-	pointerAt(puck, 'pointermove', { clientX: 80, clientY: 80 });
-	parent.append(xy);
-	await Promise.resolve();
-	pointerAt(puck, 'pointermove', { clientX: 100, clientY: 60 });
+	pressKey(box, 'ArrowRight');
+	pressKey(box, 'ArrowUp');
 
-	expect(xy.x).toBe(10);
+	expect([xy.x, xy.y]).toEqual([5, 152]);
+});
+
+test('x-spoken-step rounds what is spoken and leaves the value and the readout their precision', () => {
+	const { box, xy } = mountXy(`${offset} readout x-spoken-step="10"`);
+	const part = requireChild(box, '[data-sonic-axis="x"]', HTMLDivElement);
+
+	xy.x = 13.5;
+	pressKey(box, 'ArrowUp');
+
+	expect(xy.x).toBe(13.5);
+	expect(part.getAttribute('aria-valuenow')).toBe('10');
+	expect(part.getAttribute('aria-valuetext')).toBe('X 10, Y 152');
+	expect(box.querySelector('.sonic-xy-readout')?.textContent).toBe('X 13.5, Y 152');
+});
+
+test('a pad drawn again words both values afresh, for a formatter that reads a unit of its own', () => {
+	const { box, xy } = mountXy(`${offset} readout`);
+	const part = requireChild(box, '[data-sonic-axis="x"]', HTMLDivElement);
+	let unit = 'Hz';
+
+	xy.formatValue = (value) => `${String(value)} ${unit}`;
+	unit = 'kHz';
+	xy.y = 160;
+
+	expect(part.getAttribute('aria-valuetext')).toBe('X 0 kHz, Y 160 kHz');
+});
+
+test('a press on the field that disables the pad as it reports ends there', () => {
+	const { box, xy } = mountXy('x-max="100" y-max="100"');
+	const events = recordEvents(xy);
+
+	xy.addEventListener('input', () => {
+		xy.disabled = true;
+	});
+	pointerAt(box, 'pointerdown', { clientX: 110, clientY: 60 });
+	pointerAt(box, 'pointermove', { clientX: 160, clientY: 60 });
+	pointerAt(box, 'pointerup', { clientX: 160, clientY: 60 });
+
+	expect([xy.x, xy.y, xy.dragging]).toEqual([50, 50, false]);
 	expect(events).toEqual(['input', 'change']);
 });

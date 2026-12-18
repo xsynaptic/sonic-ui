@@ -136,6 +136,8 @@ export const tokenGroups: Array<TokenGroup> = [
 		tokens: [
 			range('size', '--sonic-dial-size', [1.5, 8, 0.25, 'rem']),
 			range('ring', '--sonic-dial-ring-ratio', [0, 0.25, 0.005]),
+			range('ring inset', '--sonic-dial-ring-inset-ratio', [0, 0.1, 0.005]),
+			range('ring start lit', '--sonic-dial-ring-start-lit', [0, 1, 0.01]),
 			range('gap', '--sonic-dial-gap-ratio', [0, 0.15, 0.005]),
 			range('indicator', '--sonic-dial-indicator-ratio', [0.01, 0.15, 0.005]),
 			range('indicator taper', '--sonic-dial-indicator-taper', [0, 1, 0.05]),
@@ -364,6 +366,9 @@ export const tokenGroups: Array<TokenGroup> = [
 			range('inset', '--sonic-screen-inset-ratio', [0, 0.3, 0.01]),
 			range('glass depth', '--sonic-glass-depth', [0, 1, 0.05]),
 			range('glass texture', '--sonic-glass-texture', [0, 1, 0.25]),
+			range('glass scan', '--sonic-glass-scan', [0, 6, 0.25]),
+			range('glass bloom', '--sonic-glass-bloom', [0, 1, 0.05]),
+			range('glass curve', '--sonic-glass-curve', [-1, 1, 0.05]),
 		],
 	},
 	{

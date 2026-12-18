@@ -107,37 +107,3 @@ test('an unlayered reset zeroes the sheets’ padding, and each control it break
 		broken.map((control) => expect.stringContaining(`<sonic-${control}> has lost its `)),
 	);
 });
-
-test('a margin on a host is reported, since the host has no box', async ({ page }) => {
-	const messages = collectConsole(page);
-
-	await page.goto('/fixtures/reset/?reset=none');
-	await page.locator('#controls').evaluate((root) => {
-		root.insertAdjacentHTML(
-			'beforeend',
-			'<sonic-meter max="0" min="-60" style="margin-inline-start: 4px"></sonic-meter>',
-		);
-	});
-
-	await expect
-		.poll(() => messages)
-		.toEqual([expect.stringContaining('<sonic-meter> is display: contents and has no box')]);
-});
-
-test('a display on a host is reported, since the host has to stay display: contents', async ({
-	page,
-}) => {
-	const messages = collectConsole(page);
-
-	await page.goto('/fixtures/reset/?reset=none');
-	await page.locator('#controls').evaluate((root) => {
-		root.insertAdjacentHTML(
-			'beforeend',
-			'<sonic-meter max="0" min="-60" style="display: block"></sonic-meter>',
-		);
-	});
-
-	await expect
-		.poll(() => messages)
-		.toEqual([expect.stringContaining('<sonic-meter> is given a display')]);
-});

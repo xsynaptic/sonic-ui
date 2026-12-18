@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 import type { Box } from './pointer.ts';
 
-import { boxOf, centerOf, mouseOnly } from './pointer.ts';
+import { boxOf, centerOf } from './pointer.ts';
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/');
@@ -27,11 +27,8 @@ function expectInside(inner: Box, outer: Box): void {
 }
 
 test('a drag from the puck moves both values, and the puck travels to the corners of the pad and no further', async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const pad = await boxOf(page.locator('#xy .sonic-xy'));
 	const puck = page.locator('#xy .sonic-xy-puck');
 	const start = await centerOf(puck);
@@ -66,11 +63,8 @@ test('a drag from the puck moves both values, and the puck travels to the corner
 });
 
 test("a press on the field reports dragging by its first input and brings the puck's center under the pointer, and a corner clamps it inside", async ({
-	isMobile,
 	page,
 }) => {
-	test.skip(isMobile, mouseOnly);
-
 	const xy = page.locator('#xy');
 	const pad = await boxOf(page.locator('#xy .sonic-xy'));
 	const puck = page.locator('#xy .sonic-xy-puck');

@@ -33,6 +33,7 @@
 		{
 			// These sheets register `@property` values that only script reads, through `getComputedStyle`, which css-dead-surface cannot see
 			"files": [
+				"packages/sonic-ui/src/styles/button.css",
 				"packages/sonic-ui/src/styles/dial.css",
 				"packages/sonic-ui/src/styles/material/core.css",
 				"packages/sonic-ui/src/styles/material/value.css",

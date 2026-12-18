@@ -5,8 +5,8 @@ interface Solo {
 }
 
 export const sheetMaterial: Record<string, Array<string>> = {
-	button: ['core', 'cap', 'well', 'keycap'],
-	dial: ['core', 'cap', 'glass', 'readout', 'value', 'arc', 'scale'],
+	button: ['core', 'cap', 'well', 'keycap', 'glass', 'readout'],
+	dial: ['core', 'cap', 'well', 'glass', 'readout', 'value', 'arc', 'scale'],
 	envelope: ['core', 'glass', 'readout', 'reticle'],
 	keyboard: ['core', 'cap'],
 	led: ['core', 'lens'],
@@ -24,6 +24,7 @@ export const sheetMaterial: Record<string, Array<string>> = {
 	toggle: ['core', 'cap', 'well', 'keycap'],
 	waveform: ['core', 'cap', 'glass', 'readout', 'value'],
 	wavestrip: ['core', 'cap', 'glass', 'readout', 'value'],
+	well: ['core', 'well'],
 	xy: ['core', 'cap', 'glass', 'readout', 'reticle'],
 };
 

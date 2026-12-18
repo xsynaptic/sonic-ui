@@ -60,7 +60,7 @@ function optionsOf(lengths: { maxLength: number; minLength: number }): fc.Arbitr
 
 const positionOptions = fc.oneof(
 	fc.constant<Array<Option>>([]),
-	optionsOf({ maxLength: 3, minLength: 2 }),
+	optionsOf({ maxLength: 4, minLength: 2 }),
 );
 
 const cases: ReadonlyArray<Case> = [

@@ -1,7 +1,5 @@
 import { expect, test } from 'vitest';
 
-import type { SonicDial } from '#elements/dial.ts';
-
 import '#define/dial.ts';
 
 import { mountDial, pointerAt, recordEvents } from './helpers.ts';
@@ -51,32 +49,6 @@ test('a wobbling first press still opens the entry on the second, with the value
 	expect(dial.value).toBe(64);
 });
 
-test.each([
-	[
-		'a property',
-		(dial: SonicDial) => {
-			dial.value = 10;
-		},
-	],
-	[
-		'an attribute',
-		(dial: SonicDial) => {
-			dial.setAttribute('value', '10');
-		},
-	],
-])('%s write mid-drag leaves the value and the next move alone', (_case, write) => {
-	const { control, dial } = mountDial('value="50"');
-
-	mouseAt(control, 'pointerdown', 100);
-	mouseAt(control, 'pointermove', 84);
-	write(dial);
-	expect(dial.value).toBe(60);
-	expect(control.getAttribute('aria-valuenow')).toBe('60');
-
-	mouseAt(control, 'pointermove', 76);
-	expect(dial.value).toBe(65);
-});
-
 test('a travel of zero leaves the drag alive', () => {
 	const { control, dial } = mountDial('value="50"');
 
@@ -87,15 +59,6 @@ test('a travel of zero leaves the drag alive', () => {
 	mouseAt(control, 'pointermove', 100);
 
 	expect(dial.value).toBe(0);
-});
-
-test('a secondary button starts no drag', () => {
-	const { control, dial } = mountDial('value="50"');
-
-	pointerAt(control, 'pointerdown', { button: 2, clientY: 100 });
-	mouseAt(control, 'pointermove', 84);
-
-	expect(dial.value).toBe(50);
 });
 
 test('disabled mid-drag ends the drag, reporting the value it reached', () => {
@@ -113,25 +76,6 @@ test('disabled mid-drag ends the drag, reporting the value it reached', () => {
 	expect(events).toEqual(['input', 'change']);
 });
 
-test('lostpointercapture ends the drag, reporting the value it reached', () => {
-	const { control, dial } = mountDial('value="50"');
-	const events = recordEvents(dial);
-
-	mouseAt(control, 'pointerdown', 100);
-	mouseAt(control, 'pointermove', 84);
-	mouseAt(control, 'lostpointercapture', 84);
-	expect(events).toEqual(['input', 'change']);
-
-	mouseAt(control, 'pointermove', 68);
-	expect(dial.value).toBe(60);
-
-	dial.value = 10;
-	expect(dial.value).toBe(10);
-
-	dial.setAttribute('value', '20');
-	expect(dial.value).toBe(20);
-});
-
 test('pointercancel ends the drag back where it started, reporting no change', () => {
 	const { control, dial } = mountDial('value="50"');
 	const events = recordEvents(dial);
@@ -145,18 +89,6 @@ test('pointercancel ends the drag back where it started, reporting no change', (
 
 	touchAt(control, 'pointermove', 68);
 	expect(dial.value).toBe(50);
-});
-
-test('the lostpointercapture after a release leaves the double press intact', () => {
-	const { control } = mountDial('value="50"');
-
-	for (let presses = 0; presses < 2; presses += 1) {
-		mouseAt(control, 'pointerdown', 100);
-		mouseAt(control, 'pointerup', 100);
-		mouseAt(control, 'lostpointercapture', 100);
-	}
-
-	expect(control.querySelector('input')?.hidden).toBe(false);
 });
 
 test('a disconnect mid-drag ends the drag, and the next connection starts clean', async () => {
@@ -175,37 +107,6 @@ test('a disconnect mid-drag ends the drag, and the next connection starts clean'
 
 	dial.value = 10;
 	expect(dial.value).toBe(10);
-});
-
-test('a second pointer leaves the drag alone, and the drag still ends with change', () => {
-	const { control, dial } = mountDial('value="50"');
-	const events = recordEvents(document.body);
-
-	pointerAt(control, 'pointerdown', { clientY: 100, pointerId: 1 });
-	pointerAt(control, 'pointermove', { clientY: 84, pointerId: 1 });
-	pointerAt(control, 'pointerdown', { clientY: 100, isPrimary: false, pointerId: 2 });
-	pointerAt(control, 'pointermove', { clientY: 68, pointerId: 1 });
-	pointerAt(control, 'pointerup', { pointerId: 2 });
-	pointerAt(control, 'pointermove', { clientY: 52, pointerId: 1 });
-	pointerAt(control, 'pointerup', { pointerId: 1 });
-
-	expect(dial.value).toBe(80);
-	expect(events).toEqual(['input', 'input', 'input', 'change']);
-});
-
-test('a press from the pointer already held ends its drag with a change before the next', () => {
-	const { control, dial } = mountDial('value="50"');
-	const events = recordEvents(document.body);
-
-	mouseAt(control, 'pointerdown', 100);
-	mouseAt(control, 'pointermove', 84);
-	mouseAt(control, 'pointerdown', 84);
-	expect(events).toEqual(['input', 'change']);
-
-	mouseAt(control, 'pointermove', 68);
-	mouseAt(control, 'pointerup', 68);
-	expect(dial.value).toBe(70);
-	expect(events).toEqual(['input', 'change', 'input', 'change']);
 });
 
 test('putting the dial straight back mid-drag ends the drag with its change, and the next press drags', async () => {

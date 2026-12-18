@@ -1,4 +1,4 @@
-import { afterEach, assert, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, test, vi } from 'vitest';
 
 import '#define/waveform.ts';
 import '#define/wavestrip.ts';
@@ -34,43 +34,45 @@ function askTint(canvases: Array<HTMLCanvasElement>): void {
 }
 
 // Modules load once per file, so the test that installs the tint has to stay last
-test('a tint asked for without its import warns once per tag, and an untinted wave not at all', () => {
-	const { flushFrames } = installCanvasFakes();
-	const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
-	const canvases = mountWaves();
-	const tintWarnings = (): Array<string> =>
-		warn.mock.calls
-			.map(([message]) => String(message))
-			.filter((message) => message.includes('tint'));
+describe('the tint slot', { shuffle: false }, () => {
+	test('a tint asked for without its import warns once per tag, and an untinted wave not at all', () => {
+		const { flushFrames } = installCanvasFakes();
+		const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+		const canvases = mountWaves();
+		const tintWarnings = (): Array<string> =>
+			warn.mock.calls
+				.map(([message]) => String(message))
+				.filter((message) => message.includes('tint'));
 
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(tintWarnings()).toEqual([]);
+		for (let frame = 0; frame < 4; frame += 1) flushFrames();
+		expect(tintWarnings()).toEqual([]);
 
-	askTint(canvases);
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
-	expect(tintWarnings()).toEqual([
-		'<sonic-waveform> draws two-tone until @xsynaptic/sonic-ui/define/wave-tint is imported',
-		'<sonic-wavestrip> draws two-tone until @xsynaptic/sonic-ui/define/wave-tint is imported',
-	]);
-});
+		askTint(canvases);
+		for (let frame = 0; frame < 4; frame += 1) flushFrames();
+		expect(tintWarnings()).toEqual([
+			'<sonic-waveform> draws two-tone until @xsynaptic/sonic-ui/define/wave-tint is imported',
+			'<sonic-wavestrip> draws two-tone until @xsynaptic/sonic-ui/define/wave-tint is imported',
+		]);
+	});
 
-test('importing the tint repaints the wave controls already on the page', async () => {
-	const { flushFrames } = installCanvasFakes();
-	const canvases = mountWaves();
+	test('importing the tint repaints the wave controls already on the page', async () => {
+		const { flushFrames } = installCanvasFakes();
+		const canvases = mountWaves();
 
-	askTint(canvases);
-	for (let frame = 0; frame < 4; frame += 1) flushFrames();
+		askTint(canvases);
+		for (let frame = 0; frame < 4; frame += 1) flushFrames();
 
-	const context = canvases[0]?.getContext('2d');
-	assert(context, 'The waves have no canvas context');
+		const context = canvases[0]?.getContext('2d');
+		assert(context, 'The waves have no canvas context');
 
-	const cleared = vi.spyOn(context, 'clearRect');
+		const cleared = vi.spyOn(context, 'clearRect');
 
-	flushFrames();
-	expect(cleared).not.toHaveBeenCalled();
+		flushFrames();
+		expect(cleared).not.toHaveBeenCalled();
 
-	await import('#define/wave-tint.ts');
-	flushFrames();
-	// The fakes share one context, so each wave's paint clears it once
-	expect(cleared).toHaveBeenCalledTimes(canvases.length);
+		await import('#define/wave-tint.ts');
+		flushFrames();
+		// The fakes share one context, so each wave's paint clears it once
+		expect(cleared).toHaveBeenCalledTimes(canvases.length);
+	});
 });

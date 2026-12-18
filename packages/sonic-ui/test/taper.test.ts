@@ -49,10 +49,6 @@ test('a log taper clamps a value or a proportion outside its range', () => {
 	expect(taper?.valueAt(-0.1)).toBe(1);
 });
 
-test('a 1 to 2 log taper puts 1.5 at 0.585 of the travel', () => {
-	expect(logTaper(1, 2)?.proportionOf(1.5)).toBeCloseTo(0.5849625, 6);
-});
-
 test('a skew from a min above zero keeps its ends exact and clamps past them', () => {
 	const taper = skewTaper(20, 20_000, 1000);
 

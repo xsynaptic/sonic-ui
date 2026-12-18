@@ -22,19 +22,19 @@ const aboveFloor = {
 	ignoreProperties: {
 		// Prefixed at build
 		'/^mask(-composite|-image|-repeat)?$/': anyValue,
-		// A readout stays shut without anchor positioning, and typed entry with it
-		'/^position-(area|try-fallbacks)$/': anyValue,
+		// Readouts, hints and typed entry stay shut without anchor positioning
+		'/^position-(anchor|area|try-fallbacks)$/': anyValue,
+		// Corners keep their radius and lose only the smoothing
+		'corner-shape': anyValue,
 		// Nothing is lost; the number box only undoes the value sheet's guarded `content`
 		'field-sizing': ['fixed'],
 		// A button's stacked legend centers on its line box rather than its ink, a little off its characters
 		'text-box': anyValue,
-		// Set on each canvas by script; without it, changing only the tint hue, the tint dynamics or the palette's stop count shows at the next repaint
-		'transition-behavior': ['allow-discrete'],
 	},
 	ignoreSelectors: [
 		// Flattened at build
 		'nesting',
-		// A readout stays shut
+		// Readouts and hints stay shut
 		'popover-open',
 	],
 };
@@ -59,19 +59,46 @@ export default {
 						ignoreUnits: atFloor.ignoreUnits,
 					},
 				],
+				'selector-attribute-name-disallowed-list': ['/^data-(?!_?sonic-)/'],
 			},
 		},
 		{
 			// Public tokens stay unset so a consumer can set them at any scope; the controls resolve them into private values
 			files: ['packages/sonic-ui/src/styles/**/*.css'],
 			rules: {
-				'a11y/no-outline-none': null,
 				'custom-property-pattern': '^_?sonic-[a-z0-9]+(-[a-z0-9]+)*$',
 				'property-disallowed-list': ['/^--sonic-/'],
 				'selector-disallowed-list': [
 					'/:root/',
 					// Only the pre-upgrade placeholder may name a tag, so a renamed element keeps every look
-					String.raw`/(^|[\s>+~(])sonic-(button|dial|meter|segmented|slider)(?![\w-]|,|[^\s,]*:not\(:defined)/`,
+					String.raw`/(^|[\s>+~(])sonic-(?!keyboard|region)[a-z]+(?![\w-]|,|[^\s,]*:not\(:defined)/`,
+				],
+			},
+		},
+		{
+			// A host may leave the pane out and paint its own glass, so the screen keeps its layout and the pane only paints
+			files: ['packages/sonic-ui/src/styles/material/pane.css'],
+			rules: {
+				'property-disallowed-list': [
+					'/^--sonic-/',
+					'box-sizing',
+					'display',
+					'/^grid/',
+					'/^margin/',
+					'/^padding/',
+					'/^place-/',
+					'/^(min-|max-)?(width|height|inline-size|block-size)$/',
+				],
+			},
+		},
+		{
+			files: ['packages/sonic-ui/src/styles/screen.css'],
+			rules: {
+				'property-disallowed-list': [
+					'/^--sonic-/',
+					'/^background/',
+					'/^border(-.+)?-color$/',
+					'box-shadow',
 				],
 			},
 		},

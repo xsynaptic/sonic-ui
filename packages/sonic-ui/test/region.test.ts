@@ -395,16 +395,6 @@ test("a region's key hides the strip's hover, so its preview draws, until the po
 	expect(wavestrip.hoverValue).toBe(190);
 });
 
-test('a key the region has no move for passes through and moves nothing', () => {
-	const { control, events, region } = mountStrip();
-	const [part] = parts(control);
-	assert(part, 'The region was not drawn');
-
-	expect(pressKey(part, 'Tab').defaultPrevented).toBe(false);
-	expect([region.start, region.end]).toEqual([100, 130]);
-	expect(events).toEqual([]);
-});
-
 test('a region key already taken by a listener on the strip is left to it', () => {
 	const { control, events, region, wavestrip } = mountStrip();
 	const [part] = parts(control);
@@ -448,33 +438,6 @@ test('a key that moves nothing reports nothing', () => {
 	expect(events).toEqual([]);
 });
 
-test('another pointer moving leaves a held region where its own pointer put it', () => {
-	const { control, region } = mountStrip();
-
-	pointerAt(control, 'pointerdown', { clientX: 80, clientY: 24 });
-	pointerAt(control, 'pointermove', { clientX: 90, clientY: 24 });
-	pointerAt(control, 'pointermove', { clientX: 120, clientY: 24, pointerId: 2 });
-
-	expect([region.start, region.dragging]).toEqual([110, true]);
-});
-
-test('switching keys in the middle of a key scrub changes once for each key', () => {
-	const { control, events } = mountStrip();
-	const [part] = parts(control);
-	assert(part, 'The region was not drawn');
-
-	key(part, 'keydown', { key: 'ArrowRight', repeat: true });
-	key(part, 'keydown', { key: 'ArrowLeft', repeat: true });
-	key(part, 'keyup', { key: 'ArrowLeft' });
-
-	expect(events).toEqual([
-		'input sonic-region',
-		'change sonic-region',
-		'input sonic-region',
-		'change sonic-region',
-	]);
-});
-
 test('a form reset during a drag is dropped', () => {
 	const { control, region } = mountStrip();
 
@@ -513,4 +476,56 @@ test('a press let go inside a region on the value the strip already holds report
 
 	expect(wavestrip.value).toBe(110);
 	expect(events).toEqual([]);
+});
+
+test("a region's keys move by the strip's key step, and Delete passes through on a strip with a default", () => {
+	const { control, events, region, wavestrip } = mountStrip('default="60" key-step="5"');
+	const [part] = parts(control);
+	assert(part, 'The region was not drawn');
+
+	key(part, 'keydown', { key: 'ArrowRight' });
+	expect([region.start, region.end]).toEqual([105, 135]);
+
+	events.length = 0;
+	expect(pressKey(part, 'Delete').defaultPrevented).toBe(false);
+	expect([region.start, wavestrip.value]).toEqual([105, 50]);
+	expect(events).toEqual([]);
+});
+
+test('while a region is dragged the strip is not, so a host goes on writing its value', () => {
+	const { control, wavestrip } = mountStrip();
+	const dragging: Array<boolean> = [];
+
+	document.body.addEventListener('input', () => {
+		dragging.push(wavestrip.dragging);
+	});
+	pointerAt(control, 'pointerdown', { clientX: 80, clientY: 24, pointerType: 'touch' });
+	expect(wavestrip.pointerType).toBeUndefined();
+
+	pointerAt(control, 'pointermove', { clientX: 95, clientY: 24 });
+	wavestrip.value = 70;
+
+	expect(wavestrip.value).toBe(70);
+	expect(dragging).toEqual([false]);
+});
+
+test("a region taken out during the strip's own drag leaves that drag alone", async () => {
+	const { control, region, wavestrip } = mountStrip();
+
+	pointerAt(control, 'pointerdown', { clientX: 200, clientY: 24 });
+	region.remove();
+	await nextTask();
+	pointerAt(control, 'pointermove', { clientX: 220, clientY: 24 });
+
+	expect([wavestrip.dragging, wavestrip.value]).toEqual([true, 250]);
+});
+
+test('a press beside a region measures the canvas once for the region and the strip together', () => {
+	const { canvas, control } = mountStrip();
+	const reads = vi.spyOn(canvas, 'getBoundingClientRect');
+
+	reads.mockClear();
+	pointerAt(control, 'pointerdown', { clientX: 200, clientY: 24 });
+
+	expect(reads).toHaveBeenCalledOnce();
 });

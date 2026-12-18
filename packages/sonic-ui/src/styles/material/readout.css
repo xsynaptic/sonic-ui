@@ -11,6 +11,7 @@
 }
 
 @layer sonic.material {
+	.sonic-button,
 	.sonic-dial,
 	.sonic-envelope,
 	.sonic-slider,
@@ -20,6 +21,7 @@
 		--_sonic-readout-size: var(--sonic-readout-size, 1.5rem);
 	}
 
+	.sonic-button-hint,
 	.sonic-dial-readout,
 	.sonic-envelope-readout,
 	.sonic-slider-readout,
@@ -32,6 +34,7 @@
 		);
 		--_sonic-readout-depth: var(--sonic-readout-depth, var(--_sonic-relief));
 		--_sonic-glass-depth: var(--_sonic-readout-depth);
+		--_sonic-glass-bloom: var(--_sonic-readout-depth);
 		--_sonic-glass-own: var(--sonic-readout-glass);
 		--_sonic-glass-edge-colour-own: var(--sonic-readout-edge);
 		--_sonic-glass-edge-width-own: var(--sonic-readout-edge-width);
@@ -66,6 +69,7 @@
 			--_sonic-readout-radius-own,
 			var(--sonic-radius, calc(0.25 * var(--_sonic-readout-size)))
 		);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow:
 			calc(2 * var(--_sonic-cast-x)) calc(2 * var(--_sonic-cast-y)) calc(6 * var(--_sonic-unit))
 				color-mix(in srgb, var(--_sonic-shade) calc(55% * var(--_sonic-readout-depth)), transparent),

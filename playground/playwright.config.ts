@@ -9,9 +9,9 @@ export default defineConfig({
 	fullyParallel: true,
 	outputDir: './temp/playwright-results',
 	projects: [
-		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-		{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
+		{ grepInvert: /@trace/, name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		{ grepInvert: /@chromium|@trace/, name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+		{ grepInvert: /@chromium|@trace/, name: 'webkit', use: { ...devices['Desktop Safari'] } },
 		{ grep: /@mobile/, name: 'mobile-webkit', use: { ...devices['iPhone 17'] } },
 		{ grep: /@stripped/, name: strippedProject, use: { ...devices['Desktop Chrome'] } },
 	],

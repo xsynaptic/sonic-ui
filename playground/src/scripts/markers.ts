@@ -1,4 +1,4 @@
-import type { SonicWaveform, SonicWavestrip } from '@xsynaptic/sonic-ui';
+import type { SonicWaveform, SonicWavestrip, StripReadout } from '@xsynaptic/sonic-ui';
 
 type Marker = SonicWavestrip['markers'][number];
 
@@ -54,6 +54,24 @@ function drawHotCue(marker: Marker, element: HTMLElement): void {
 	element.replaceChildren(badge);
 }
 
+function drawCueReadout(
+	wavestrip: SonicWavestrip,
+	{ marker, seconds }: StripReadout,
+	element: HTMLElement,
+): void {
+	if (!element.hasChildNodes()) {
+		const name = document.createElement('span');
+
+		name.style.cssText = 'margin-inline-start: 0.6em; opacity: 0.65';
+		element.append(document.createElement('span'), name);
+	}
+
+	const [time, name] = element.children;
+
+	if (time) time.textContent = wavestrip.formatClock(seconds);
+	if (name) name.textContent = marker?.label ?? '';
+}
+
 for (const control of document.querySelectorAll<SonicWaveform | SonicWavestrip>(
 	':is(sonic-waveform, sonic-wavestrip)[data-markers]',
 )) {
@@ -70,4 +88,12 @@ for (const wavestrip of document.querySelectorAll<SonicWavestrip>(
 	'sonic-wavestrip[data-marker-shapes]',
 )) {
 	wavestrip.renderMarker = drawHotCue;
+}
+
+for (const wavestrip of document.querySelectorAll<SonicWavestrip>(
+	'sonic-wavestrip[data-lane-readout]',
+)) {
+	wavestrip.renderReadout = (shown, element) => {
+		drawCueReadout(wavestrip, shown, element);
+	};
 }

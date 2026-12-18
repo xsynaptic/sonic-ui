@@ -122,6 +122,24 @@ test('a locked member holds its value, stops the mover, and cannot be dragged it
 	expect(valuesOf(members)).toEqual([70, 30, 0]);
 });
 
+test('a member held by another pointer keeps its value, and the one left over takes the difference', async () => {
+	const { members } = await mountSplit('', sliders(50, 30, 20));
+	const [first, , third] = members;
+	assert(first && third, 'No member');
+
+	const [firstCap, thirdCap] = [capOf(first), capOf(third)];
+
+	pointerAt(firstCap, 'pointerdown', { clientX: xAt(50), pointerId: 1 });
+	pointerAt(thirdCap, 'pointerdown', { clientX: xAt(20), pointerId: 2 });
+	pointerAt(firstCap, 'pointermove', { clientX: xAt(60), pointerId: 1 });
+	await Promise.resolve();
+	expect(valuesOf(members)).toEqual([60, 20, 20]);
+
+	pointerAt(thirdCap, 'pointermove', { clientX: xAt(30), pointerId: 2 });
+	await Promise.resolve();
+	expect(valuesOf(members)).toEqual([60, 10, 30]);
+});
+
 test('a disabled member is locked as a marked one is', async () => {
 	const { members } = await mountSplit(
 		'',

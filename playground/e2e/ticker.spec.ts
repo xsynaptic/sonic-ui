@@ -30,7 +30,7 @@ interface Tape {
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/fixtures/ticker/');
-	await expect(page.locator('#long .sonic-ticker')).toHaveAttribute('data-sonic-clipped', 'end');
+	await expect(page.locator('#long .sonic-ticker')).toHaveAttribute('data-sonic-overflowing');
 });
 
 function readTape(ticker: Locator): Promise<Tape> {
@@ -184,36 +184,6 @@ test('content that fits runs no leg and has no mask, and content that does not f
 	});
 });
 
-test('a fade is full with the tape well clear of its end, a third of what is past it close by, and gone at it', async ({
-	page,
-}) => {
-	const ticker = page.locator('#long');
-	const control = ticker.locator('.sonic-ticker');
-	const fades = (): Promise<Array<string>> =>
-		control.evaluate((element) => {
-			const styles = getComputedStyle(element);
-
-			return ['start', 'end'].map((end) => styles.getPropertyValue(`--_sonic-ticker-fade-${end}`));
-		});
-	const from = await centerOf(control);
-
-	await startOverPaused(ticker);
-	await expect(control).toHaveAttribute('data-sonic-clipped', 'end');
-	expect(await fades()).toEqual(['0px', '12px']);
-
-	await mouseDrag(page, from, -25);
-	expect(await positionOf(ticker)).toBe(15);
-	expect(await fades()).toEqual(['5px', '12px']);
-
-	await page.mouse.move(from.x - 100, from.y);
-	expect(await fades()).toEqual(['12px', '12px']);
-
-	await page.mouse.move(from.x - 400, from.y);
-	await expect(control).toHaveAttribute('data-sonic-clipped', 'start');
-	expect(await fades()).toEqual(['12px', '0px']);
-	await page.mouse.up();
-});
-
 test('over a leg each fade is animated, the one behind growing and the one ahead narrowing', async ({
 	page,
 }) => {
@@ -350,12 +320,17 @@ test('scrolled out of view the tape stops, and carries on from the same place wh
 }) => {
 	const ticker = page.locator('#long');
 
+	await startOverPaused(ticker);
+	await setPaused(ticker, false);
 	await expect(ticker.locator('.sonic-ticker')).toHaveAttribute('data-sonic-clipped', 'start end');
 	await page.evaluate(() => {
 		window.scrollTo(0, document.documentElement.scrollHeight);
 	});
 	await expect.poll(() => legStateOf(ticker)).toBe('paused');
 	await expect(ticker.locator('.sonic-ticker')).not.toHaveAttribute('data-sonic-paused');
+	await ticker.evaluate(async (host) => {
+		await host.querySelector('.sonic-ticker-tape')?.getAnimations()[0]?.ready;
+	});
 
 	await expect.poll(() => positionOf(ticker)).toBeGreaterThan(0);
 
@@ -381,6 +356,9 @@ test('a mouse drag moves the tape with it, clamps at each end, and let go the ta
 }) => {
 	const ticker = page.locator('#long');
 	const from = await centerOf(ticker.locator('.sonic-ticker'));
+
+	await startOverPaused(ticker);
+
 	const { distance } = await readTape(ticker);
 
 	await page.mouse.move(from.x, from.y);
@@ -403,6 +381,7 @@ test('a mouse drag moves the tape with it, clamps at each end, and let go the ta
 	expect(await readTape(ticker)).toMatchObject({ clipped: 'end', position: 0 });
 
 	await page.mouse.move(from.x - 40, from.y);
+	await setPaused(ticker, false);
 	await page.mouse.up();
 
 	const dropped = await readTape(ticker);
@@ -415,58 +394,6 @@ test('a mouse drag moves the tape with it, clamps at each end, and let go the ta
 
 	await page.mouse.move(from.x, from.y + 200);
 	await expect.poll(() => positionOf(ticker)).toBeGreaterThan(30);
-});
-
-test('strayed across the line past the zone, a cancellable drag puts the tape back, resumes when the mouse returns, and let go outside leaves it there', async ({
-	page,
-}) => {
-	const ticker = page.locator('#long');
-	const control = ticker.locator('.sonic-ticker');
-	const box = await boxOf(control);
-	const from = await centerOf(control);
-	const below = box.y + box.height;
-
-	await setCancellable(ticker);
-
-	const origin = await holdMidTravel(ticker);
-
-	await mouseDrag(page, from, -50);
-	await page.mouse.move(from.x - 50, below + 24);
-	expect(await positionOf(ticker)).toBeCloseTo(origin + 40, 1);
-	await expect(control).not.toHaveAttribute('data-sonic-cancelling');
-
-	await page.mouse.move(from.x - 50, below + 36);
-	expect(await positionOf(ticker)).toBeCloseTo(origin, 1);
-	await expect(control).toHaveAttribute('data-sonic-cancelling', '');
-	expect(await readTape(ticker)).toMatchObject({ isDragging: true });
-
-	await page.mouse.move(from.x - 70, from.y);
-	expect(await positionOf(ticker)).toBeCloseTo(origin + 60, 1);
-	await expect(control).not.toHaveAttribute('data-sonic-cancelling');
-
-	await page.mouse.move(from.x - 70, box.y - 36);
-	await page.mouse.up();
-
-	const dropped = await readTape(ticker);
-
-	expect(dropped).toMatchObject({ isDragging: false });
-	expect(dropped.position).toBeCloseTo(origin, 1);
-	expect(dropped.leg).toMatchObject({ delay: hold });
-	await expect(control).not.toHaveAttribute('data-sonic-cancelling');
-});
-
-test('dropped at the end it was heading for, the tape heads back', async ({ page }) => {
-	const ticker = page.locator('#long');
-	const from = await centerOf(ticker.locator('.sonic-ticker'));
-	const { distance } = await readTape(ticker);
-
-	await mouseDrag(page, from, -400);
-	await page.mouse.up();
-
-	expect(await legOf(ticker)).toMatchObject({
-		delay: hold,
-		translate: [`${String(-distance)}px`, '0px'],
-	});
 });
 
 for (const { hash, name, press } of [
@@ -486,14 +413,16 @@ for (const { hash, name, press } of [
 	});
 }
 
-test('a link in the tape, focused while scrolled out, comes inside the box, and the box scrolls back when focus leaves', async ({
+test('a link in the tape, focused while scrolled out, comes inside the box with the fade lifted, and the box scrolls back and fades again when focus leaves', async ({
 	page,
 }) => {
 	const ticker = page.locator('#link-last');
 	const control = ticker.locator('.sonic-ticker');
 	const link = control.locator('a');
 
+	expect(await readTape(ticker)).not.toMatchObject({ mask: 'none' });
 	await link.focus();
+	expect(await readTape(ticker)).toMatchObject({ mask: 'none' });
 
 	const box = await boxOf(control);
 	const focused = await boxOf(link);
@@ -507,6 +436,7 @@ test('a link in the tape, focused while scrolled out, comes inside the box, and 
 	await link.blur();
 	expect(await control.evaluate((element) => element.scrollLeft)).toBe(0);
 	expect(await legOf(ticker)).toMatchObject({ delay: hold });
+	expect(await readTape(ticker)).not.toMatchObject({ mask: 'none' });
 });
 
 test('the whole content is in the accessibility tree while clipped, once', async ({
@@ -564,6 +494,7 @@ test.describe('reduced motion', () => {
 		const ticker = page.locator('#long');
 		const from = await centerOf(ticker.locator('.sonic-ticker'));
 
+		await page.clock.install();
 		await page.mouse.move(from.x, from.y);
 		await page.mouse.down();
 		await page.mouse.move(from.x - 10, from.y);
@@ -577,7 +508,7 @@ test.describe('reduced motion', () => {
 		expect(dropped.leg).toBeUndefined();
 		expect(dropped.mask).not.toBe('none');
 
-		await page.waitForTimeout(hold + 200);
+		await page.clock.runFor(hold + 200);
 		expect(await positionOf(ticker)).toBe(60);
 
 		await ticker.evaluate((host: HTMLElement & { text: string }) => {

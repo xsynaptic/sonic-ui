@@ -30,11 +30,6 @@
 		--_sonic-xy-aspect-ratio: var(--sonic-xy-aspect-ratio, 1);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-xy):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-xy:not(:defined, [hidden]) {
 		display: block;
 		flex-shrink: 0;
@@ -52,11 +47,6 @@
 		--_sonic-xy-travel-x: calc(100cqi - var(--_sonic-xy-puck));
 		--_sonic-xy-travel-y: calc(100cqb - var(--_sonic-xy-puck));
 
-		/* fallow-ignore-next-line code-duplication -- a plain box restated, since sheets never import each other */
-		position: relative;
-		display: grid;
-		flex-shrink: 0;
-		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		inline-size: calc(var(--_sonic-xy-size) * var(--_sonic-xy-aspect-ratio));
 		block-size: var(--_sonic-xy-size);
 		container-type: size;
@@ -189,17 +179,18 @@
 		}
 	}
 
+	:disabled > .sonic-xy,
+	.sonic-xy[data-sonic-dragging] {
+		--_sonic-xy-puck-hover: var(--_sonic-xy-puck-core);
+	}
+
 	@media (hover: hover) {
-		:not(:disabled) > .sonic-xy {
-			&:where(:not([data-sonic-dragging])) {
-				& > .sonic-xy-puck:hover {
-					--_sonic-xy-puck-fill: var(--_sonic-xy-puck-lift);
-				}
-			}
+		.sonic-xy-puck:hover {
+			--_sonic-xy-puck-fill: var(--_sonic-xy-puck-hover, var(--_sonic-xy-puck-lift));
 		}
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the puck lights while one of its axis parts has keyboard focus, which only `:has()` sees */
+	/* fallow-ignore-next-line css-selector-complexity -- the puck lights while an axis part inside it has keyboard focus, and focus reaches no ancestor but through `:has()`, short of the control repeating `:focus-visible` in script */
 	.sonic-xy-puck:has(> :focus-visible:not([data-sonic-pointer-focus])) {
 		--_sonic-xy-puck-fill: var(--_sonic-xy-puck-lift);
 		--_sonic-xy-puck-ring: var(--_sonic-focus);
@@ -233,6 +224,7 @@
 		.sonic-xy-puck {
 			--_sonic-xy-puck-fill: CanvasText;
 			--_sonic-xy-puck-lift: CanvasText;
+			--_sonic-xy-puck-hover: CanvasText;
 			--_sonic-xy-puck-glow: transparent;
 
 			forced-color-adjust: none;

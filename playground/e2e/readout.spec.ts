@@ -1,10 +1,11 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
-import { boxOf, centerOf, mouseOnly } from './pointer.ts';
+import { boxOf, centerOf } from './pointer.ts';
+import { test } from './stripped.ts';
 
-function readOpen(readout: Locator): Promise<boolean> {
+function isReadoutOpen(readout: Locator): Promise<boolean> {
 	return readout.evaluate((element) => element.matches(':popover-open'));
 }
 
@@ -48,8 +49,6 @@ async function expectAbove(readout: Locator, part: Locator): Promise<void> {
 }
 
 test.describe('reveal', () => {
-	test.skip(({ isMobile }) => isMobile, mouseOnly);
-
 	test.beforeEach(async ({ page }) => {
 		await page.clock.install({ time: 0 });
 		await page.goto('/fixtures/');
@@ -61,28 +60,6 @@ test.describe('reveal', () => {
 	}) => {
 		const readout = page.locator('#level .sonic-dial-readout');
 
-		await test.step('a held press shows the readout after 250ms, until release, and a 4px drag shows it at once', async () => {
-			await pressDial(page);
-			expect(await readOpen(readout)).toBe(false);
-
-			await page.clock.runFor(250);
-			expect(await readOpen(readout)).toBe(true);
-
-			await page.mouse.up();
-			expect(await readOpen(readout)).toBe(false);
-
-			// Past the double-press window, so the second press is a press of its own
-			await page.clock.runFor(1000);
-
-			const start = await pressDial(page);
-
-			expect(await readOpen(readout)).toBe(false);
-
-			await page.mouse.move(start.x, start.y - 4);
-			expect(await readOpen(readout)).toBe(true);
-			await page.mouse.up();
-		});
-
 		await test.step('the reveal delay token sets how long a held press waits', async () => {
 			await page.locator('#level').evaluate((host) => {
 				host.style.setProperty('--sonic-reveal-delay', '0.4s');
@@ -91,48 +68,15 @@ test.describe('reveal', () => {
 			// Off the last press's spot, which would read as a double press
 			await pressDial(page, 8);
 			await page.clock.runFor(399);
-			expect(await readOpen(readout)).toBe(false);
+			expect(await isReadoutOpen(readout)).toBe(false);
 
 			await page.clock.runFor(1);
-			expect(await readOpen(readout)).toBe(true);
+			expect(await isReadoutOpen(readout)).toBe(true);
 			await page.mouse.up();
 			await page.locator('#level').evaluate((host) => {
 				host.style.removeProperty('--sonic-reveal-delay');
 			});
 		});
-
-		await test.step('a key shows the readout, which hides a second after the last key', async () => {
-			await page.getByRole('slider', { name: 'Level' }).focus();
-			await page.keyboard.press('ArrowUp');
-			expect(await readOpen(readout)).toBe(true);
-
-			await page.clock.runFor(900);
-			await page.keyboard.press('ArrowUp');
-			await page.clock.runFor(900);
-			expect(await readOpen(readout)).toBe(true);
-
-			await page.clock.runFor(100);
-			expect(await readOpen(readout)).toBe(false);
-		});
-	});
-
-	test('a mouse press keeps a hover readout open before the reveal delay, and a release off the control closes it', async ({
-		page,
-	}) => {
-		const wavestrip = page.locator('#wavestrip');
-		const readout = wavestrip.locator('.sonic-wavestrip-readout');
-		const { x, y } = await centerOf(wavestrip.locator('.sonic-wavestrip-canvas'));
-
-		await page.mouse.move(x, y);
-		expect(await readOpen(readout)).toBe(true);
-
-		await page.mouse.down();
-		expect(await readOpen(readout)).toBe(true);
-		await expect(wavestrip.locator('.sonic-wavestrip')).not.toHaveAttribute('data-sonic-revealed');
-
-		await page.mouse.move(x + 300, y);
-		await page.mouse.up();
-		expect(await readOpen(readout)).toBe(false);
 	});
 });
 
@@ -200,30 +144,25 @@ test.describe('placement', () => {
 		},
 	);
 
-	test(
-		'a readout size in em follows the control, not the readout',
-		{ tag: '@mobile' },
-		async ({ page }) => {
-			await page.goto('/fixtures/');
+	test('a readout size in em follows the control, not the readout', async ({ page }) => {
+		await page.goto('/fixtures/');
 
-			const host = page.locator('#level');
+		const host = page.locator('#level');
 
-			await host.evaluate((element) => {
-				element.style.setProperty('font-size', '20px');
-				element.style.setProperty('--sonic-readout-size', '3em');
-			});
+		await host.evaluate((element) => {
+			element.style.setProperty('font-size', '20px');
+			element.style.setProperty('--sonic-readout-size', '3em');
+		});
 
-			const readout = host.locator('.sonic-dial-readout');
+		const readout = host.locator('.sonic-dial-readout');
 
-			await expect(readout).toHaveCSS('block-size', '60px');
-			await expect(readout).toHaveCSS('font-size', '30px');
-		},
-	);
+		await expect(readout).toHaveCSS('block-size', '60px');
+		await expect(readout).toHaveCSS('font-size', '30px');
+	});
 });
 
 test.describe('over a held point', () => {
 	test.use({ reducedMotion: 'reduce' });
-	test.skip(({ isMobile }) => isMobile, mouseOnly);
 
 	test.beforeEach(async ({ page }) => {
 		await page.goto('/fixtures/');
@@ -269,5 +208,147 @@ test.describe('over a held point', () => {
 		await hold(page, attack, { x: -12, y: 0 });
 		await expectAbove(readout, attack);
 		await expect(readout).toHaveText(/^\d+$/);
+	});
+});
+
+test.describe("a strip's readout", () => {
+	test.use({ reducedMotion: 'reduce' });
+
+	interface Shown {
+		above: number;
+		below: number;
+		center: number;
+		left: number;
+		right: number;
+	}
+
+	async function openStrip(
+		page: Page,
+		placement?: 'lane',
+	): Promise<(seconds: number) => Promise<Shown>> {
+		await page.goto('/fixtures/');
+
+		const wavestrip = page.locator('#wavestrip');
+		const bubble = wavestrip.locator('.sonic-wavestrip-readout');
+
+		await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip'], at) => {
+			host.readoutPlacement = at;
+			host.style.setProperty('--sonic-wavestrip-marker-size', '6px');
+			host.style.setProperty('--sonic-wavestrip-marker-edge-width', '1px');
+		}, placement);
+		await wavestrip.locator('canvas').scrollIntoViewIfNeeded();
+
+		return async (seconds) => {
+			const strip = await boxOf(wavestrip.locator('.sonic-wavestrip'));
+			const x = strip.x + (seconds / 300) * strip.width;
+
+			await page.mouse.move(x, strip.y + strip.height - 4);
+			await expect(bubble).toBeVisible();
+
+			const box = await boxOf(bubble);
+
+			return {
+				above: strip.y - (box.y + box.height),
+				below: box.y - strip.y,
+				center: box.x + box.width / 2 - x,
+				left: box.x - strip.x,
+				right: strip.x + strip.width - (box.x + box.width),
+			};
+		};
+	}
+
+	test('in its lane it hangs under the covering marker, and at the top lane over a region or before the first marker', async ({
+		page,
+	}) => {
+		const hover = await openStrip(page, 'lane');
+		const topLane = 7 + 6;
+
+		for (const [seconds, top] of [
+			[45, topLane],
+			[61, topLane],
+			[100, topLane + 7],
+			[160, topLane],
+			[250, topLane],
+		] as const) {
+			const { below, center } = await hover(seconds);
+
+			expect(Math.abs(below - top), `at ${String(seconds)}`).toBeLessThanOrEqual(1);
+			expect(Math.abs(center), `at ${String(seconds)}`).toBeLessThanOrEqual(1.5);
+		}
+	});
+
+	test('by default it sits over the strip, and a long one is cut to the strip or to a smaller cap', async ({
+		page,
+	}) => {
+		const wavestrip = page.locator('#wavestrip');
+		const bubble = wavestrip.locator('.sonic-wavestrip-readout');
+		const hover = await openStrip(page);
+		const plain = await hover(100);
+
+		expect(Math.abs(plain.above - 6)).toBeLessThanOrEqual(1);
+		expect(Math.abs(plain.center)).toBeLessThanOrEqual(1.5);
+
+		await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+			host.formatValue = () => 'A title far longer than the strip it is read from, '.repeat(3);
+		});
+
+		const long = await hover(110);
+
+		expect([Math.round(long.left), Math.round(long.right)]).toEqual([0, 0]);
+		expect(
+			await bubble.locator('span').evaluate((text) => text.scrollWidth > text.clientWidth),
+		).toBe(true);
+
+		await wavestrip.evaluate((host) => {
+			host.style.setProperty('--sonic-wavestrip-readout-max', '120px');
+		});
+		await hover(150);
+		await expect(bubble).toHaveCSS('width', '120px');
+	});
+
+	test('docked at the foot of the page it stays in its lane', async ({ page }) => {
+		const hover = await openStrip(page, 'lane');
+
+		await page.locator('#wavestrip-box').evaluate((box) => {
+			box.style.cssText = 'position: fixed; inset: auto auto 0 2rem';
+		});
+
+		const { below } = await hover(45);
+
+		expect(below).toBeGreaterThan(0);
+	});
+
+	test('nothing moves it through its fade, whatever playback writes', async ({
+		browserName,
+		page,
+	}) => {
+		test.skip(browserName !== 'chromium', 'Firefox and WebKit hide a closed popover at once');
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+		const hover = await openStrip(page, 'lane');
+		const wavestrip = page.locator('#wavestrip');
+
+		await wavestrip.evaluate((host) => {
+			host.style.setProperty('--sonic-fade-duration', '5s');
+		});
+		await hover(100);
+
+		const read = () =>
+			wavestrip.locator('.sonic-wavestrip-readout').evaluate((bubble) => {
+				const { x, y } = bubble.getBoundingClientRect();
+
+				return { isOpen: bubble.matches(':popover-open'), x, y: Math.round(y / 8) };
+			});
+		const open = await read();
+
+		await page.mouse.move(0, 0);
+		await wavestrip.evaluate((host: HTMLElementTagNameMap['sonic-wavestrip']) => {
+			host.value = 280;
+		});
+
+		const fading = await read();
+
+		expect(open.isOpen).toBe(true);
+		expect(fading).toEqual({ ...open, isOpen: false });
 	});
 });

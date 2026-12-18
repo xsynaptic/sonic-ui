@@ -11,11 +11,6 @@
 		--_sonic-segmented-size: var(--sonic-segmented-size, 2rem);
 	}
 
-	/* fallow-ignore-next-line css-selector-complexity -- the host's tag is not fixed and `[hidden]` must still hide it, so the rule needs both tests */
-	:has(> .sonic-segmented):not([hidden]) {
-		display: contents;
-	}
-
 	sonic-segmented:not(:defined, [hidden]) {
 		display: block;
 		visibility: hidden;
@@ -69,6 +64,7 @@
 		user-select: none;
 		background: var(--_sonic-well-floor);
 		border-radius: var(--_sonic-segmented-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		box-shadow: var(--_sonic-well);
 	}
 
@@ -96,6 +92,7 @@
 		background: transparent;
 		border: 0;
 		border-radius: var(--_sonic-segmented-inner-corner);
+		corner-shape: var(--_sonic-corner-shape);
 		transition:
 			color var(--_sonic-fade-duration) ease-out,
 			--_sonic-cap var(--_sonic-fade-duration) ease-out;
